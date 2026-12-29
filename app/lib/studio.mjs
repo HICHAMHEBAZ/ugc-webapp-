@@ -76,7 +76,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       environment: decode(input.photos?.environment ?? [], core.MAX_SIDE_PHOTOS, 'Place'),
     };
     const job = {
-      id: id(), createdAt: new Date().toISOString(), owner, type: given, wantedSeconds: input.seconds ?? null, seconds: null,
+      id: id(), createdAt: new Date().toISOString(), owner, type: given, wantedSeconds: input.seconds ?? null, seconds: null, aspect: core.clampAspect(input.aspect),
       product, direction: text(input.direction, 400),
       notes: { character: text(input.notes?.character, 400), environment: text(input.notes?.environment, 400) },
       photos: {}, sheets: {}, brief: { status: 'none' }, script: { status: 'none' }, video: { status: 'idle' }, feedback: null,
@@ -142,7 +142,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       gaps.unshift(`The orchestrator did not answer (${e.message}), so only the fixed rules apply.`);
     }
     job.direct = {
-      status: 'ready', idea: text(plan.idea, 300), pattern,
+      status: 'ready', idea: text(plan.idea, 300), pattern, patternBy: pattern ? 'Jev' : null, tried: pattern ? [pattern] : [],
       // A sheet shows who and where only, so a sheet rule that names the product is dropped.
       rules: Object.fromEntries(['character', 'environment', 'writer'].map((k) => {
         const r = narrow(plan[k]), words = k === 'writer' ? [] : core.productWords(job.product.name);
@@ -233,11 +233,12 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
 
   const scriptOf = (job, prompt, violations) => ({
     status: 'ready', prompt, violations,
-    key: core.approvalKey({ prompt, refs: core.references(job), seconds: job.seconds }),
+    key: core.approvalKey({ prompt, refs: core.references(job), seconds: job.seconds, aspect: job.aspect }),
+    checkedBy: jev ? 'Jev' : media.demo ? 'Demo check' : 'DeepSeek',
     price: media.demo ? 0 : core.videoPrice(job.seconds),
   });
 
-  function writeScript(jobId, edited) {
+  function writeScript(jobId, edited, before) {
     const job = get(jobId);
     if (!sheetsReady(job)) throw fail(409, 'Make the sheets first.');
     if (job.script.status === 'working' || busy(job)) throw fail(409, 'Already working.');
@@ -248,6 +249,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     save(job);
     const done = (async () => {
       try {
+        if (before) await before();
         let final = prompt, violations = [];
         if (final !== undefined) violations = await check(job, final);
         else {
@@ -269,6 +271,22 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       save(job);
     })();
     return { job, done };
+  }
+
+  /** Another filming style from the bank, then a new script. Text only: no picture or video is paid for. */
+  function restyle(jobId) {
+    const job = get(jobId);
+    if (job.direct?.status !== 'ready') throw fail(409, 'Write the script first.');
+    const all = candidatesFor(job.type), tried = job.direct.tried ?? [];
+    let left = all.filter((e) => !tried.includes(e.id));
+    const fresh = !left.length; // every style was seen: go round again, without the current one
+    if (fresh) left = all.filter((e) => e.id !== job.direct.pattern);
+    if (!left.length) throw fail(409, 'There is no other style for this kind of video.');
+    return writeScript(jobId, undefined, async () => {
+      const chosen = jev ? await jev.pickPattern(job.product.description || job.product.name, left).catch(() => null) : null;
+      const pattern = chosen ?? left[0].id;
+      Object.assign(job.direct, { pattern, patternBy: chosen ? 'Jev' : 'order', tried: [...(fresh ? [] : tried), pattern], idea: '' });
+    });
   }
 
   async function watch(job) {
@@ -308,7 +326,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (s.violations.length || core.lint(job, s.prompt).length || core.riskyWords(s.prompt)) throw fail(409, 'Fix the flagged points first.');
     const refs = core.references(job);
     if (!media.demo && refs.some((r) => r.file.endsWith('.svg'))) throw fail(409, 'A sheet is still a placeholder. Press Redo on it first.');
-    if (!key || key !== s.key || key !== core.approvalKey({ prompt: s.prompt, refs, seconds: job.seconds })) throw fail(409, 'The script changed. Review it and approve again.');
+    if (!key || key !== s.key || key !== core.approvalKey({ prompt: s.prompt, refs, seconds: job.seconds, aspect: job.aspect })) throw fail(409, 'The script changed. Review it and approve again.');
     if (core.next(job.video.status, 'submit') === null) throw fail(409, `The video is ${job.video.status}.`);
     const spendId = id();
     setLedger(core.reserve(ledger, spendId, s.price, cap));
@@ -318,7 +336,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     save(job);
     const done = (async () => {
       try {
-        const sent = await media.submit({ prompt: s.prompt, seconds: job.seconds, refs: refs.map((r) => dataUrl(job, r.file)) });
+        const sent = await media.submit({ prompt: s.prompt, seconds: job.seconds, aspect: core.clampAspect(job.aspect), refs: refs.map((r) => dataUrl(job, r.file)) });
         Object.assign(job.video, sent);
         step(job, 'accepted');
         save(job);
@@ -373,7 +391,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   return {
     lessons: () => lessons,
     forget: (lessonId) => setLessons(lessons.filter((l) => l.id !== lessonId)),
-    create, run, makeSheet, writeScript, generate, resolve, feedback, get,
+    create, run, makeSheet, writeScript, restyle, generate, resolve, feedback, get,
     recent: (owner) => [...jobs.values()].filter((j) => owner === undefined || !j.owner || j.owner === owner)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 12),
     money: () => ({ spent: core.spent(ledger), cap }),

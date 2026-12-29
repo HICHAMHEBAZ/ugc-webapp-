@@ -2,7 +2,7 @@
 // files) and a JSON schema. The orchestrator is plain code in studio.mjs.
 import { CHARTERS, MODEL, compile } from './charters.mjs';
 import { PROMPT_MASTER } from './writer-rules.mjs';
-import { references, referenceMap, MIN_PROMPT } from './core.mjs';
+import { references, referenceMap, MIN_PROMPT, frame } from './core.mjs';
 import { TYPES } from './types.mjs';
 import { BANK } from './bank.mjs';
 
@@ -97,7 +97,7 @@ export function createAgents(key, doFetch = fetch) {
       return ask({
         worker: 'orchestrator',
         text: [
-          `Format: ${type.label} (${type.bestFor}). Length: ${job.seconds} seconds. ${type.spoken ? 'One short spoken line.' : 'No speech.'}`,
+          `Format: ${type.label} (${type.bestFor}). Frame: ${frame(job.aspect)}. Length: ${job.seconds} seconds. ${type.spoken ? 'One short spoken line.' : 'No speech.'}`,
           `In frame: ${{ person: 'one adult, with the face or head partly visible', hands: 'two hands, no face', none: 'no people' }[type.who]}.`,
           `The usual action for this format: ${type.shots(type.defaults).map((s) => s[2]).join(' | ')}`,
           `Workers: character (draws who appears), environment (draws the place), writer (writes the video prompt).`,
@@ -142,7 +142,7 @@ export function createAgents(key, doFetch = fetch) {
         : 'spoken_line must be empty.';
       return ask({
         worker: 'writer', added: job.direct?.rules?.writer,
-        extra: `The clip lasts ${job.seconds} seconds. ${spoken} Write ${job.seconds <= 5 ? 'exactly 2' : '2 or 3'} beats in English.
+        extra: `The clip lasts ${job.seconds} seconds, framed ${frame(job.aspect)}; compose for that shape. ${spoken} Write ${job.seconds <= 5 ? 'exactly 2' : '2 or 3'} beats in English.
   Be extremely detailed: the finished script must be 8500 to 10000 characters, and code adds about 1300 of them. Write each field close to these lengths in characters, never more than 100 over: scene 750, layout 1000, light 650, camera 650, behaviour 900, expression 900, movement 900, each beat 650, realism 550, sound 250.
 layout: the room from the environment sheet, each object's size and position in cm. light: natural daylight, its side, height, softness and what it does on skin, cloth, metal and wall. behaviour: posture, weight, shoulders, breathing, blinking, gaze, small natural imperfections. expression: eyes, brows, mouth, second by second. movement: how the product hangs, swings, settles and catches light, with gravity and contact. realism: phone capture, skin texture, hair strands, fabric creases, exposure, grain.\n\n${PROMPT_MASTER}\n\nMistakes made before. NEVER repeat them:\n${lessons.map((l) => `- ${l}`).join('\n') || '- none'}`,
         text: [

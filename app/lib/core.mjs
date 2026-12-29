@@ -7,6 +7,10 @@ export const IMAGE_MODEL = 'bytedance-seed/seedream-5-5';
 export const SECONDS = { min: 4, max: 10 };
 export const DEFAULT_SECONDS = 4; // shortest clip Muse Video 2 makes: the cheapest take while testing
 export const RESOLUTION = '720p'; // the only resolution Muse Video 2 lists
+/** Frame shapes offered, all listed by Muse Video 2. The first is the default. */
+export const ASPECTS = ['9:16', '3:4', '1:1', '16:9'];
+export const clampAspect = (a) => (ASPECTS.includes(a) ? a : ASPECTS[0]);
+export const frame = (a) => `${{ '1:1': 'Square', '16:9': 'Horizontal' }[clampAspect(a)] ?? 'Vertical'} ${clampAspect(a)}`;
 export const MAX_PRODUCT_PHOTOS = 4;
 export const MAX_SIDE_PHOTOS = 3;
 export const MIN_PROMPT = 8500; // asked of the writer agent: a short script leaves the model to guess
@@ -95,7 +99,7 @@ export function assemblePrompt({ job, plan }) {
   const hidden = (plan.not_in_video ?? []).map((w) => clip(w, 30).toLowerCase()).filter((w) => w.length > 2);
   const size = String(job.product.size ?? '').split(';').filter((part) => !hidden.some((w) => part.toLowerCase().includes(w))).join(';');
   return [
-    `Vertical 9:16 phone video, ${seconds} seconds, one continuous casual phone clip, unpolished.`,
+    `${frame(job.aspect)} phone video, ${seconds} seconds, one continuous casual phone clip, unpolished.`,
     referenceMap(refs),
     `PRODUCT (highest priority): the exact object in ${product}. It MUST look like ${product} in every frame: shape, colour, material, motifs, engraving and lettering come ONLY from ${product}. NEVER redesign it or add to it.${clip(size, 60) ? ` Real size: ${sentence(size, 60)}` : ''}`,
     // Naming hands puts hands in the picture, so a person's hands are only counted when the shot uses them.
@@ -152,8 +156,8 @@ export function lint(job, prompt) {
 }
 
 /** What the user approved. Any change to it needs a new approval. */
-export const approvalKey = ({ prompt, refs, seconds }) =>
-  createHash('sha256').update(JSON.stringify([VIDEO_MODEL, RESOLUTION, seconds, prompt, refs.map((r) => r.file)])).digest('hex').slice(0, 20);
+export const approvalKey = ({ prompt, refs, seconds, aspect }) =>
+  createHash('sha256').update(JSON.stringify([VIDEO_MODEL, RESOLUTION, clampAspect(aspect), seconds, prompt, refs.map((r) => r.file)])).digest('hex').slice(0, 20);
 
 // ---------- sheet prompts ----------
 // An image model draws what is named, so "no jewellery" puts jewellery in the picture.

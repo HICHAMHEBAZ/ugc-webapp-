@@ -11,16 +11,18 @@ import { createAccess } from './lib/access.mjs';
 import { randomBytes } from 'node:crypto';
 import { TYPES } from './lib/types.mjs';
 import { YELLI } from './presets/yelli-girl.mjs';
-import { MEDIA_PATH, SECONDS, videoPrice, sheetPrice } from './lib/core.mjs';
+import { BANK } from './lib/bank.mjs';
+import { MEDIA_PATH, SECONDS, ASPECTS, RESOLUTION, videoPrice, sheetPrice } from './lib/core.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/tokens.css': ['tokens.css', 'text/css'] };
 // Public files, listed one by one; a folder is never served by path.
 const ASSETS = {
   ...Object.fromEntries(['Montserrat-400', 'Montserrat-500', 'Montserrat-600', 'Montserrat-700', 'Gloock', 'Caveat'].map((n) => [`/fonts/${n}.woff2`, 'font/woff2'])),
-  // Loops on the landing page: AI videos by creators on X, credited there by handle.
-  ...Object.fromEntries(['skin', 'coffee', 'gummies', 'jacket', 'serum', 'jar', 'machine', 'mountain', 'talk', 'pouch'].flatMap((n) => [[`/ex/${n}.mp4`, 'video/mp4'], [`/ex/${n}.jpg`, 'image/jpeg']])),
-  '/img/cutout.webp': 'image/webp', '/img/presenter.webp': 'image/webp',
+  // Loops on the landing page: examples from X (labelled as not made here) and `own`, from the UGC lab.
+  ...Object.fromEntries(['skin', 'coffee', 'gummies', 'jacket', 'serum', 'jar', 'machine', 'mountain', 'talk', 'pouch', 'own'].flatMap((n) => [[`/ex/${n}.mp4`, 'video/mp4'], [`/ex/${n}.jpg`, 'image/jpeg']])),
+  '/img/cutout.webp': 'image/webp',
+  ...Object.fromEntries(['sample', 'proof-earrings', 'proof-cuff'].map((n) => [`/img/${n}.jpg`, 'image/jpeg'])),
 };
 const PUBLIC = {
   '/': ['landing.html', 'text/html; charset=utf-8'],
@@ -30,9 +32,10 @@ const PUBLIC = {
 const TYPE_OF = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4' };
 
 // With `access`, "/" is the public landing page and the studio, its data and its media need a key.
-export function createApp({ studio, demo, preset = false, access = null }) {
+export function createApp({ studio, demo, preset = false, access = null, contact = '' }) {
   const config = {
-    demo, preset, seconds: SECONDS,
+    demo, preset, seconds: SECONDS, aspects: ASPECTS, resolution: RESOLUTION,
+    styles: Object.fromEntries(BANK.map((e) => [e.id, e.title])),
     prices: { video: Array.from({ length: SECONDS.max + 1 }, (_, s) => videoPrice(s)), sheet: [0, 1, 2, 3].map(sheetPrice) },
     types: Object.entries(TYPES).map(([id, t]) => ({ id, label: t.label, bestFor: t.bestFor, needs: t.needs, who: t.who, seconds: Math.min(t.seconds, SECONDS.max), spoken: Boolean(t.spoken), checks: t.checks })),
   };
@@ -90,7 +93,7 @@ export function createApp({ studio, demo, preset = false, access = null }) {
         if (pathname === '/tokens.css') return file(res, req, join(root, 'public', 'tokens.css'), 'text/css; charset=utf-8');
         if (access) {
           if (PUBLIC[pathname]) return file(res, req, join(root, 'public', PUBLIC[pathname][0]), PUBLIC[pathname][1]);
-          if (pathname === '/api/session') return send(res, 200, { name: who, ready: access.hasKeys() });
+          if (pathname === '/api/session') return send(res, 200, { name: who, ready: access.hasKeys(), contact });
           if (pathname === '/studio') {
             if (locked) { res.writeHead(302, { Location: '/#enter', 'Cache-Control': 'no-store' }); return res.end(); }
             return file(res, req, join(root, 'public', 'index.html'), 'text/html; charset=utf-8');
@@ -127,13 +130,14 @@ export function createApp({ studio, demo, preset = false, access = null }) {
         studio.run(job.id).catch((e) => console.error('run', e.message));
         return send(res, 201, { job, money: studio.money() });
       }
-      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|video|resolve|feedback)$/.exec(pathname);
+      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|style|video|resolve|feedback)$/.exec(pathname);
       if (!m) return send(res, 404, { error: 'Not found.' });
       const [, jobId, action] = m;
       mine(jobId);
       const kind = input.kind === 'character' ? 'character' : 'environment';
       const out = action === 'sheet' ? { job: studio.get(jobId), done: studio.run(jobId, [kind]) }
         : action === 'script' ? (studio.get(jobId).brief.status === 'ready' ? studio.writeScript(jobId, input.prompt) : { job: studio.get(jobId), done: studio.run(jobId) })
+        : action === 'style' ? studio.restyle(jobId)
         : action === 'video' ? studio.generate(jobId, input.key)
         : action === 'resolve' ? studio.resolve(jobId, input.action)
         : { job: studio.feedback(jobId, input.verdict, input.note) };
@@ -163,7 +167,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // Demo mode gets a throwaway key so it can be tried without setting one up.
   const demoKey = demoAll ? `demo-${randomBytes(4).toString('hex')}` : null;
   const access = createAccess({ file: join(root, 'keys.json'), extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
-  createApp({ studio, demo, preset: true, access }).listen(port, '127.0.0.1', () => {
+  createApp({ studio, demo, preset: true, access, contact: process.env.CONTACT ?? '' }).listen(port, '127.0.0.1', () => {
     console.log(`UGC studio on http://127.0.0.1:${port}  (demo: ${demo})`);
     if (demoKey) console.log(`Demo access key: ${demoKey}`);
     else if (!access.hasKeys()) console.log('No access keys yet. Make one:  npm run key -- "My shop"');

@@ -86,6 +86,41 @@ for (const drop of document.querySelectorAll('.drop')) {
 }
 addEventListener('paste', (e) => { if (e.clipboardData.files.length) add('product', [...e.clipboardData.files]); });
 
+// ---------- tabs ----------
+function showTab(tab) {
+  document.body.dataset.tab = tab;
+  for (const [id, name] of [['tab-req', 'req'], ['tab-video', 'video']]) {
+    if (name === tab) $(`#${id}`).setAttribute('aria-current', 'page'); else $(`#${id}`).removeAttribute('aria-current');
+  }
+}
+$('#tab-req').addEventListener('click', () => showTab('req'));
+$('#tab-video').addEventListener('click', () => showTab('video'));
+const nothingYet = () => el('div', { className: 'nothing' }, el('p', {}, 'No video yet. Add your product first.'),
+  el('button', { type: 'button', className: 'primary', textContent: 'Go to Requirements', onclick: () => showTab('req') }));
+
+// ---------- length, shape ----------
+const SHAPES = { '9:16': 'Reels, TikTok', '3:4': 'Feed', '1:1': 'Square', '16:9': 'Wide' };
+const shapeClass = (a) => `ar-${(a ?? '9:16').replace(':', 'x')}`;
+const slider = form.elements.seconds;
+function lengthLabel() {
+  const s = Number(slider.value);
+  $('#seconds-out').textContent = `${s} seconds · ${config.demo === 'none' ? `video ${usd(config.prices.video[s])}` : 'free in demo'}`;
+}
+slider.addEventListener('input', lengthLabel);
+
+// ---------- sample product ----------
+const SAMPLE = 'Silver necklace in two strands: one with amber-coloured stone chips, one chain with flat silver charms (a hand, a key and Amazigh signs). Toggle clasp at the front.';
+$('#sample').addEventListener('click', async () => {
+  if ((photos.product.length || description.value.trim()) && !confirm('Replace your product photos and description with the sample?')) return;
+  try {
+    const blob = await (await fetch('/img/sample.jpg')).blob();
+    photos.product.length = 0;
+    await add('product', [new File([blob], 'sample.jpg', { type: 'image/jpeg' })]);
+    description.value = SAMPLE;
+    description.dispatchEvent(new Event('input'));
+  } catch { dropError('product', 'The sample did not load. Try again.'); }
+});
+
 // ---------- brief ----------
 const currentType = () => config.types.find((t) => t.id === (job?.type ?? typeId));
 function pickType(id) {
@@ -123,11 +158,12 @@ form.addEventListener('submit', async (e) => {
   try {
     say('Saving…');
     ({ job } = await api('/api/jobs', {
-      type: typeId, seconds: get('seconds') ? Number(get('seconds')) : null, description: get('description'), direction: get('direction'),
+      type: typeId, seconds: Number(get('seconds')), aspect: get('aspect'), description: get('description'), direction: get('direction'),
       product: { language: get('language') }, notes: { character: get('character'), environment: get('environment') }, photos,
     }));
     draw();
     follow();
+    showTab('video');
     $('#result-head').focus();
     scrollTo({ top: 0 });
   } catch (err) { $('#err-form').textContent = err.message; say(statusLine()); }
@@ -136,7 +172,6 @@ form.addEventListener('submit', async (e) => {
 });
 
 // ---------- phases ----------
-const STEP = { empty: 0, blocked: 0, working: 1, review: 1, rendering: 2, done: 3 };
 function phase(j) {
   if (!j) return 'empty';
   if (j.brief.status === 'failed' || j.direct?.photoUnusable) return 'blocked';
@@ -151,13 +186,11 @@ function layout() {
   $('#new').hidden = !job;
   $('#result-head').textContent = job ? job.product.name || job.product.description.slice(0, 60) : 'Your video';
   for (const b of $('#history ul').querySelectorAll('button')) b.setAttribute('aria-current', String(b.dataset.id === job?.id));
+  $('#dot').hidden = !['working', 'rendering', 'done'].includes(now);
+  $('#dot').classList.toggle('ready', now === 'done');
   if (now === shown) return;
   shown = now;
   document.body.dataset.phase = now;
-  [...$('#stepper').children].forEach((li, i) => {
-    if (i === STEP[now]) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-    li.classList.toggle('past', i < STEP[now]);
-  });
 }
 // Hand edits to the script that were never saved are not thrown away without asking.
 function keepEdits() {
@@ -168,9 +201,10 @@ function newVideo(force) {
   if (force !== true && !keepEdits()) return;
   clearTimeout(timer);
   job = null; drawn = '';
-  $('#result').replaceChildren();
+  $('#result').replaceChildren(nothingYet());
   layout();
   say(statusLine());
+  showTab('req');
   description.focus();
 }
 $('#new').addEventListener('click', newVideo);
@@ -245,14 +279,18 @@ function waitingScreen(j) {
   const key = `${j.id}/${kind}`;
   if (waiting?.dataset.key !== key) {
     if (!started.has(key)) started.set(key, Date.now());
-    const art = kind === 'video'
-      ? el('div', { className: 'film', ariaHidden: 'true' }, el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' }), el('i', { className: 'beam' }), el('span', { className: 'rec' }, 'Making'), el('b', { className: 'bar' }))
-      : el('div', { className: 'paper', ariaHidden: 'true' }, ...Array.from({ length: 9 }, () => el('i')), el('span', { className: 'quill' }));
-    waiting = el('div', { className: 'wait' }, art, el('div', {}, el('ol', { className: 'progress' }, ...steps.map((s) => el('li', {}, s))),
-      el('p', { className: 'clock' }), el('p', { className: 'hint' }, kind === 'video' ? 'This can take a few minutes. You can leave this page open and come back.' : 'Usually a minute or two. Nothing is filmed until you approve the price.')));
+    // The product in a viewfinder of the shape that was chosen, with a strip of film running under it.
+    const art = el('div', { className: 'reel', ariaHidden: 'true' },
+      el('div', { className: `finder ${shapeClass(j.aspect)}` }, el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' }),
+        el('i', { className: 'glint' }), el('i', { className: 'corners' }), el('span', { className: 'rec' }, kind === 'video' ? 'Filming' : 'Writing')),
+      el('div', { className: 'strip' }, el('div', {}, ...Array.from({ length: 16 }, () => el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' })))));
+    waiting = el('div', { className: `wait ${kind}` }, art,
+      el('p', { className: 'now-step' }), el('ol', { className: 'progress' }, ...steps.map((s) => el('li', {}, el('span', {}, s)))),
+      el('p', { className: 'clock' }), el('p', { className: 'hint' }, kind === 'video' ? 'This can take a few minutes. You can leave this page open and come back.' : 'Usually a minute or two. Nothing is filmed until you approve the price.'));
     waiting.dataset.key = key;
   }
   [...$('.progress', waiting).children].forEach((li, i) => { li.className = i < at ? 'done' : i === at ? 'now' : ''; });
+  $('.now-step', waiting).textContent = steps[at];
   return waiting;
 }
 setInterval(() => {
@@ -260,6 +298,22 @@ setInterval(() => {
   const s = Math.floor((Date.now() - started.get(waiting.dataset.key)) / 1000);
   $('.clock', waiting).textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }, 500);
+
+// What was chosen for this video and by whom. Jev answers typed questions; it never writes the script.
+function decisions() {
+  const demo = config.demo === 'all';
+  const by = (name) => (name === 'you' ? 'Chosen by you' : name === 'order' ? 'Next in the list' : `Chosen by ${demo && name !== 'Jev' ? 'the demo' : name}`);
+  const d = job.direct, s = job.script;
+  const busy = job.video.status === 'submitting' || job.video.status === 'rendering' || s.status === 'working';
+  const row = (what, value, note, extra) => el('li', {}, el('span', {}, what), el('strong', { dir: 'auto' }, value), note ? el('em', {}, note) : null, extra ?? null);
+  const rows = [row('Kind of video', currentType().label, by(job.brief.pickedBy ?? 'you'))];
+  if (d?.status === 'ready') {
+    rows.push(row('Filming style', config.styles[d.pattern] ?? 'The usual steps for this kind', d.pattern ? by(d.patternBy ?? 'Jev') : null,
+      el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Try another', title: 'Writes the script again. No picture or video is paid for.', onclick: () => { if (keepEdits()) act('style', {}); } })));
+  }
+  if (s.status === 'ready') rows.push(row('Claim check', s.violations.length ? `${s.violations.length} to fix` : 'Passed', `Checked by ${s.checkedBy ?? 'Jev'}`));
+  return el('section', { className: 'decisions', ariaLabel: 'Decisions' }, el('h3', {}, 'Decisions'), el('ul', {}, ...rows));
+}
 
 // Checks ticked and panels opened survive a redraw.
 const ticked = new Set(), opened = new Map();
@@ -283,7 +337,7 @@ function draw() {
       : waitingScreen(job));
     return;
   }
-  const picked = el('p', { className: 'chips' }, el('span', {}, currentType().label), el('span', {}, `${job.seconds} s · 9:16`), el('span', {}, job.product.language));
+  const picked = el('p', { className: 'chips' }, el('span', {}, `${job.seconds} s · ${job.aspect ?? '9:16'} · ${config.resolution}`), el('span', {}, job.product.language));
   const d = job.direct;
   const unknown = d?.status === 'ready' && d.unresolved.length ? el('details', { className: 'note' }, el('summary', {}, `Not said in your text (${d.unresolved.length})`), el('ul', {}, ...d.unresolved.map((x) => el('li', {}, x)))) : null;
   if (d?.photoUnusable) {
@@ -303,13 +357,13 @@ function draw() {
     const approve = el('button', { type: 'button', className: again ? '' : 'primary', disabled: inFlight || s.violations.length > 0 || v.status === 'unknown',
       textContent: `${again ? 'Make another take' : 'Make the video'} · ${s.price ? usd(s.price) : 'free in demo'}`,
       onclick: () => act('video', { key: s.key }) });
-    const why = el('span', { className: 'hint' }, s.violations.length ? 'Fix the points above first.' : again ? 'This is paid again.' : `${job.seconds} s · 720p · 9:16`);
+    const why = el('span', { className: 'hint' }, s.violations.length ? 'Fix the points above first.' : again ? 'This is paid again.' : `${job.seconds} s · ${config.resolution} · ${job.aspect ?? '9:16'}`);
     const save = el('button', { type: 'button', hidden: true, textContent: 'Check and save my changes', onclick: () => act('script', { prompt: area.value }) });
     area.addEventListener('input', () => {
       const changed = area.value !== s.prompt;
       save.hidden = !changed;
       approve.disabled = inFlight || changed || s.violations.length > 0 || v.status === 'unknown';
-      why.textContent = changed ? 'Save your changes first.' : s.violations.length ? 'Fix the points above first.' : `${job.seconds} s · 720p · 9:16`;
+      why.textContent = changed ? 'Save your changes first.' : s.violations.length ? 'Fix the points above first.' : `${job.seconds} s · ${config.resolution} · ${job.aspect ?? '9:16'}`;
     });
     if (s.violations.length) alerts.push(el('div', { className: 'alert' }, el('strong', {}, 'Fix these first:'), el('ul', {}, ...s.violations.map((x) => el('li', {}, x)))));
     script.push(summary(s.prompt), el('details', { open: s.violations.length > 0 }, el('summary', {}, 'Edit the script'),
@@ -325,23 +379,23 @@ function draw() {
         el('button', { type: 'button', textContent: 'I checked, let me try again', onclick: () => act('resolve', { action: 'acknowledge' }) }))));
   }
 
-  const work = [picked, ...script, pictures, unknown];
+  const work = [picked, decisions(), ...script, pictures, unknown];
   let out;
   if (inFlight) {
     out = [waitingScreen(job), el('details', {}, el('summary', {}, 'Script and pictures'), ...work.filter(Boolean))];
   } else if (working(job) && s.status !== 'ready') {
-    out = [...alerts, waitingScreen(job)];
+    out = [...alerts, decisions(), waitingScreen(job)];
   } else if (v.status === 'done') {
     const src = `/media/${job.id}/${v.file}`;
-    const media = !v.file.endsWith('.mp4') ? el('img', { src, alt: 'Demo placeholder, no video was generated', className: 'phone' })
-      : video?.getAttribute('src') === src ? video : el('video', { src, controls: true, playsInline: true, className: 'phone' });
+    const media = !v.file.endsWith('.mp4') ? el('img', { src, alt: 'Demo placeholder, no video was generated', className: `phone ${shapeClass(job.aspect)}` })
+      : video?.getAttribute('src') === src ? video : el('video', { src, controls: true, playsInline: true, className: `phone ${shapeClass(job.aspect)}` });
     const note = el('input', { placeholder: 'What is wrong? (optional)', maxLength: 500, value: job.feedback?.note ?? '', ariaLabel: 'What is wrong with this take', dir: 'auto' });
     const rate = (verdict) => el('button', { type: 'button', ariaPressed: String(job.feedback?.verdict === verdict), textContent: verdict === 'good' ? 'Good to post' : 'Not right', onclick: () => act('feedback', { verdict, note: note.value }) });
     const check = (c) => {
       const id = `${job.id}/${v.file}/${c}`;
       return el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: ticked.has(id), onchange: (e) => ticked[e.target.checked ? 'add' : 'delete'](id) }), ` ${c}`);
     };
-    out = [el('div', { className: 'take' }, media,
+    out = [el('div', { className: `take ${job.aspect === '16:9' ? 'wide' : ''}` }, media,
       el('div', {}, el('div', { className: 'checklist' }, el('h3', {}, 'Check before posting'), ...currentType().checks.map(check),
         el('p', { className: 'hint' }, 'Turn on the AI-generated label when you post it.')),
       note, el('div', { className: 'actions' }, rate('good'), rate('bad'), el('a', { href: src, download: `${job.type}.${v.file.split('.').pop()}`, className: 'button primary' }, 'Download')))),
@@ -359,7 +413,7 @@ async function history() {
   if (!jobs.length) { $('#history ul').replaceChildren(el('li', { className: 'empty' }, 'Your videos will be listed here.')); return; }
   $('#history ul').replaceChildren(...jobs.map((j) => {
     const state = j.video.status === 'done' ? 'Ready' : ['submitting', 'rendering'].includes(j.video.status) ? 'Filming' : j.script.status === 'ready' ? 'Waiting for you' : 'Draft';
-    const b = el('button', { type: 'button', onclick: () => { if (!keepEdits()) return; job = j; drawn = ''; $('#result').replaceChildren(); draw(); follow(); $('#result-head').focus(); } },
+    const b = el('button', { type: 'button', onclick: () => { if (!keepEdits()) return; job = j; drawn = ''; $('#result').replaceChildren(); draw(); follow(); showTab('video'); $('#result-head').focus(); } },
       j.photos.product.length ? el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' }) : el('span', {}),
       el('span', {}, el('strong', {}, j.product.name || j.product.description.slice(0, 40)), el('small', {}, state)));
     b.dataset.id = j.id;
@@ -382,7 +436,13 @@ if (config.demo !== 'none') {
 $('#types').replaceChildren(...[{ id: 'auto', label: 'Auto', bestFor: 'the agents decide from your text' }, ...config.types].map((t) => el('label', { className: 'type' },
   el('input', { type: 'radio', name: 'type', value: t.id, checked: t.id === typeId, onchange: () => pickType(t.id) }),
   el('span', {}, el('strong', {}, t.label), el('small', {}, t.bestFor)))));
-form.seconds.append(...Array.from({ length: config.seconds.max - config.seconds.min + 1 }, (_, i) => el('option', { value: config.seconds.min + i, textContent: `${config.seconds.min + i} seconds` })));
+Object.assign(slider, { min: config.seconds.min, max: config.seconds.max, value: config.seconds.min });
+$('#shapes').replaceChildren(...config.aspects.map((a, i) => el('label', { className: 'shape' },
+  el('input', { type: 'radio', name: 'aspect', value: a, checked: i === 0 }),
+  el('span', {}, el('i', { className: shapeClass(a), ariaHidden: 'true' }), el('strong', {}, a), el('small', {}, SHAPES[a] ?? '')))));
+$('#quality').textContent = config.resolution;
+lengthLabel();
 price();
 say(statusLine());
+$('#result').replaceChildren(nothingYet());
 await history();

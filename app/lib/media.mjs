@@ -40,8 +40,8 @@ export function openrouter(key, doFetch = fetch) {
       if (!b64) throw Object.assign(new Error('OpenRouter returned no image.'), { maybeBilled: true });
       return { bytes: Buffer.from(b64, 'base64'), cost: json.usage?.cost };
     },
-    async submit({ prompt, refs, seconds }) {
-      const json = await call('/api/v1/videos', { model: VIDEO_MODEL, prompt, duration: seconds, resolution: RESOLUTION, aspect_ratio: '9:16', input_references: refs.map(ref) });
+    async submit({ prompt, refs, seconds, aspect = '9:16' }) {
+      const json = await call('/api/v1/videos', { model: VIDEO_MODEL, prompt, duration: seconds, resolution: RESOLUTION, aspect_ratio: aspect, input_references: refs.map(ref) });
       if (!json.id) throw Object.assign(new Error('OpenRouter accepted the request but gave no job id.'), { maybeBilled: true });
       return { remoteId: json.id, pollingUrl: json.polling_url ?? `/api/v1/videos/${encodeURIComponent(json.id)}` };
     },

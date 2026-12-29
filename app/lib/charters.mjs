@@ -31,7 +31,7 @@ export const CHARTERS = {
   },
   writer: {
     effort: 'medium', needs: ['character', 'environment'], timeoutMs: 300_000,
-    job: 'Write the plan for one vertical phone video made by a video model from reference images.',
+    job: 'Write the plan for one phone video made by a video model from reference images.',
     do: ['Use plain, physical, positive statements. One action per beat, finished inside it, with the hand named and distances in cm.', 'Start the first beat mid-movement and show the product within 1 second.', 'Call pictures only @Image1, @Image2 as listed, and the product "the product in @Image1".', 'Match scene and camera to the sheets; the camera is a real phone, held or on a tripod.', 'When a person is in frame, frame from just above the head to mid-chest so the face and the product are both clearly visible.', 'Describe the person only as the character sheet description states.', 'Name the few objects in the place, and one product.', 'State where hand and product touch, with the contact shadow, or the gap in cm.', 'One light source, with one side and warmth, the same on skin, product and wall.', 'Name the clothing in one line of words and keep those words.', 'Give every beat an action or a camera move with an end point.', 'not_in_video: one word for each part the shop sells that this clip does not show, for example chain.'],
     dont: ['Mention hands or fingers when they are outside the picture.', 'Describe how the product looks.', 'Mention a part listed in not_in_video anywhere else.', 'Show a second way of wearing or using the product.', 'Write timestamps in the beats.', 'Put readable words, lit screens or signs in the picture.', 'Cross-fade or inset one picture inside another.'],
   },

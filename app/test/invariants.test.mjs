@@ -519,3 +519,27 @@ test('the place sheet never draws a person', () => {
   assert.deepEqual(lintSheet(clean, [], 2500, true), []);
   assert.match(clean, /oak stool/);
 });
+
+test('the chosen shape reaches the script, the approval and the video request', async () => {
+  const { studio, sent, clean } = setup();
+  const job = studio.create({ ...brief, aspect: '1:1' });
+  await studio.makeSheet(job.id, 'character').done;
+  await studio.makeSheet(job.id, 'environment').done;
+  await studio.writeScript(job.id).done;
+  assert.match(job.script.prompt, /^Square 1:1 phone video, 8 seconds/);
+  await studio.generate(job.id, job.script.key).done;
+  assert.equal(sent[0].aspect, '1:1');
+  assert.equal(studio.create({ ...brief, aspect: '5:1' }).aspect, '9:16');
+  clean();
+});
+
+test('another filming style is a different pattern, a new script, and no video', async () => {
+  const { studio, sent, clean } = setup();
+  const job = studio.create(brief);
+  await studio.run(job.id);
+  const seen = [job.direct.pattern];
+  for (let i = 0; i < 3; i++) { await studio.restyle(job.id).done; seen.push(job.direct.pattern); assert.equal(job.script.status, 'ready'); }
+  assert.equal(new Set(seen.slice(1)).size, 3);
+  assert.equal(sent.length, 0);
+  clean();
+});

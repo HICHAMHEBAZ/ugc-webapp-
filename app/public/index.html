@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" type="module"></script>
 </head>
-<body data-phase="empty">
+<body data-phase="empty" data-tab="req">
 <a class="skip" href="#main">Skip to content</a>
 <aside class="rail" aria-label="Your videos">
   <h1><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></h1>
@@ -22,15 +22,17 @@
 
 <div class="page">
 <p class="banner" id="banner" hidden></p>
-<ol class="stepper" id="stepper" aria-label="Progress">
-  <li aria-current="step">Product</li><li>Script</li><li>Video</li><li>Check</li>
-</ol>
+<nav class="tabs" aria-label="Studio">
+  <button type="button" id="tab-req" aria-current="page">Requirements</button>
+  <button type="button" id="tab-video">Video<i class="dot" id="dot" hidden></i></button>
+</nav>
 <main id="main">
   <section class="compose" aria-labelledby="h1">
     <form id="brief" autocomplete="off" novalidate>
       <div>
         <h2 id="h1">What are you selling?</h2>
         <p class="sub">A photo and the text from your shop page are enough.</p>
+        <p class="sample"><button type="button" id="sample">Try the sample product</button></p>
         <div class="drop" data-group="product" data-max="4">
           <label for="f-product"><span class="plus" aria-hidden="true">+</span><strong>Add product photos</strong><small>Drop, paste or click. One to four.</small></label>
           <input id="f-product" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
@@ -53,11 +55,25 @@
             <p class="error" role="alert"></p>
           </div>
         </div>
+        <fieldset class="settings"><legend>Your video</legend>
+          <div class="set">
+            <label for="f-seconds">Length</label>
+            <output id="seconds-out" for="f-seconds"></output>
+            <input id="f-seconds" name="seconds" type="range" step="1">
+          </div>
+          <div class="set">
+            <span id="shape-label">Shape</span>
+            <div class="seg" id="shapes" role="radiogroup" aria-labelledby="shape-label"></div>
+          </div>
+          <div class="set">
+            <span>Quality</span>
+            <div class="seg"><span class="only"><strong id="quality">720p</strong><small>HD. The only quality this video model makes.</small></span></div>
+          </div>
+        </fieldset>
         <details><summary>More choices (optional)</summary>
           <div class="types" id="types" role="radiogroup" aria-label="Kind of video"></div>
           <p class="hint" id="needs"></p>
           <div class="row">
-            <label class="field">Length<select name="seconds"><option value="">4 seconds (cheapest)</option></select></label>
             <label class="field">Spoken language<input name="language" maxlength="60" placeholder="Same as the description" list="langs"></label>
           </div>
           <datalist id="langs"><option>English</option><option>French</option><option>Moroccan Darija</option><option>Arabic</option><option>Spanish</option></datalist>

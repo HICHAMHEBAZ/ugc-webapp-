@@ -48,8 +48,18 @@ addEventListener('hashchange', focusKey);
 for (const link of document.querySelectorAll('a[href="#enter"]')) link.addEventListener('click', () => setTimeout(focusKey));
 focusKey();
 
+// The person who runs the studio sets CONTACT: an email, a WhatsApp number or an https link.
+function showContact(contact) {
+  if (!contact) return;
+  const digits = contact.replace(/[^\d]/g, '');
+  const [href, label] = /^https:\/\//.test(contact) ? [contact, 'Ask for one'] : contact.includes('@') ? [`mailto:${contact}`, `Email ${contact}`] : [`https://wa.me/${digits}`, 'Message us on WhatsApp'];
+  const a = Object.assign(document.createElement('a'), { href, textContent: label, target: '_blank', rel: 'noreferrer' });
+  $('#contact').replaceChildren(a);
+}
+
 // Runs beside the form, never in front of it.
-fetch('/api/session').then((r) => r.json()).then(({ name, ready }) => {
+fetch('/api/session').then((r) => r.json()).then(({ name, ready, contact }) => {
+  showContact(contact);
   $('#nokeys').hidden = ready;
   if (!name || input.value) return;
   $('#signin').hidden = true;
