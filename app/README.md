@@ -23,7 +23,7 @@ Each key sees the videos it made (jobs saved before keys existed are visible to 
 
 ## Hosted (AI Studio, Cloud Run)
 
-`keys.json` is not in git, so a hosted copy knows no key until you give it one. Copy the whole text of `app/keys.json` into a secret named `ACCESS_KEYS` (it holds hashes, not keys), add `OPENROUTER_API_KEY` and `MAX_SPEND_USD`, then publish again. Cloud Run sets `K_SERVICE`, which makes the app listen on every address; on another host set `HOSTED=1`.
+`keys.json` is not in git. A hosted copy reads `app/hosted-keys.json` instead (names and fingerprints, not keys). After making or removing a key, run `npm run share-keys`, then commit and push. A secret named `ACCESS_KEYS` with the same text overrides the file. Add `OPENROUTER_API_KEY` and `MAX_SPEND_USD`, then publish again. Cloud Run sets `K_SERVICE`, which makes the app listen on every address; on another host set `HOSTED=1`.
 
 The hosted disk is wiped when the instance stops: videos, the spend total and the count of used one-video codes start again. Set a credit limit on the OpenRouter key itself.
 

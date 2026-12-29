@@ -1,5 +1,8 @@
 {
   "name": "ugc-studio-root",
   "private": true,
-  "scripts": { "start": "node app/server.mjs" }
+  "scripts": {
+    "dev": "node app/server.mjs --hosted",
+    "start": "node app/server.mjs --hosted"
+  }
 }

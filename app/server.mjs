@@ -1,7 +1,7 @@
 // Web app. On your computer it listens on 127.0.0.1 only, because anyone who can call it can spend your credit.
 // Hosted (Cloud Run, AI Studio) it listens on every address and the access keys are what protects the credit.
 import { createServer } from 'node:http';
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { createStudio } from './lib/studio.mjs';
@@ -114,8 +114,9 @@ export function createApp({ studio, demo, preset = false, access = null, contact
       }
 
       // Another website open in the same browser must not be able to spend: same origin and JSON only.
+      // Behind a proxy the Host header may not be the public name. Sec-Fetch-Site is set by the browser; a page cannot fake it.
       const own = hosted
-        ? [req.headers.host, req.headers['x-forwarded-host']].some((h) => h && req.headers.origin === `https://${h}`)
+        ? req.headers['sec-fetch-site'] === 'same-origin' || [req.headers.host, req.headers['x-forwarded-host']].some((h) => h && req.headers.origin === `https://${h}`)
         : hosts.some((h) => req.headers.origin === `http://${h}`);
       if (req.method !== 'POST' || !own || !req.headers['content-type']?.startsWith('application/json')) {
         return send(res, 403, { error: 'Refused.' });
@@ -167,8 +168,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const key = demoAll ? '' : process.env.OPENROUTER_API_KEY;
   const media = key ? openrouter(key) : demoMedia;
   const dir = process.env.UGC_DATA ?? join(root, demoAll ? 'data-demo' : 'data');
-  // Cloud Run sets K_SERVICE; HOSTED=1 does the same on any other host.
-  const hosted = Boolean(process.env.HOSTED || process.env.K_SERVICE);
+  // The root package.json (what a host runs) passes --hosted. Cloud Run sets K_SERVICE; HOSTED=1 does the same.
+  const hosted = Boolean(process.argv.includes('--hosted') || process.env.HOSTED || process.env.K_SERVICE);
   const studio = createStudio({
     dir,
     agents: key ? createAgents(key) : demoAgents,
@@ -178,14 +179,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     cap: Number(process.env.MAX_SPEND_USD) || 5,
   });
   const demo = key ? 'none' : 'all';
-  const port = Number(process.env.PORT) || 4321;
+  // AI Studio expects port 3000; Cloud Run says which one in PORT.
+  const port = Number(process.env.PORT) || (hosted ? 3000 : 4321);
   // Demo mode gets a throwaway key so it can be tried without setting one up.
   const demoKey = demoAll ? `demo-${randomBytes(4).toString('hex')}` : null;
-  const listed = parseKeys(process.env.ACCESS_KEYS);
-  const access = createAccess({ file: join(root, 'keys.json'), listed, usedFile: join(dir, 'code-use.json'), hosted, extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
+  // A copy taken from git has no keys.json: it uses the fingerprints in hosted-keys.json. The ACCESS_KEYS secret overrides them.
+  const file = join(root, 'keys.json'), shared = join(root, 'hosted-keys.json');
+  const listed = parseKeys(process.env.ACCESS_KEYS || (!existsSync(file) && existsSync(shared) ? readFileSync(shared, 'utf8') : ''));
+  const access = createAccess({ file, listed, usedFile: join(dir, 'code-use.json'), hosted, extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
   const address = hosted ? '0.0.0.0' : '127.0.0.1';
   createApp({ studio, demo, preset: true, access, hosted, contact: process.env.CONTACT ?? '' }).listen(port, address, () => {
-    console.log(`UGC studio on http://${address}:${port}  (demo: ${demo}${hosted ? ', hosted' : ''}, keys from ACCESS_KEYS: ${listed.length})`);
+    console.log(`UGC studio on http://${address}:${port}  (demo: ${demo}${hosted ? ', hosted' : ''}, shared keys: ${listed.length})`);
     if (demoKey) console.log(`Demo access key: ${demoKey}`);
     else if (!access.hasKeys()) console.log('No access keys yet. Here: npm run key -- "My shop". Hosted: set the ACCESS_KEYS secret.');
   });
