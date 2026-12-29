@@ -1,0 +1,196 @@
+// Pure rules. No I/O, so every invariant here can be tested exhaustively or by property.
+import { createHash } from 'node:crypto';
+import { TYPES } from './types.mjs';
+
+export const VIDEO_MODEL = 'meta/muse-video-2';
+export const IMAGE_MODEL = 'bytedance-seed/seedream-5-5';
+export const SECONDS = { min: 4, max: 10 };
+export const DEFAULT_SECONDS = 4; // shortest clip Muse Video 2 makes: the cheapest take while testing
+export const RESOLUTION = '720p'; // the only resolution Muse Video 2 lists
+export const MAX_PRODUCT_PHOTOS = 4;
+export const MAX_SIDE_PHOTOS = 3;
+export const MIN_PROMPT = 8500; // asked of the writer agent: a short script leaves the model to guess
+export const MAX_PROMPT = 10000;
+
+const cents = (n) => Math.round(n * 1000) / 1000;
+export const clampSeconds = (s) => Math.min(SECONDS.max, Math.max(SECONDS.min, Math.round(Number(s)) || SECONDS.max));
+export const videoPrice = (seconds) => cents(0.08 * clampSeconds(seconds));
+// Standard output tier $0.02 plus $0.008 per reference photo (OpenRouter's Seedream 5.5 endpoint list).
+export const sheetPrice = (refCount) => cents(0.02 + 0.008 * refCount);
+
+// ---------- money ----------
+// A ledger entry counts against the cap while 'reserved' or 'spent'. Only 'released' is free again.
+export const spent = (ledger) => cents(ledger.reduce((t, e) => t + (e.status === 'released' ? 0 : e.usd), 0));
+export function reserve(ledger, id, usd, cap) {
+  if (!(usd >= 0) || !Number.isFinite(usd)) throw new Error('invalid amount');
+  if (cents(spent(ledger) + usd) > cap) throw Object.assign(new Error(`Spending cap reached: $${spent(ledger)} of $${cap} used. Raise MAX_SPEND_USD in .env.`), { status: 402 });
+  return [...ledger, { id, usd, status: 'reserved' }];
+}
+export const settle = (ledger, id, status, usd) =>
+  ledger.map((e) => (e.id === id ? { ...e, status, usd: Number.isFinite(usd) && usd >= 0 ? usd : e.usd } : e));
+
+// ---------- video state machine ----------
+// 'unknown' = the request may have reached the provider and may be billed. Only a person can leave it.
+const MACHINE = {
+  idle: { submit: 'submitting' },
+  submitting: { accepted: 'rendering', rejected: 'failed', lost: 'unknown', restart: 'unknown' },
+  rendering: { completed: 'done', errored: 'failed', restart: 'rendering', gaveup: 'unknown' },
+  done: { submit: 'submitting' },
+  failed: { submit: 'submitting' },
+  unknown: { acknowledge: 'idle', resume: 'rendering' },
+};
+export const VIDEO_STATES = Object.keys(MACHINE);
+export const VIDEO_EVENTS = [...new Set(Object.values(MACHINE).flatMap(Object.keys))];
+export const next = (state, event) => MACHINE[state]?.[event] ?? null;
+
+// ---------- references and prompt ----------
+/** The order here is the order the files are sent, so the numbers in the prompt match them. */
+export function references(job) {
+  const refs = job.photos.product.map((file) => ({ file, role: 'product' }));
+  if (job.sheets.character?.file) refs.push({ file: job.sheets.character.file, role: 'character' });
+  if (job.sheets.environment?.file) refs.push({ file: job.sheets.environment.file, role: 'environment' });
+  return refs;
+}
+
+const ROLE = {
+  product: 'THE PRODUCT',
+  character: 'the character sheet: who appears (face, hair, hands, clothes)',
+  environment: 'the environment sheet: the place and its light',
+};
+const tag = (i) => `@Image${i + 1}`;
+export function referenceMap(refs) {
+  const map = refs.map((r, i) => `${tag(i)} is ${r.role === 'product' && i > 0 ? 'the same product from another side or for size' : ROLE[r.role]}.`).join(' ');
+  return refs.some((r) => r.role !== 'product') ? `${map} NEVER show a sheet itself or its panel layout.` : map;
+}
+
+/** Beat times are assigned here, never by a model, so they always cover 0..seconds with no gap. */
+export function beatTimes(count, seconds) {
+  return Array.from({ length: count }, (_, i) => [Math.round((i * seconds * 10) / count) / 10, Math.round(((i + 1) * seconds * 10) / count) / 10]);
+}
+
+const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+/** Too long? End on a whole sentence, or at least a whole word: a cut-off sentence reached a real script. */
+export function fit(v, max) {
+  const all = clip(v, Infinity);
+  if (all.length <= max) return all;
+  const cut = all.slice(0, max + 1), stop = cut.lastIndexOf('. ');
+  return stop > max / 2 ? cut.slice(0, stop + 1) : cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : max);
+}
+const sentence = (v, max) => fit(v, max).replace(/[\s.,;:]*$/, '.');
+const WHO = {
+  person: 'CAST: one invented adult, the one on the character sheet. Same face, hair and clothes all the way through.',
+  hands: 'CAST: hands only, matching the character sheet. No face. Exactly two hands, five fingers each, each entering from a named side.',
+  none: 'CAST: no people and no hands.',
+};
+
+export function assemblePrompt({ job, plan }) {
+  const type = TYPES[job.type];
+  const seconds = clampSeconds(job.seconds);
+  const beats = plan.beats.slice(0, 4);
+  const times = beatTimes(beats.length, seconds);
+  const line = type.spoken ? clip(plan.spoken_line, 140).replace(/"/g, "'") : '';
+  const refs = references(job);
+  const product = refs.flatMap((r, i) => (r.role === 'product' ? [tag(i)] : [])).join(' and ');
+  // A part that is left out of the video is left out of the size line too, or the model draws it.
+  const hidden = (plan.not_in_video ?? []).map((w) => clip(w, 30).toLowerCase()).filter((w) => w.length > 2);
+  const size = String(job.product.size ?? '').split(';').filter((part) => !hidden.some((w) => part.toLowerCase().includes(w))).join(';');
+  return [
+    `Vertical 9:16 phone video, ${seconds} seconds, one continuous casual phone clip, unpolished.`,
+    referenceMap(refs),
+    `PRODUCT (highest priority): the exact object in ${product}. It MUST look like ${product} in every frame: shape, colour, material, motifs, engraving and lettering come ONLY from ${product}. NEVER redesign it or add to it.${clip(size, 60) ? ` Real size: ${sentence(size, 60)}` : ''}`,
+    // Naming hands puts hands in the picture, so a person's hands are only counted when the shot uses them.
+    type.who === 'person' && /\b(hands?|fingers?|fingertips?|thumbs?)\b/i.test(`${plan.scene} ${beats.join(' ')}`) ? `${WHO.person} Exactly two hands, five fingers each.` : WHO[type.who],
+    `SCENE: ${sentence(plan.scene, 850)}`,
+    // Detailed sections. A short plan (demo, older jobs) leaves them out.
+    ...[['ROOM LAYOUT AND MEASUREMENTS', plan.layout, 1150], ['LIGHT', plan.light, 750]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max)}`),
+    `CAMERA: ${sentence(plan.camera, 750)}`,
+    ...[['BEHAVIOUR', plan.behaviour, 1050], ['FACE AND EXPRESSION', plan.expression, 1050], ['PRODUCT MOVEMENT', plan.movement, 1050], ['REALISM', plan.realism, 650]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max)}`),
+    ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750)}`),
+    line ? `The person says, in ${clip(job.product.language, 60)}, exactly these words and nothing else: "${line}" Lips match.` : 'No speech.',
+    `SOUND: phone microphone, quiet room, ${sentence(String(plan.sound).replace(/\s*\bno (voice|music)\b[,.]?( no music\.?)?/gi, '').replace(/\bquiet [\w -]{0,12}?room( tone)?\b\s*(,|and\b)?\s*/gi, '').replace(/[\s,]*\band\s*(?=\.|$)/, '').trim() || 'soft handling sounds', 300)} No music.`,
+    END,
+  ].join('\n').slice(0, MAX_PROMPT);
+}
+
+const END = 'No subtitles, no on-screen text, no stickers, no watermark.';
+const INVENTABLE = /\b(gold(?!en hour)(en)?|gemstones?|diamonds?|pearls?|enamel(led)?|filigree|crystals?|rub(y|ies)|emeralds?|sapphires?)\b/gi;
+
+/**
+ * The gate before money. Each rule is a defect that a real run of this app produced.
+ * It reads only the final text, so it judges agent scripts and hand edits alike.
+ */
+export function lint(job, prompt) {
+  const out = [];
+  const lines = String(prompt).split('\n');
+  const refs = references(job);
+  if (/\bundefined\b|\bnull\b|\bNaN\b|\[object /.test(prompt)) out.push('The script contains a missing value.');
+  if (/(?<!\.)\.\.(?!\.)|[,;:]\.|\.,/.test(prompt)) out.push('The script has broken punctuation.');
+  for (const l of lines) {
+    const seen = l.split(/(?<=\.)\s+/).map((x) => x.toLowerCase()).filter((x) => x.includes(' '));
+    if (new Set(seen).size !== seen.length) { out.push('A sentence is repeated.'); break; }
+  }
+  if (!refs.some((r) => r.role === 'product')) out.push('A product photo is required.');
+  const used = [...String(prompt).matchAll(/@Image(\d+)/g)].map((m) => Number(m[1]));
+  if (used.some((n) => n < 1 || n > refs.length)) out.push('The script names an @Image that is not attached.');
+  if (refs.some((_, i) => !used.includes(i + 1))) out.push(`Every attached image must be named: @Image1 to @Image${refs.length}.`);
+  if (/reference image/i.test(prompt)) out.push('Call pictures @Image1, @Image2, not "reference image".');
+  if (/\bnot (worn|shown|visible|used|in (this|the) (video|clip|frame))\b/i.test(prompt)) out.push('It names something that is absent; the model would draw it.');
+  if (/not an advert/i.test(prompt)) out.push('Remove "not an advert".');
+  let at = 0, broken = false;
+  for (const l of lines) {
+    const m = l.match(/^([\d.]+)s to ([\d.]+)s:\s*(.*)$/);
+    if (!m) continue;
+    if (Number(m[1]) !== at || !(Number(m[2]) > at) || /^[\d.]+\s*s?\s*(-|–|to)\s*[\d.]+\s*s\b/.test(m[3])) broken = true;
+    at = Number(m[2]);
+  }
+  if (broken || at !== job.seconds) out.push(`The timed beats must run from 0 to ${job.seconds} s, once each.`);
+  if (lines.at(-1) !== END) out.push('The end of the script is missing.');
+  const facts = `${job.product.description ?? ''} ${job.product.name ?? ''}`.toLowerCase();
+  const invented = lines.filter((l) => /^[\d.]+s to /.test(l)).join(' ').match(INVENTABLE)?.find((w) => !facts.includes(w.toLowerCase()));
+  if (invented) out.push(`"${invented}" is not in your description.`);
+  return out;
+}
+
+/** What the user approved. Any change to it needs a new approval. */
+export const approvalKey = ({ prompt, refs, seconds }) =>
+  createHash('sha256').update(JSON.stringify([VIDEO_MODEL, RESOLUTION, seconds, prompt, refs.map((r) => r.file)])).digest('hex').slice(0, 20);
+
+// ---------- sheet prompts ----------
+// An image model draws what is named, so "no jewellery" puts jewellery in the picture.
+const ABSENT = /\b(no|without) (visible )?(jewell?ery|products?|people|person|accessor\w*|logos?|piercings?|watch(es)?|rings?|earrings?|necklaces?)\b/i;
+const BANNED = /\b(cinematic|stunning|beautiful|8k|studio light\w*|child|children|kids?|teen\w*)\b/i;
+const NOT_A_THING = /^(unisex|mini|small|large|handmade|hand|with|from|and|the|for|925|silver|gold|leather|cotton|wood(en)?|glass|ceramic|natural|amazigh|berber)$/;
+/** The nouns that would put the product itself into a sheet, which must show only who and where. */
+export const productWords = (name) => [...new Set(String(name ?? '').toLowerCase().match(/\p{L}{3,}/gu) ?? [])].filter((w) => !NOT_A_THING.test(w));
+const names = (words) => (words.length ? new RegExp(`(?<!\\p{L})(${words.join('|')})s?(?!\\p{L})`, 'iu') : /(?!)/);
+
+// The place sheet once drew a person in other clothes than the character's.
+const PEOPLE = /\b(person|people|woman|women|man|men|she|he|seated|chest|shoulders|hands?)\b/i;
+export function lintSheet(prompt, words = [], max = 1500, placeOnly = false) {
+  const out = [];
+  if (placeOnly && PEOPLE.test(prompt)) out.push('The place sheet shows the empty place: describe only the room and its objects.');
+  if (names(words).test(prompt)) out.push('Do not mention the product; the sheet shows only the person or the place.');
+  if (!String(prompt ?? '').trim()) out.push('The sheet prompt is empty.');
+  if (ABSENT.test(prompt)) out.push('It names something as absent; say what is there instead.');
+  const word = String(prompt).match(BANNED)?.[0];
+  if (word) out.push(`Do not use "${word}".`);
+  if (String(prompt).length > max) out.push('Make the prompt much shorter.');
+  return out;
+}
+/** Last resort after the retry: cut the offending clauses rather than pay to draw them. */
+export const cleanSheet = (prompt, words = [], max = 1500, placeOnly = false) => String(prompt ?? '').split(/(?<=\.)\s+/)
+  .map((s) => s.replace(/\.$/, '').split(/[,;:]\s*/).filter((c) => !ABSENT.test(c) && !BANNED.test(c) && !names(words).test(c) && !(placeOnly && PEOPLE.test(c))).join(', '))
+  .filter(Boolean).map((s) => `${s}.`).join(' ').slice(0, max);
+
+// ---------- input checks ----------
+export function imageExt(buf) {
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (buf.length > 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'webp';
+  return null;
+}
+export const MEDIA_PATH = /^\/media\/([a-f0-9]{12})\/([a-z]+-[a-f0-9]{8}\.(?:jpg|png|webp|mp4|svg))$/;
+
+// Words a shop may not promise in a spoken ad without proof. A floor under the guard agent, not a replacement.
+const RISKY = /\b(cures?|heals?|treats?|guaranteed?|100%|clinically|doctor[- ]approved|lose weight|anti[- ]?ageing|anti[- ]?aging|best in the world|miracle)\b|يعالج|يشفي|مضمون|guérit|soigne|garanti/i;
+export const riskyWords = (text) => String(text ?? '').match(RISKY)?.[0] ?? null;

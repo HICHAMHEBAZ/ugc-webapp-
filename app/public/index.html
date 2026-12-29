@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UGC studio</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 28'><rect width='20' height='28' rx='5' fill='%23e07a1f'/><path d='M7 9l8 5-8 5z' fill='%23fff'/></svg>">
+<link rel="preload" href="/fonts/Montserrat-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="preload" href="/fonts/Gloock.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" type="module"></script>
+</head>
+<body data-phase="empty">
+<a class="skip" href="#main">Skip to content</a>
+<aside class="rail" aria-label="Your videos">
+  <h1><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></h1>
+  <button type="button" id="new" class="primary">+ New video</button>
+  <div id="history"><h2>Your videos</h2><ul></ul></div>
+  <p id="account" hidden><strong id="name"></strong> <button type="button" id="signout">Sign out</button></p>
+</aside>
+
+<div class="page">
+<p class="banner" id="banner" hidden></p>
+<ol class="stepper" id="stepper" aria-label="Progress">
+  <li aria-current="step">Product</li><li>Script</li><li>Video</li><li>Check</li>
+</ol>
+<main id="main">
+  <section class="compose" aria-labelledby="h1">
+    <form id="brief" autocomplete="off" novalidate>
+      <div>
+        <h2 id="h1">What are you selling?</h2>
+        <p class="sub">A photo and the text from your shop page are enough.</p>
+        <div class="drop" data-group="product" data-max="4">
+          <label for="f-product"><span class="plus" aria-hidden="true">+</span><strong>Add product photos</strong><small>Drop, paste or click. One to four.</small></label>
+          <input id="f-product" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
+          <ul class="thumbs"></ul>
+          <p class="error" role="alert"></p>
+        </div>
+        <label class="field">Product description<small id="desc-hint">Size, material and price help.</small><textarea name="description" rows="5" required maxlength="3000" dir="auto" placeholder="Paste the text from your shop page" aria-describedby="desc-hint err-description"></textarea></label>
+        <p class="error" id="err-description" role="alert"></p>
+        <div class="row">
+          <div class="drop small" data-group="character" data-max="3">
+            <label for="f-character"><strong>Model photo</strong><small>Optional. Style only: a new person is invented.</small></label>
+            <input id="f-character" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
+            <ul class="thumbs"></ul>
+            <p class="error" role="alert"></p>
+          </div>
+          <div class="drop small" data-group="environment" data-max="3">
+            <label for="f-environment"><strong>Place photo</strong><small>Optional. Your shop or a room.</small></label>
+            <input id="f-environment" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
+            <ul class="thumbs"></ul>
+            <p class="error" role="alert"></p>
+          </div>
+        </div>
+        <details><summary>More choices (optional)</summary>
+          <div class="types" id="types" role="radiogroup" aria-label="Kind of video"></div>
+          <p class="hint" id="needs"></p>
+          <div class="row">
+            <label class="field">Length<select name="seconds"><option value="">4 seconds (cheapest)</option></select></label>
+            <label class="field">Spoken language<input name="language" maxlength="60" placeholder="Same as the description" list="langs"></label>
+          </div>
+          <datalist id="langs"><option>English</option><option>French</option><option>Moroccan Darija</option><option>Arabic</option><option>Spanish</option></datalist>
+          <label class="field">Who is in it?<input name="character" maxlength="400" dir="auto"></label>
+          <label class="field">Where is it?<input name="environment" maxlength="400" dir="auto"></label>
+          <label class="field">Anything else?<input name="direction" maxlength="400" dir="auto"></label>
+        </details>
+        <p class="error" id="err-form" role="alert"></p>
+        <button class="primary" id="start" type="submit"></button>
+        <p class="hint">Saved on the computer that runs this studio and sent to OpenRouter to make your video.</p>
+      </div>
+    </form>
+  </section>
+  <section class="stage" aria-labelledby="result-head">
+    <h2 id="result-head" tabindex="-1">Your video</h2>
+    <p id="status" class="status" role="status"></p>
+    <div id="result"></div>
+  </section>
+</main>
+</div>
+
+<dialog id="relock" aria-labelledby="relock-title">
+  <form id="relock-form" method="post" action="/api/enter" novalidate>
+    <h2 id="relock-title">Your session ended</h2>
+    <p>Type your key to carry on. What you wrote is still here.</p>
+    <label class="field" for="relock-key">Your access key</label>
+    <input id="relock-key" type="password" autocomplete="current-password" spellcheck="false" autocapitalize="off">
+    <p class="error" id="relock-error" role="alert"></p>
+    <button type="submit" class="primary">Carry on</button>
+  </form>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,379 @@
+// The orchestrator: plain code that runs the agents, holds job state and guards every paid call.
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import * as core from './core.mjs';
+import { TYPES } from './types.mjs';
+import * as learned from './lessons.mjs';
+import { narrow } from './charters.mjs';
+import { runDag } from './orchestrator.mjs';
+
+const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml' };
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const id = (n = 6) => randomBytes(n).toString('hex');
+const text = (v, max) => String(v ?? '').trim().slice(0, max);
+
+export function createStudio({ dir, agents, media, jev = null, cap = 5, character = null, pollMs = 5000, maxPolls = 240 }) {
+  const jobsDir = join(dir, 'jobs');
+  mkdirSync(jobsDir, { recursive: true });
+  const writeJson = (file, value) => { writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 1)); renameSync(`${file}.tmp`, file); };
+  const readJson = (file, fallback) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback);
+  const ledgerFile = join(dir, 'spend.json');
+  let ledger = readJson(ledgerFile, []);
+  const setLedger = (l) => { ledger = l; writeJson(ledgerFile, l); };
+  const jobs = new Map();
+  const lessonsFile = join(dir, 'lessons.json');
+  let lessons = readJson(lessonsFile, learned.SEED);
+  const setLessons = (l) => { lessons = l; writeJson(lessonsFile, l); };
+  /** Best effort: a failed lesson never fails a job. */
+  async function learn(failures) {
+    try {
+      const { rules } = await agents.learn({ failures, lessons: lessons.map((l) => l.rule) });
+      setLessons(learned.merge(lessons, rules, () => id(4)));
+    } catch (e) { console.error('learn', e.message); }
+  }
+  const save = (job) => writeJson(join(jobsDir, job.id, 'job.json'), job);
+  const path = (job, file) => join(jobsDir, job.id, file);
+  const dataUrl = (job, file) => `data:${MIME[file.split('.').pop()]};base64,${readFileSync(path(job, file)).toString('base64')}`;
+  const image = (job, file, label) => ({ label, mime: MIME[file.split('.').pop()], data: readFileSync(path(job, file)).toString('base64') });
+  const get = (jobId) => jobs.get(jobId) ?? (() => { throw fail(404, 'No such job.'); })();
+  const step = (job, event) => {
+    const to = core.next(job.video.status, event);
+    if (!to) throw fail(409, `The video is ${job.video.status}; that action is not possible now.`);
+    job.video.status = to;
+  };
+  const busy = (job) => job.video.status === 'submitting' || job.video.status === 'rendering';
+
+  function store(job, prefix, bytes, ext) {
+    const file = `${prefix}-${id(4)}.${ext}`;
+    writeFileSync(path(job, file), bytes);
+    return file;
+  }
+
+  function decode(list, max, name) {
+    if (!Array.isArray(list) || list.length > max) throw fail(400, `${name}: at most ${max} photos.`);
+    return list.map((url) => {
+      const bytes = Buffer.from(String(url).replace(/^data:[^,]*,/, ''), 'base64');
+      const ext = core.imageExt(bytes);
+      if (!ext || bytes.length > 8_000_000) throw fail(400, `${name}: use JPG, PNG or WebP under 8 MB.`);
+      return { bytes, ext };
+    });
+  }
+
+  function create(input, owner = null) {
+    const given = input?.type && input.type !== 'auto' ? input.type : null;
+    if (given && !Object.hasOwn(TYPES, given)) throw fail(400, 'Unknown video type.');
+    const product = {
+      description: text(input?.description, 3000), name: text(input?.product?.name, 160), fact: text(input?.product?.fact, 300),
+      size: text(input?.product?.size, 60), price: text(input?.product?.price, 40), language: text(input?.product?.language, 60),
+    };
+    if (!product.description && !product.name) throw fail(400, 'Paste the product description.');
+    if (!input.photos?.product?.length) throw fail(400, 'Add a photo of the product: the video copies it from the photo.');
+    const photos = {
+      product: decode(input.photos?.product ?? [], core.MAX_PRODUCT_PHOTOS, 'Product'),
+      character: decode(input.photos?.character ?? [], core.MAX_SIDE_PHOTOS, 'Model'),
+      environment: decode(input.photos?.environment ?? [], core.MAX_SIDE_PHOTOS, 'Place'),
+    };
+    const job = {
+      id: id(), createdAt: new Date().toISOString(), owner, type: given, wantedSeconds: input.seconds ?? null, seconds: null,
+      product, direction: text(input.direction, 400),
+      notes: { character: text(input.notes?.character, 400), environment: text(input.notes?.environment, 400) },
+      photos: {}, sheets: {}, brief: { status: 'none' }, script: { status: 'none' }, video: { status: 'idle' }, feedback: null,
+    };
+    mkdirSync(join(jobsDir, job.id));
+    for (const [group, list] of Object.entries(photos)) job.photos[group] = list.map((p) => store(job, group, p.bytes, p.ext));
+    if (given && product.name) prepare(job, given);
+    jobs.set(job.id, job);
+    save(job);
+    return job;
+  }
+
+  function prepare(job, typeId) {
+    const type = TYPES[typeId];
+    job.type = typeId;
+    job.seconds = core.clampSeconds(job.wantedSeconds ?? core.DEFAULT_SECONDS);
+    job.product.language ||= 'English';
+    job.sheets = { ...(type.who === 'none' ? {} : { character: { status: 'none' } }), environment: { status: 'none' } };
+    if (character && job.sheets.character) {
+      // A ready-made character: nothing to draw or pay for.
+      job.sheets.character = { status: 'ready', preset: true, file: store(job, 'character', readFileSync(character.file), 'jpg'), prompt: character.description };
+    }
+    job.brief = { status: 'ready' };
+    job.direct = { status: 'none' };
+  }
+
+  /** Reads the description, picks the video type (Jev when there is a key), and fills what the shop did not say. */
+  async function readBrief(job) {
+    job.brief = { status: 'working' };
+    save(job);
+    try {
+      const images = job.photos.product.map((f, i) => image(job, f, `Product photo ${i + 1}`));
+      const found = await agents.brief({ description: job.product.description, images });
+      for (const k of ['name', 'fact', 'size', 'price', 'language']) job.product[k] ||= text(found[k], 300);
+      job.product.name ||= job.product.description.slice(0, 160);
+      let picked = job.type, by = 'you';
+      if (!picked && jev) { picked = await jev.pickType(job.product.description).catch(() => null); by = 'Jev'; }
+      if (!picked) { picked = Object.hasOwn(TYPES, found.type) ? found.type : 'hands_only'; by = 'Claude'; }
+      prepare(job, picked);
+      job.brief.pickedBy = by;
+    } catch (e) {
+      job.brief = { status: 'failed', error: e.message };
+    }
+    save(job);
+  }
+
+  /** The orchestrator agent's plan for this product. If it fails, the fixed charter rules still apply. */
+  async function direct(job) {
+    job.direct = { status: 'working' };
+    save(job);
+    const gaps = [
+      job.photos.product.length === 1 ? 'Only one product photo: its other sides will be guessed.' : '',
+      job.product.price ? '' : 'No price given, so none is said.',
+      job.product.size ? '' : 'No size given, so the scale may be wrong.',
+    ];
+    let plan = {};
+    try {
+      const images = job.photos.product.map((f, i) => image(job, f, `@Image${i + 1} (product)`));
+      plan = await agents.direct({ job, images });
+    } catch (e) {
+      gaps.unshift(`The orchestrator did not answer (${e.message}), so only the fixed rules apply.`);
+    }
+    job.direct = {
+      status: 'ready', idea: text(plan.idea, 300),
+      // A sheet shows who and where only, so a sheet rule that names the product is dropped.
+      rules: Object.fromEntries(['character', 'environment', 'writer'].map((k) => {
+        const r = narrow(plan[k]), words = k === 'writer' ? [] : core.productWords(job.product.name);
+        return [k, { do: r.do.filter((x) => !core.lintSheet(x, words).length), dont: r.dont.filter((x) => !core.lintSheet(x, words).some((v) => /product/.test(v))) }];
+      })),
+      photoUnusable: plan.photo_shows_product === false,
+      unresolved: [...gaps, ...(Array.isArray(plan.unresolved) ? plan.unresolved.slice(0, 5) : [])].map((g) => text(g, 160)).filter(Boolean),
+    };
+    save(job);
+  }
+
+  /** Everything that comes before the paid video, run in the order the charters ask for. */
+  async function run(jobId, kinds) {
+    const job = get(jobId);
+    if (job.brief.status === 'working' || job.direct?.status === 'working') throw fail(409, 'Already working.');
+    if (job.brief.status !== 'ready') await readBrief(job);
+    if (job.brief.status !== 'ready') return;
+    const sheetWork = (kinds ?? Object.keys(job.sheets)).filter((k) => !job.sheets[k]?.preset).map((k) => [k, async () => { await makeSheet(jobId, k).done; return job.sheets[k].status === 'ready'; }]);
+    await runDag({
+      // An unusable photo stops everything here, before any image is paid for.
+      orchestrator: async () => { if (job.direct?.status !== 'ready') await direct(job); return !job.direct.photoUnusable; },
+      ...Object.fromEntries(sheetWork),
+      writer: async () => { if (!sheetsReady(job)) return false; await writeScript(jobId).done; },
+    });
+  }
+
+  /** One sheet: the sheet agent writes the prompt, Seedream draws it. */
+  function makeSheet(jobId, kind) {
+    const job = get(jobId);
+    const sheet = job.sheets[kind];
+    if (!sheet) throw fail(400, 'This video type has no such sheet.');
+    if (job.direct?.photoUnusable) throw fail(409, 'The photo does not show the product. Start again with a clear photo of it.');
+    if (sheet.preset) return { job, done: Promise.resolve() };
+    if (sheet.status === 'working') throw fail(409, 'That sheet is already being made.');
+    if (busy(job)) throw fail(409, 'Wait for the video to finish.');
+    const photos = job.photos[kind];
+    // A model photo is read by the agent only. Seedream never receives it, so the real face cannot be copied.
+    const drawFrom = kind === 'environment' ? photos : [];
+    const spendId = id();
+    const price = media.demo ? 0 : core.sheetPrice(drawFrom.length);
+    setLedger(core.reserve(ledger, spendId, price, cap));
+    Object.assign(sheet, { status: 'working', error: null });
+    job.script = { status: 'none' }; // the script was written for the old sheets
+    save(job);
+    const done = (async () => {
+      let sent = false;
+      try {
+        const ask = (problems) => agents.sheet({
+          kind, who: TYPES[job.type].who, note: job.notes[kind], typeId: job.type, product: job.product,
+          idea: job.direct?.idea, added: job.direct?.rules?.[kind], problems,
+          images: photos.map((f, i) => image(job, f, kind === 'environment' ? `Place photo ${i + 1}` : `Model photo ${i + 1}, style guide only`)),
+        });
+        // Checked before the image is paid for: one retry, then the bad clauses are cut.
+        const words = core.productWords(job.product.name);
+        const alone = kind === 'environment', max = alone ? 2500 : 1500;
+        let { prompt, layout } = await ask([]);
+        const problems = core.lintSheet(prompt, words, max, alone);
+        if (problems.length) ({ prompt, layout } = await ask(problems));
+        if (core.lintSheet(prompt, words, max, alone).length) prompt = core.cleanSheet(prompt, words, max, alone);
+        const left = core.lintSheet(prompt, words, max, alone);
+        if (left.length) throw new Error(`The sheet prompt was refused: ${left.join(' ')}`);
+        sent = true;
+        const out = await media.sheet({ prompt, refs: drawFrom.map((f) => dataUrl(job, f)) });
+        const ext = core.imageExt(out.bytes) ?? (media.demo ? 'svg' : null);
+        setLedger(core.settle(ledger, spendId, 'spent', out.cost));
+        if (!ext) throw new Error('The image came back in a format that cannot be used.');
+        Object.assign(sheet, { status: 'ready', file: store(job, kind, out.bytes, ext), prompt, layout: text(layout, 1500) });
+      } catch (e) {
+        const entry = ledger.find((x) => x.id === spendId);
+        if (entry?.status === 'reserved') setLedger(core.settle(ledger, spendId, sent && e.maybeBilled ? 'spent' : 'released'));
+        Object.assign(sheet, { status: 'failed', error: e.message });
+      }
+      save(job);
+    })();
+    return { job, done };
+  }
+
+  const sheetsReady = (job) => job.brief.status === 'ready' && Object.values(job.sheets).every((s) => s.status === 'ready');
+
+  async function check(job, prompt) {
+    const hard = core.lint(job, prompt);
+    const word = core.riskyWords(prompt);
+    if (job.direct?.photoUnusable) hard.push('The photo does not show the product. Start again with a clear photo of it.');
+    if (word) hard.push(`"${word}" is a promise you need proof for.`);
+    const facts = job.product.description || JSON.stringify(job.product);
+    return [...hard, ...(jev ? await jev.guard(facts, prompt) : (await agents.guard({ job, prompt })).violations)];
+  }
+
+  const scriptOf = (job, prompt, violations) => ({
+    status: 'ready', prompt, violations,
+    key: core.approvalKey({ prompt, refs: core.references(job), seconds: job.seconds }),
+    price: media.demo ? 0 : core.videoPrice(job.seconds),
+  });
+
+  function writeScript(jobId, edited) {
+    const job = get(jobId);
+    if (!sheetsReady(job)) throw fail(409, 'Make the sheets first.');
+    if (job.script.status === 'working' || busy(job)) throw fail(409, 'Already working.');
+    const prompt = edited === undefined ? undefined : text(edited, core.MAX_PROMPT);
+    if (prompt === '') throw fail(400, 'The prompt is empty.');
+    const previous = job.script;
+    job.script = { status: 'working', prompt: prompt ?? previous.prompt };
+    save(job);
+    const done = (async () => {
+      try {
+        let final = prompt, violations = [];
+        if (final !== undefined) violations = await check(job, final);
+        else {
+          const images = core.references(job).map((r, i) => image(job, r.file, `@Image${i + 1} (${r.role})`))
+            .filter((im) => im.mime !== 'image/svg+xml');
+          // The agent gets one retry with the refusal reasons; after that a person decides.
+          for (let attempt = 0; attempt < 3 && (attempt === 0 || violations.length); attempt++) {
+            const plan = await agents.write({ job, images, lessons: lessons.map((l) => l.rule), problems: violations });
+            final = core.assemblePrompt({ job, plan });
+            violations = await check(job, final);
+            if (violations.length) await learn(violations);
+            if (agents.minPrompt && final.length < agents.minPrompt) violations = [...violations, `The script is ${final.length} characters; it needs ${agents.minPrompt} to ${core.MAX_PROMPT}. Write every field longer and more detailed.`];
+          }
+        }
+        job.script = scriptOf(job, final, violations);
+      } catch (e) {
+        job.script = { status: 'failed', prompt: prompt ?? previous.prompt, error: e.message };
+      }
+      save(job);
+    })();
+    return { job, done };
+  }
+
+  async function watch(job) {
+    for (let i = 0; i < maxPolls && job.video.status === 'rendering'; i++) {
+      await new Promise((r) => setTimeout(r, i ? pollMs : Math.min(pollMs, 1000)));
+      try {
+        const res = await media.poll(job.video.pollingUrl);
+        if (res.status === 'completed') {
+          const bytes = await media.download(res.unsigned_urls[0]);
+          job.video.file = store(job, 'video', bytes, media.demo ? 'svg' : 'mp4');
+          setLedger(core.settle(ledger, job.video.spendId, 'spent', res.usage?.cost));
+          step(job, 'completed');
+        } else if (['failed', 'cancelled', 'expired'].includes(res.status)) {
+          const cost = res.usage?.cost;
+          setLedger(core.settle(ledger, job.video.spendId, cost ? 'spent' : 'released', cost));
+          job.video.error = typeof res.error === 'string' ? res.error : res.error?.message ?? `The provider reports: ${res.status}.`;
+          step(job, 'errored');
+        }
+        save(job);
+      } catch (e) {
+        job.video.note = `Still waiting (${e.message})`;
+      }
+    }
+    if (job.video.status === 'rendering') {
+      step(job, 'gaveup');
+      job.video.error = 'The provider did not finish in time. It may still finish and bill. Use "Check again" before making a new one.';
+      save(job);
+    }
+  }
+
+  /** The only place a video is paid for. `key` is what the user saw and approved. */
+  function generate(jobId, key) {
+    const job = get(jobId);
+    const s = job.script;
+    if (s.status !== 'ready') throw fail(409, 'Write the script first.');
+    // Checked again here: nothing stored on disk can talk its way past the rules.
+    if (s.violations.length || core.lint(job, s.prompt).length || core.riskyWords(s.prompt)) throw fail(409, 'Fix the flagged points first.');
+    const refs = core.references(job);
+    if (!media.demo && refs.some((r) => r.file.endsWith('.svg'))) throw fail(409, 'A sheet is still a placeholder. Press Redo on it first.');
+    if (!key || key !== s.key || key !== core.approvalKey({ prompt: s.prompt, refs, seconds: job.seconds })) throw fail(409, 'The script changed. Review it and approve again.');
+    if (core.next(job.video.status, 'submit') === null) throw fail(409, `The video is ${job.video.status}.`);
+    const spendId = id();
+    setLedger(core.reserve(ledger, spendId, s.price, cap));
+    step(job, 'submit'); // set before the first await, so a double click cannot send twice
+    job.video = { status: job.video.status, spendId, seconds: job.seconds };
+    job.feedback = null;
+    save(job);
+    const done = (async () => {
+      try {
+        const sent = await media.submit({ prompt: s.prompt, seconds: job.seconds, refs: refs.map((r) => dataUrl(job, r.file)) });
+        Object.assign(job.video, sent);
+        step(job, 'accepted');
+        save(job);
+        await watch(job);
+      } catch (e) {
+        if (job.video.status !== 'submitting') throw e;
+        step(job, e.maybeBilled ? 'lost' : 'rejected');
+        setLedger(core.settle(ledger, spendId, e.maybeBilled ? 'spent' : 'released'));
+        job.video.error = e.maybeBilled ? `${e.message} It may have been billed: check your OpenRouter activity before trying again.` : e.message;
+        save(job);
+      }
+    })();
+    return { job, done };
+  }
+
+  /** The person's way out of "unknown". */
+  function resolve(jobId, action) {
+    const job = get(jobId);
+    if (action === 'resume' && !job.video.pollingUrl) throw fail(409, 'There is nothing to check: no job id was received.');
+    if (action !== 'resume' && action !== 'acknowledge') throw fail(400, 'Unknown action.');
+    step(job, action);
+    job.video.error = null;
+    save(job);
+    return { job, done: action === 'resume' ? watch(job) : Promise.resolve() };
+  }
+
+  function feedback(jobId, verdict, note) {
+    const job = get(jobId);
+    if (job.video.status !== 'done') throw fail(409, 'There is no finished video yet.');
+    job.feedback = { verdict: verdict === 'good' ? 'good' : 'bad', note: text(note, 500), at: new Date().toISOString() };
+    save(job);
+    if (job.feedback.verdict === 'bad' && job.feedback.note) learn([`The shop rejected the video: ${job.feedback.note}`]);
+    return job;
+  }
+
+  // Load saved jobs. Anything that was in flight when the app stopped is made safe, never resent.
+  for (const name of readdirSync(jobsDir)) {
+    const job = readJson(join(jobsDir, name, 'job.json'), null);
+    if (!job) continue;
+    jobs.set(job.id, job);
+    if (job.brief.status === 'working') job.brief = { status: 'failed', error: 'The app stopped while reading.' };
+    if (job.direct?.status === 'working') job.direct = { status: 'stopped' };
+    for (const s of Object.values(job.sheets)) if (s.status === 'working') Object.assign(s, { status: 'failed', error: 'The app stopped while making this.' });
+    if (job.script.status === 'working') job.script = { status: 'failed', prompt: job.script.prompt, error: 'The app stopped while writing.' };
+    if (job.video.status === 'submitting') {
+      step(job, 'restart');
+      job.video.error = 'The app stopped while sending. It may have been billed: check your OpenRouter activity first.';
+    } else if (job.video.status === 'rendering') watch(job);
+    save(job);
+  }
+
+  return {
+    lessons: () => lessons,
+    forget: (lessonId) => setLessons(lessons.filter((l) => l.id !== lessonId)),
+    create, run, makeSheet, writeScript, generate, resolve, feedback, get,
+    recent: (owner) => [...jobs.values()].filter((j) => owner === undefined || !j.owner || j.owner === owner)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 12),
+    money: () => ({ spent: core.spent(ledger), cap }),
+    file: (jobId, name) => path(get(jobId), name),
+  };
+}

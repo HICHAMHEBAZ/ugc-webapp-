@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "ugc-studio", "runtimeExecutable": "node", "runtimeArgs": ["--env-file-if-exists=app/.env", "app/server.mjs"], "port": 4321 },
+    { "name": "ugc-studio-demo", "runtimeExecutable": "node", "runtimeArgs": ["-e", "process.env.PORT='4398';process.argv=[process.execPath,require('path').resolve('app/server.mjs'),'--demo'];import('./app/server.mjs')"], "port": 4398 }
+  ]
+}

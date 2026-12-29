@@ -1,0 +1,171 @@
+// Local web app. Listens on 127.0.0.1 only, because anyone who can call it can spend your credit.
+import { createServer } from 'node:http';
+import { createReadStream, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join, dirname } from 'node:path';
+import { createStudio } from './lib/studio.mjs';
+import { openrouter, demoMedia } from './lib/media.mjs';
+import { agents, demoAgents } from './lib/agents.mjs';
+import { createJev } from './lib/jev.mjs';
+import { createAccess } from './lib/access.mjs';
+import { randomBytes } from 'node:crypto';
+import { TYPES } from './lib/types.mjs';
+import { YELLI } from './presets/yelli-girl.mjs';
+import { MEDIA_PATH, SECONDS, videoPrice, sheetPrice } from './lib/core.mjs';
+
+const root = dirname(fileURLToPath(import.meta.url));
+const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/tokens.css': ['tokens.css', 'text/css'] };
+// Public files, listed one by one; a folder is never served by path.
+const ASSETS = {
+  ...Object.fromEntries(['Montserrat-400', 'Montserrat-500', 'Montserrat-600', 'Montserrat-700', 'Gloock', 'Caveat'].map((n) => [`/fonts/${n}.woff2`, 'font/woff2'])),
+  // Loops on the landing page: AI videos by creators on X, credited there by handle.
+  ...Object.fromEntries(['skin', 'coffee', 'gummies', 'jacket', 'serum', 'jar', 'machine', 'mountain', 'talk', 'pouch'].flatMap((n) => [[`/ex/${n}.mp4`, 'video/mp4'], [`/ex/${n}.jpg`, 'image/jpeg']])),
+  '/img/cutout.webp': 'image/webp', '/img/presenter.webp': 'image/webp',
+};
+const PUBLIC = {
+  '/': ['landing.html', 'text/html; charset=utf-8'],
+  '/landing.css': ['landing.css', 'text/css; charset=utf-8'],
+  '/landing.js': ['landing.js', 'text/javascript; charset=utf-8'],
+};
+const TYPE_OF = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4' };
+
+// With `access`, "/" is the public landing page and the studio, its data and its media need a key.
+export function createApp({ studio, demo, preset = false, access = null }) {
+  const config = {
+    demo, preset, seconds: SECONDS,
+    prices: { video: Array.from({ length: SECONDS.max + 1 }, (_, s) => videoPrice(s)), sheet: [0, 1, 2, 3].map(sheetPrice) },
+    types: Object.entries(TYPES).map(([id, t]) => ({ id, label: t.label, bestFor: t.bestFor, needs: t.needs, who: t.who, seconds: Math.min(t.seconds, SECONDS.max), spoken: Boolean(t.spoken), checks: t.checks })),
+  };
+
+  const send = (res, status, body, headers = {}) => {
+    res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers });
+    res.end(JSON.stringify(body));
+  };
+
+  async function body(req) {
+    let size = 0;
+    const chunks = [];
+    for await (const c of req) {
+      if ((size += c.length) > 40_000_000) throw Object.assign(new Error('Those photos are too large.'), { status: 413 });
+      chunks.push(c);
+    }
+    try { return JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { throw Object.assign(new Error('Bad request.'), { status: 400 }); }
+  }
+
+  function file(res, req, full, type) {
+    const { size } = statSync(full);
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+    let start = 0, end = size - 1, status = 200;
+    if (range && (range[1] || range[2])) {
+      start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+      end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      if (start > end) { res.writeHead(416); return res.end(); }
+      status = 206;
+    }
+    res.writeHead(status, {
+      'Content-Type': type, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'",
+      ...(status === 206 ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
+    });
+    createReadStream(full, { start, end }).pipe(res);
+  }
+
+  return createServer(async (req, res) => {
+    try {
+      const port = req.socket.localPort;
+      const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+      if (!hosts.includes(req.headers.host)) return send(res, 403, { error: 'Wrong host.' });
+      const { pathname } = new URL(req.url, 'http://local');
+      const who = access?.who(req) ?? null;
+      const locked = Boolean(access) && !who;
+      // A job belongs to the key that made it. Jobs saved before there were keys belong to nobody and stay visible.
+      const mine = (jobId) => {
+        const job = studio.get(jobId);
+        if (access && job.owner && job.owner !== who) throw Object.assign(new Error('No such job.'), { status: 404 });
+        return job;
+      };
+
+      if (req.method === 'GET') {
+        if (ASSETS[pathname]) return file(res, req, join(root, 'public', pathname), ASSETS[pathname]);
+        if (pathname === '/tokens.css') return file(res, req, join(root, 'public', 'tokens.css'), 'text/css; charset=utf-8');
+        if (access) {
+          if (PUBLIC[pathname]) return file(res, req, join(root, 'public', PUBLIC[pathname][0]), PUBLIC[pathname][1]);
+          if (pathname === '/api/session') return send(res, 200, { name: who, ready: access.hasKeys() });
+          if (pathname === '/studio') {
+            if (locked) { res.writeHead(302, { Location: '/#enter', 'Cache-Control': 'no-store' }); return res.end(); }
+            return file(res, req, join(root, 'public', 'index.html'), 'text/html; charset=utf-8');
+          }
+          if (locked && (pathname.startsWith('/api/') || pathname.startsWith('/media/'))) return send(res, 401, { error: 'Enter your access key.' });
+        }
+        if (STATIC[pathname]) return file(res, req, join(root, 'public', STATIC[pathname][0]), `${STATIC[pathname][1]}; charset=utf-8`);
+        const m = MEDIA_PATH.exec(pathname);
+        if (m) { mine(m[1]); return file(res, req, studio.file(m[1], m[2]), TYPE_OF[m[2].split('.').pop()]); }
+        if (pathname === '/api/lessons') return send(res, 200, { lessons: studio.lessons() });
+        if (pathname === '/api/config') return send(res, 200, { ...config, money: studio.money() });
+        if (pathname === '/api/jobs') return send(res, 200, { jobs: studio.recent(access ? who : undefined) });
+        const one = /^\/api\/jobs\/([a-f0-9]{12})$/.exec(pathname);
+        if (one) return send(res, 200, { job: mine(one[1]), money: studio.money() });
+        return send(res, 404, { error: 'Not found.' });
+      }
+
+      // Another website open in the same browser must not be able to spend: same origin and JSON only.
+      if (req.method !== 'POST' || !hosts.some((h) => req.headers.origin === `http://${h}`) || !req.headers['content-type']?.startsWith('application/json')) {
+        return send(res, 403, { error: 'Refused.' });
+      }
+      const input = await body(req);
+      if (access) {
+        if (pathname === '/api/enter') {
+          const { name, cookie } = access.enter(input.key);
+          return send(res, 200, { name }, { 'Set-Cookie': cookie });
+        }
+        if (pathname === '/api/leave') return send(res, 200, {}, { 'Set-Cookie': access.leave(req) });
+        if (locked) return send(res, 401, { error: 'Enter your access key.' });
+      }
+      if (pathname === '/api/lessons/forget') { studio.forget(String(input.id)); return send(res, 200, { lessons: studio.lessons() }); }
+      if (pathname === '/api/jobs') {
+        const job = studio.create(input, who);
+        studio.run(job.id).catch((e) => console.error('run', e.message));
+        return send(res, 201, { job, money: studio.money() });
+      }
+      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|video|resolve|feedback)$/.exec(pathname);
+      if (!m) return send(res, 404, { error: 'Not found.' });
+      const [, jobId, action] = m;
+      mine(jobId);
+      const kind = input.kind === 'character' ? 'character' : 'environment';
+      const out = action === 'sheet' ? { job: studio.get(jobId), done: studio.run(jobId, [kind]) }
+        : action === 'script' ? (studio.get(jobId).brief.status === 'ready' ? studio.writeScript(jobId, input.prompt) : { job: studio.get(jobId), done: studio.run(jobId) })
+        : action === 'video' ? studio.generate(jobId, input.key)
+        : action === 'resolve' ? studio.resolve(jobId, input.action)
+        : { job: studio.feedback(jobId, input.verdict, input.note) };
+      out.done?.catch((e) => console.error(action, e.message));
+      return send(res, 202, { job: out.job, money: studio.money() });
+    } catch (e) {
+      if (!e.status) console.error(e);
+      if (!res.headersSent) send(res, e.status ?? (e.code === 'ENOENT' ? 404 : 500), { error: e.status ? e.message : 'Something went wrong. See the terminal.' });
+    }
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const demoAll = process.argv.includes('--demo');
+  const key = demoAll ? '' : process.env.OPENROUTER_API_KEY;
+  const media = key ? openrouter(key) : demoMedia;
+  const studio = createStudio({
+    dir: process.env.UGC_DATA ?? join(root, demoAll ? 'data-demo' : 'data'),
+    agents: demoAll ? demoAgents : agents,
+    media,
+    character: YELLI,
+    jev: key ? createJev(key) : null,
+    cap: Number(process.env.MAX_SPEND_USD) || 5,
+  });
+  const demo = demoAll ? 'all' : key ? 'none' : 'media';
+  const port = Number(process.env.PORT) || 4321;
+  // Demo mode gets a throwaway key so it can be tried without setting one up.
+  const demoKey = demoAll ? `demo-${randomBytes(4).toString('hex')}` : null;
+  const access = createAccess({ file: join(root, 'keys.json'), extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
+  createApp({ studio, demo, preset: true, access }).listen(port, '127.0.0.1', () => {
+    console.log(`UGC studio on http://127.0.0.1:${port}  (demo: ${demo})`);
+    if (demoKey) console.log(`Demo access key: ${demoKey}`);
+    else if (!access.hasKeys()) console.log('No access keys yet. Make one:  npm run key -- "My shop"');
+  });
+}
