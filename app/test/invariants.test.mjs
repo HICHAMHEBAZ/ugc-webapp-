@@ -23,7 +23,7 @@ import { createJev } from '../lib/jev.mjs';
 import { createApp } from '../server.mjs';
 
 // ---------- the video state machine, checked over every reachable state ----------
-test('every path: only a user submit starts a paid call, and "unknown" is never resent by itself', () => {
+test('every path: only a user submit starts a paid call, and "unknown" is never resent by itself', async () => {
   const seen = new Set(['idle']);
   const queue = ['idle'];
   while (queue.length) {
@@ -42,12 +42,12 @@ test('every path: only a user submit starts a paid call, and "unknown" is never 
 });
 
 // ---------- money ----------
-test('the ledger never passes the cap, whatever the order of reserves and releases', () => {
+test('the ledger never passes the cap, whatever the order of reserves and releases', async () => {
   const op = fc.oneof(
     fc.record({ kind: fc.constant('reserve'), usd: fc.integer({ min: 0, max: 3000 }).map((c) => c / 1000) }),
     fc.record({ kind: fc.constant('release'), at: fc.nat(30) }),
   );
-  fc.assert(fc.property(fc.array(op, { maxLength: 60 }), fc.integer({ min: 0, max: 10 }), (ops, cap) => {
+  await fc.assert(fc.property(fc.array(op, { maxLength: 60 }), fc.integer({ min: 0, max: 10 }), (ops, cap) => {
     let ledger = [];
     for (const [i, o] of ops.entries()) {
       if (o.kind === 'reserve') { try { ledger = core.reserve(ledger, `e${i}`, o.usd, cap); } catch (e) { assert.equal(e.status, 402); } }
@@ -57,8 +57,8 @@ test('the ledger never passes the cap, whatever the order of reserves and releas
   }));
 });
 
-test('a video is always 4 to 10 seconds and at most $0.80', () => {
-  fc.assert(fc.property(fc.anything(), (x) => {
+test('a video is always 4 to 10 seconds and at most $0.80', async () => {
+  await fc.assert(fc.property(fc.anything(), (x) => {
     let s;
     try { s = core.clampSeconds(x); } catch { return; } // objects that cannot become a number
     assert.ok(Number.isInteger(s) && s >= 4 && s <= 10);
@@ -68,8 +68,8 @@ test('a video is always 4 to 10 seconds and at most $0.80', () => {
 
 // ---------- prompt ----------
 const words = fc.string({ maxLength: 900 });
-test('the prompt numbers every reference in send order, covers the whole clip and stays short', () => {
-  fc.assert(fc.property(
+test('the prompt numbers every reference in send order, covers the whole clip and stays short', async () => {
+  await fc.assert(fc.property(
     fc.constantFrom(...Object.keys(TYPES)), fc.integer({ min: 4, max: 10 }), fc.integer({ min: 1, max: 4 }),
     fc.record({ scene: words, camera: words, beats: fc.array(words, { minLength: 2, maxLength: 3 }), spoken_line: words, sound: words }),
     words, (type, seconds, n, plan, name) => {
@@ -95,9 +95,9 @@ test('the prompt numbers every reference in send order, covers the whole clip an
     }));
 });
 
-test('any change to what was approved changes the approval key', () => {
+test('any change to what was approved changes the approval key', async () => {
   const base = { prompt: 'p', seconds: 8, refs: [{ file: 'a.jpg' }] };
-  fc.assert(fc.property(fc.string(), fc.integer({ min: 4, max: 10 }), fc.string(), (prompt, seconds, file) => {
+  await fc.assert(fc.property(fc.string(), fc.integer({ min: 4, max: 10 }), fc.string(), (prompt, seconds, file) => {
     const other = { prompt, seconds, refs: [{ file }] };
     assert.equal(core.approvalKey(base) === core.approvalKey(other), prompt === 'p' && seconds === 8 && file === 'a.jpg');
   }));
@@ -118,15 +118,15 @@ test('the API key never goes to a host other than openrouter.ai', async () => {
   }));
 });
 
-test('media paths cannot leave the job folder', () => {
-  fc.assert(fc.property(fc.string(), fc.constantFrom('..', '%2e%2e', '\\..\\', '/', ''), (a, b) => {
+test('media paths cannot leave the job folder', async () => {
+  await fc.assert(fc.property(fc.string(), fc.constantFrom('..', '%2e%2e', '\\..\\', '/', ''), (a, b) => {
     const m = core.MEDIA_PATH.exec(`/media/${a}${b}${a}`);
     if (m) assert.ok(!/[\\/]|\.\./.test(m[2]) && /^[a-f0-9]{12}$/.test(m[1]));
   }));
 });
 
-test('only real JPG, PNG or WebP bytes are accepted', () => {
-  fc.assert(fc.property(fc.uint8Array({ maxLength: 40 }), (bytes) => {
+test('only real JPG, PNG or WebP bytes are accepted', async () => {
+  await fc.assert(fc.property(fc.uint8Array({ maxLength: 40 }), (bytes) => {
     const buf = Buffer.from(bytes);
     const ext = core.imageExt(buf);
     if (ext === 'jpg') assert.equal(buf[0], 0xff);
@@ -233,7 +233,7 @@ test('a new sheet cancels the old script', async () => {
   clean();
 });
 
-test('a refused upload leaves nothing behind', () => {
+test('a refused upload leaves nothing behind', async () => {
   const { studio, dir, clean } = setup();
   assert.throws(() => studio.create({ ...brief, photos: { product: ['data:image/png;base64,aGVsbG8='] } }), { status: 400 });
   assert.throws(() => studio.create({}), { status: 400 });
@@ -257,12 +257,12 @@ test('another website cannot make the app spend', async () => {
   clean();
 });
 
-test('no agent is given a tool', () => {
+test('no agent is given a tool', async () => {
   assert.ok(!/\btools\s*:/.test(readFileSync(new URL('../lib/agents.mjs', import.meta.url), 'utf8')), 'the model is never given a tool');
 });
 
 // Bug found in the first browser run: two types read a default that did not exist.
-test('no video type skeleton has a hole in it', () => {
+test('no video type skeleton has a hole in it', async () => {
   for (const [id, t] of Object.entries(TYPES)) {
     for (const [, , beat] of t.shots(t.defaults)) assert.doesNotMatch(beat, /undefined|null|NaN|\[object/, id);
     for (const k of ['camera', 'setting', 'sfx']) assert.ok(t.defaults[k], `${id} lacks ${k}`);
@@ -299,7 +299,7 @@ test('Jev: only an explicit low answer passes a rule', async () => {
   }));
 });
 
-test('beats never carry two timestamps or doubled punctuation', () => {
+test('beats never carry two timestamps or doubled punctuation', async () => {
   const job = { type: 'jewelry', seconds: 8, product: { name: 'ring', language: 'English' }, sheets: {}, photos: { product: [] } };
   const plan = { product_lock: 'silver', scene: 's', camera: 'c', beats: ['0.0-2.7 s: it turns.', '2.7s to 8s: it rests'], spoken_line: '', sound: 'quiet..' };
   const out = assemblePrompt({ job, plan });
@@ -327,12 +327,12 @@ const DEFECTS = {
   promise: (p) => p.replace('SCENE: ', 'SCENE: guaranteed. '),
 };
 
-test('the assembled script passes its own gate, whatever the writer puts in the text', () => {
+test('the assembled script passes its own gate, whatever the writer puts in the text', async () => {
   assert.deepEqual(lint(lintJob, good), []);
   assert.ok(!good.includes('50 cm'), 'a part left out of the video is left out of the size');
   const words = fc.constantFrom('head', 'turns', 'window', 'light', '.', ',', ';', ' ', '..', '2s', '0.0-2.0 s:', '\n');
   const free = fc.array(words, { minLength: 1, maxLength: 12 }).map((w) => `a ${w.join(' ')} end`);
-  fc.assert(fc.property(free, free, (scene, beat) => {
+  await fc.assert(fc.property(free, free, (scene, beat) => {
     const out = lint(lintJob, assemblePrompt({ job: lintJob, plan: { ...plan, scene, beats: [beat, 'A fingertip rises.'] } }));
     assert.deepEqual(out.filter((v) => /timed|end of|@Image|missing value/.test(v)), [], out.join());
   }));
@@ -367,7 +367,7 @@ test('a script that says it is clean is checked again at payment', async () => {
   clean();
 });
 
-test('no product photo, no job', () => {
+test('no product photo, no job', async () => {
   const { studio, clean } = setup();
   assert.throws(() => studio.create({ description: 'silver hoop' }), { status: 400 });
   clean();
@@ -389,8 +389,8 @@ test('a refused script is retried once with the reasons, and the mistake is kept
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('lessons stay bounded and unique whatever the learner returns', () => {
-  fc.assert(fc.property(fc.array(fc.array(fc.oneof(fc.string({ maxLength: 400 }), fc.constant(null)), { maxLength: 6 }), { maxLength: 30 }), (batches) => {
+test('lessons stay bounded and unique whatever the learner returns', async () => {
+  await fc.assert(fc.property(fc.array(fc.array(fc.oneof(fc.string({ maxLength: 400 }), fc.constant(null)), { maxLength: 6 }), { maxLength: 30 }), (batches) => {
     let n = 0;
     const out = batches.reduce((all, rules) => merge(all, rules, () => `l${n++}`), SEED);
     assert.ok(out.length <= MAX_LESSONS);
@@ -399,10 +399,10 @@ test('lessons stay bounded and unique whatever the learner returns', () => {
   }));
 });
 
-test('whatever the orchestrator agent asks, every fixed rule stays and its additions are bounded', () => {
+test('whatever the orchestrator agent asks, every fixed rule stays and its additions are bounded', async () => {
   const junk = fc.oneof(fc.string({ maxLength: 400 }), fc.constant(null), fc.integer());
   const added = fc.oneof(fc.record({ do: fc.array(junk, { maxLength: 9 }), dont: fc.array(junk, { maxLength: 9 }) }), fc.constant(undefined), junk);
-  fc.assert(fc.property(fc.constantFrom(...Object.keys(CHARTERS)), added, (name, extra) => {
+  await fc.assert(fc.property(fc.constantFrom(...Object.keys(CHARTERS)), added, (name, extra) => {
     const out = compile(name, extra);
     assert.ok(out.startsWith(compile(name)), 'the fixed charter comes first, unchanged');
     const n = narrow(extra);
@@ -423,9 +423,9 @@ test('workers run once, after what they need, and never after a failure', async 
   await runDag(Object.fromEntries(Object.keys(CHARTERS).map((k) => [k, async () => {}])));
 });
 
-test('a cleaned sheet prompt never names an absent object', () => {
+test('a cleaned sheet prompt never names an absent object', async () => {
   const part = fc.constantFrom('an adult', 'short hair', 'no jewellery', 'without accessories', 'soft light', 'a cinematic look', 'no logos', 'bare earlobes', 'No people');
-  fc.assert(fc.property(fc.array(fc.array(part, { minLength: 1, maxLength: 4 }), { minLength: 1, maxLength: 4 }), (sentences) => {
+  await fc.assert(fc.property(fc.array(fc.array(part, { minLength: 1, maxLength: 4 }), { minLength: 1, maxLength: 4 }), (sentences) => {
     const cleaned = cleanSheet(sentences.map((s) => `${s.join(', ')}.`).join(' '));
     assert.deepEqual(lintSheet(cleaned).filter((v) => !/empty/.test(v)), [], cleaned);
   }));
@@ -461,11 +461,11 @@ test('from a pasted description to the video request: what is sent matches what 
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('a sheet never draws the product, whoever asked for it', () => {
+test('a sheet never draws the product, whoever asked for it', async () => {
   const words = productWords('Unisex Amazigh pendant mini creole earring in 925 silver');
   assert.deepEqual(words, ['pendant', 'creole', 'earring']);
   const part = fc.constantFrom('an adult', 'hands threading a creole', 'the earring hangs', 'two Pendants', 'soft light', 'a plain table');
-  fc.assert(fc.property(fc.array(part, { minLength: 1, maxLength: 5 }), (parts) => {
+  await fc.assert(fc.property(fc.array(part, { minLength: 1, maxLength: 5 }), (parts) => {
     assert.ok(!/creole|earring|pendant/i.test(cleanSheet(`${parts.join(', ')}.`, words)));
   }));
 });
@@ -483,16 +483,16 @@ test('a photo that does not show the product blocks payment', async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('long writer text is never cut in the middle of a word', () => {
+test('long writer text is never cut in the middle of a word', async () => {
   const word = fc.constantFrom('light', 'falls', 'from', 'the', 'front.', 'with', 'window');
-  fc.assert(fc.property(fc.array(word, { minLength: 1, maxLength: 200 }), fc.integer({ min: 20, max: 500 }), (words, max) => {
+  await fc.assert(fc.property(fc.array(word, { minLength: 1, maxLength: 200 }), fc.integer({ min: 20, max: 500 }), (words, max) => {
     const all = words.join(' '), out = fit(all, max);
     assert.ok(out.length <= max && all.startsWith(out));
     assert.ok(out === all || all[out.length] === ' ', out);
   }));
 });
 
-test('hands are only named for a person when the shot uses them', () => {
+test('hands are only named for a person when the shot uses them', async () => {
   const job = { type: 'jewelry', seconds: 4, product: { name: 'ring', language: 'English' }, sheets: {}, photos: { product: ['p.jpg'] } };
   const plan = { scene: 'by a window', camera: 'phone', beats: ['The shoulders turn.'], spoken_line: '', sound: 'cloth' };
   assert.ok(!/two hands/.test(core.assemblePrompt({ job, plan })));
@@ -512,7 +512,7 @@ test('a ready-made character is used as is: nothing drawn, nothing paid', async 
   assert.equal(studio.money().spent, 0.02);
 });
 
-test('the place sheet never draws a person', () => {
+test('the place sheet never draws a person', async () => {
   const bad = 'A plain room with an oak stool. A seated person wears a charcoal top. A window on the left.';
   assert.ok(lintSheet(bad, [], 2500, true).length);
   const clean = cleanSheet(bad, [], 2500, true);

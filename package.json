@@ -1,0 +1,5 @@
+{
+  "name": "ugc-studio-root",
+  "private": true,
+  "scripts": { "start": "node app/server.mjs" }
+}

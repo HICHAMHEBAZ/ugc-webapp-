@@ -2,7 +2,7 @@
 // files) and a JSON schema. The orchestrator is plain code in studio.mjs.
 import { CHARTERS, MODEL, compile } from './charters.mjs';
 import { PROMPT_MASTER } from './writer-rules.mjs';
-import { references, referenceMap, MIN_PROMPT, frame } from './core.mjs';
+import { references, referenceMap, frame, framing, CAMERA_MOVES } from './core.mjs';
 import { TYPES } from './types.mjs';
 import { BANK } from './bank.mjs';
 
@@ -50,20 +50,20 @@ function createAsk(key, doFetch) {
       { type: 'text', text: im.label },
       { type: 'image_url', image_url: { url: `data:${im.mime};base64,${im.data}` } },
     ]);
-    const body = JSON.stringify({
+    const body = (thinking) => JSON.stringify({
       model: MODEL,
       messages: [{ role: 'system', content: system.filter(Boolean).join('\n\n') }, { role: 'user', content: [...content, { type: 'text', text }] }],
       response_format: { type: 'json_schema', json_schema: { name: worker, strict: true, schema } },
       // Only providers that honour the schema may serve the call.
       provider: { require_parameters: true },
-      reasoning: { effort },
+      reasoning: { effort: thinking },
       max_tokens: 24_000,
     });
     const signal = AbortSignal.timeout(timeoutMs);
-    let problem = 'the agent returned nothing';
+    let problem = 'the agent returned nothing', thinking = effort;
     // One retry, only when an answer came back unreadable.
     for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await doFetch(URL, { method: 'POST', redirect: 'error', signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body });
+      const res = await doFetch(URL, { method: 'POST', redirect: 'error', signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: body(thinking) });
       const json = await res.json().catch(() => null);
       if (res.status === 401) throw new Error('OpenRouter refused the key. Check OPENROUTER_API_KEY in app/.env, then try again.');
       if (!res.ok || !json?.choices) throw new Error(`OpenRouter ${res.status}: ${json?.error?.message ?? 'unreadable answer'}`);
@@ -72,6 +72,8 @@ function createAsk(key, doFetch) {
         problem = misfit(answer, schema);
         if (!problem) return answer;
       } catch { problem = 'the answer was not JSON'; }
+      // Thinking used up the whole answer once, and the same request did it again: think less the second time.
+      if (json.choices[0]?.finish_reason === 'length') { problem = 'the answer was cut off'; thinking = 'minimal'; }
     }
     throw new Error(`The model's answer could not be used: ${problem}.`);
   };
@@ -80,7 +82,7 @@ function createAsk(key, doFetch) {
 export function createAgents(key, doFetch = fetch) {
   const ask = createAsk(key, doFetch);
   return {
-    minPrompt: MIN_PROMPT,
+    wantsDetail: true,
     /** Turns the pasted description into the few facts the rest of the pipeline needs, so the shop answers nothing. */
     brief({ description, images }) {
       return ask({
@@ -142,8 +144,10 @@ export function createAgents(key, doFetch = fetch) {
         : 'spoken_line must be empty.';
       return ask({
         worker: 'writer', added: job.direct?.rules?.writer,
-        extra: `The clip lasts ${job.seconds} seconds, framed ${frame(job.aspect)}; compose for that shape. ${spoken} Write ${job.seconds <= 5 ? 'exactly 2' : '2 or 3'} beats in English.
-  Be extremely detailed: the finished script must be 8500 to 10000 characters, and code adds about 1300 of them. Write each field close to these lengths in characters, never more than 100 over: scene 750, layout 1000, light 650, camera 650, behaviour 900, expression 900, movement 900, each beat 650, realism 550, sound 250.
+        extra: `The clip lasts ${job.seconds} seconds, framed ${frame(job.aspect)}; compose for that shape. ${spoken} Write ${job.seconds <= 5 ? 'exactly 2 beats, holding ONE main action for the whole clip,' : '2 or 3 beats'} in English.
+Be concrete, and say each thing once. Aim for these lengths in characters: scene 400, layout 450, light 300, camera 250, behaviour 400, expression 300, movement 450, each beat 350, realism 250, sound 150.${framing(job) ? `\nFRAMING (code adds this line; every field must fit it): ${framing(job)} Describe only what this frame shows.${framing(job).includes('from the chin') ? ' No eyes, brows or gaze: in expression write only the mouth, jaw and neck.' : ''}` : ''}
+camera: where the phone is, its height, distance and what the frame holds. No movement words. camera_move: the one movement of the clip; never mention camera movement in any other field.
+left_hand and right_hand: the one job of that hand, starting with a verb, without timing, or empty if that hand is not in the picture. There are only these two hands.
 layout: the room from the environment sheet, each object's size and position in cm. light: natural daylight, its side, height, softness and what it does on skin, cloth, metal and wall. behaviour: posture, weight, shoulders, breathing, blinking, gaze, small natural imperfections. expression: eyes, brows, mouth, second by second. movement: how the product hangs, swings, settles and catches light, with gravity and contact. realism: phone capture, skin texture, hair strands, fabric creases, exposure, grain.\n\n${PROMPT_MASTER}\n\nMistakes made before. NEVER repeat them:\n${lessons.map((l) => `- ${l}`).join('\n') || '- none'}`,
         text: [
           retry(problems),
@@ -159,7 +163,7 @@ layout: the room from the environment sheet, each object's size and position in 
           job.direction ? `The shop asks: ${job.direction}` : '',
         ].filter(Boolean).join('\n'),
         images,
-        schema: obj({ scene: str, layout: str, light: str, camera: str, behaviour: str, expression: str, movement: str, realism: str, beats: list(2, 3), spoken_line: str, sound: str, not_in_video: list(0, 4) }),
+        schema: obj({ scene: str, layout: str, light: str, camera: str, camera_move: { type: 'string', enum: Object.keys(CAMERA_MOVES) }, left_hand: str, right_hand: str, behaviour: str, expression: str, movement: str, realism: str, beats: list(2, 3), spoken_line: str, sound: str, not_in_video: list(0, 4) }),
       });
     },
 

@@ -6,14 +6,14 @@ import { riskyWords } from '../lib/core.mjs';
 
 const words = (x) => [x.title, x.when, x.idea, x.camera, x.light, x.sound, ...x.beats, ...x.do, ...x.dont];
 
-test('the bank is large, ids are unique and every type is covered', () => {
+test('the bank is large, ids are unique and every type is covered', async () => {
   assert.ok(BANK.length >= 100);
   assert.equal(new Set(BANK.map((x) => x.id)).size, BANK.length);
   for (const x of BANK) assert.ok(x.types.length && x.types.every((t) => Object.hasOwn(TYPES, t)), x.id);
   for (const t of Object.keys(TYPES)) assert.ok(candidatesFor(t).length >= 8, t);
 });
 
-test('entries keep their limits', () => {
+test('entries keep their limits', async () => {
   for (const x of BANK) {
     assert.match(x.id, /^[a-z]+(-[a-z]+)+$/);
     assert.ok(x.beats.length >= 2 && x.beats.length <= 3, x.id);
@@ -22,7 +22,7 @@ test('entries keep their limits', () => {
   }
 });
 
-test('no entry carries a banned word, a timestamp, a name or a brand', () => {
+test('no entry carries a banned word, a timestamp, a name or a brand', async () => {
   const banned = /\b(cinematic|stunning|beautiful|bokeh|8k|child|children|kids?|teen\w*|teeth|grin|grimace|gold(en)?|gemstones?|diamonds?|pearls?|enamel(led)?|filigree|crystals?|rub(y|ies)|emeralds?|sapphires?)\b/i;
   const brands = /\b(iphone|samsung|apple|nike|adidas|gucci|zara|shein|amazon|tiktok|instagram)\b/i;
   for (const x of BANK) {

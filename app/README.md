@@ -21,6 +21,12 @@ Then open http://127.0.0.1:4321. The landing page is at `/`, the studio at `/stu
 
 Each key sees the videos it made (jobs saved before keys existed are visible to all). The spending limit and the learned rules are shared by everyone. To remove a key, delete its entry in `keys.json`. In demo mode a throwaway key is printed at start.
 
+## Hosted (AI Studio, Cloud Run)
+
+`keys.json` is not in git, so a hosted copy knows no key until you give it one. Copy the whole text of `app/keys.json` into a secret named `ACCESS_KEYS` (it holds hashes, not keys), add `OPENROUTER_API_KEY` and `MAX_SPEND_USD`, then publish again. Cloud Run sets `K_SERVICE`, which makes the app listen on every address; on another host set `HOSTED=1`.
+
+The hosted disk is wiped when the instance stops: videos, the spend total and the count of used one-video codes start again. Set a credit limit on the OpenRouter key itself.
+
 ## How it works
 
     pasted description

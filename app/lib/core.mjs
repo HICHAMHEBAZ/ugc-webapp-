@@ -13,7 +13,6 @@ export const clampAspect = (a) => (ASPECTS.includes(a) ? a : ASPECTS[0]);
 export const frame = (a) => `${{ '1:1': 'Square', '16:9': 'Horizontal' }[clampAspect(a)] ?? 'Vertical'} ${clampAspect(a)}`;
 export const MAX_PRODUCT_PHOTOS = 4;
 export const MAX_SIDE_PHOTOS = 3;
-export const MIN_PROMPT = 8500; // asked of the writer agent: a short script leaves the model to guess
 export const MAX_PROMPT = 10000;
 
 const cents = (n) => Math.round(n * 1000) / 1000;
@@ -87,6 +86,77 @@ const WHO = {
   none: 'CAST: no people and no hands.',
 };
 
+// ---------- detail without conflicts ----------
+/** Whole parts only: a cut size once lost the chain length. A part not shown is left out, or the model draws it. */
+function sizeLine(size, hidden) {
+  let out = '';
+  for (const part of String(size ?? '').split(';').map((p) => clip(p, Infinity)).filter(Boolean)) {
+    if (hidden.some((w) => part.toLowerCase().includes(w))) continue;
+    const next = out ? `${out}; ${part}` : part;
+    if (next.length <= 200) out = next;
+  }
+  return out;
+}
+
+/** The code states the room, the speech and the music once; the writer's copies of them are removed. */
+function soundLine(sound) {
+  const said = clip(sound, Infinity)
+    .replace(/\bquiet[\w -]{0,14}?room(\s+tone)?\b|\broom tone( of [^:,.;]*)?/gi, ' ')
+    .replace(/\bno (speech|voice|music)\b/gi, ' ')
+    .split(/[.;,:]/)
+    .map((c) => c.replace(/\s+/g, ' ').replace(/^\s*((and|with)\b\s*)+|(\s*\b(and|with))+\s*$/gi, '').trim())
+    .filter((c) => c && !/\b(speech|voice|music|room tone)\b/i.test(c))
+    .map((c) => c[0].toLowerCase() + c.slice(1))
+    .join(', ');
+  return fit(said || 'soft handling sounds', 300).replace(/[\s.,;:]*$/, '');
+}
+
+/** Jewellery was filmed head to chest, which made a 3 cm pendant a speck. */
+export function framing(job) {
+  if (job.type !== 'jewelry') return '';
+  const what = `${job.product.name ?? ''} ${job.product.description ?? ''}`;
+  const area = /necklace|pendant|chain|choker|collar/i.test(what) ? 'from the chin to the upper chest'
+    : /\b(rings?|bracelets?|bangles?|cuffs?)\b/i.test(what) ? 'on the hand and wrist'
+    : /earring|creole|\bstuds?\b|\bhoops?\b/i.test(what) ? 'on the ear and jaw' : 'on the product and the skin around it';
+  return `Close-up ${area}. The product fills at least a quarter of the picture width.`;
+}
+
+/** One camera move at most, chosen by the writer and worded here. */
+export const CAMERA_MOVES = {
+  still: 'The phone stays still from the first frame to the last.',
+  push_in: 'One slow push of about 3 cm toward the product over the whole clip.',
+  handheld: 'One slight handheld drift over the whole clip.',
+};
+
+const MOVES = /\b(push(es|ing)?|drift(s|ing)?|pan(s|ning)?|zoom(s|ing)?|orbit(s|ing)?|dolly|tilts|tilting)\b/i;
+const STILL = /\b(stays? still|picture locked|locked[- ]off|never moves|does not move|stays fixed|same framing)\b/i;
+const REFUSED = /\b(never|no|not|without)\s+(zoom|pan|tilt|drift|push|orbit|cut|change)\w*/gi;
+const WALL = /window[^.;]{0,25}?\b(left|right)(?:[- ]hand| side)? wall|\b(left|right)(?:[- ]hand| side)? wall[^.;]{0,25}?window/gi;
+
+/** Pairs of instructions that cannot both be filmed. Reads only the final text, so hand edits are judged too. */
+export function conflicts(prompt) {
+  const text = String(prompt), out = [];
+  const camera = text.split('\n').flatMap((l) => l.split(/(?<=\.)\s+/).filter((s) => l.startsWith('CAMERA:') || /\b(camera|phone|lens)\b/i.test(s))).join(' ');
+  const refused = camera.match(REFUSED), allowed = camera.replace(REFUSED, ' ');
+  if (MOVES.test(allowed) && (STILL.test(allowed) || refused?.some((r) => !/cut|change/i.test(r)))) out.push('The camera is told both to move and to stay still.');
+  if (new Set([...text.matchAll(WALL)].map((m) => (m[1] ?? m[2]).toLowerCase())).size > 1) out.push('The window is placed on two different walls.');
+  if (/^FRAMING: Close-up/m.test(text) && /\b(above (the top of )?(her|his|their|the) head|mid-chest|full[- ]body|head[- ]to[- ]toe)\b/i.test(text)) out.push('The shot is a close-up but also asks for the whole head or body.');
+  const moving = text.split('\n').filter((l) => /^(BEHAVIOUR|FACE AND EXPRESSION|[\d.]+s to )/.test(l)).join(' ');
+  if (/^FRAMING: Close-up from the chin/m.test(text) && /\b(eyes?|brows?|blinks?|gaze|glances?|forehead)\b/i.test(moving)) out.push('The shot starts at the chin but describes what is above it.');
+  return out;
+}
+
+const DETAIL = { scene: 200, layout: 200, light: 120, camera: 80, behaviour: 200, movement: 200, realism: 100 };
+/** Detail is asked field by field. One total length made the writer pad and contradict itself. */
+export function thin(plan) {
+  const out = Object.entries(DETAIL).filter(([k, n]) => String(plan[k] ?? '').trim().length < n).map(([k, n]) => `Write ${k} in more detail: at least ${n} characters.`);
+  if ((plan.beats ?? []).some((b) => String(b).trim().length < 150)) out.push('Write each of the beats in more detail: at least 150 characters.');
+  const measured = /\d\s*(cm|mm)\b/i;
+  if (String(plan.movement ?? '').length >= DETAIL.movement && !measured.test(plan.movement)) out.push('Give the movement distances in cm or mm.');
+  if (String(plan.light ?? '').length >= DETAIL.light && !/\b(left|right|front|behind|above)\b/i.test(plan.light)) out.push('Say in light which side it comes from.');
+  return out;
+}
+
 export function assemblePrompt({ job, plan }) {
   const type = TYPES[job.type];
   const seconds = clampSeconds(job.seconds);
@@ -97,21 +167,27 @@ export function assemblePrompt({ job, plan }) {
   const product = refs.flatMap((r, i) => (r.role === 'product' ? [tag(i)] : [])).join(' and ');
   // A part that is left out of the video is left out of the size line too, or the model draws it.
   const hidden = (plan.not_in_video ?? []).map((w) => clip(w, 30).toLowerCase()).filter((w) => w.length > 2);
-  const size = String(job.product.size ?? '').split(';').filter((part) => !hidden.some((w) => part.toLowerCase().includes(w))).join(';');
+  const size = sizeLine(job.product.size, hidden);
+  const hands = type.who === 'none' ? '' : [['left', plan.left_hand], ['right', plan.right_hand]]
+    .map(([side, does]) => [side, fit(does, 200).replace(/^the (left|right) hand\s+/i, '').replace(/\s*\b(for|through(out)?) the (whole|entire)? ?clip\b|\s*\bthroughout\b/gi, '').replace(/[\s.,;:]*$/, '')]).filter(([, does]) => does)
+    .map(([side, does]) => `${side === 'left' ? 'Left' : 'Right'} hand: ${does}.`).join(' ');
+  const camera = [plan.camera ? sentence(plan.camera, 750) : '', CAMERA_MOVES[plan.camera_move] ?? ''].filter(Boolean).join(' ');
   return [
     `${frame(job.aspect)} phone video, ${seconds} seconds, one continuous casual phone clip, unpolished.`,
     referenceMap(refs),
-    `PRODUCT (highest priority): the exact object in ${product}. It MUST look like ${product} in every frame: shape, colour, material, motifs, engraving and lettering come ONLY from ${product}. NEVER redesign it or add to it.${clip(size, 60) ? ` Real size: ${sentence(size, 60)}` : ''}`,
+    `PRODUCT (highest priority): the exact object in ${product}. It MUST look like ${product} in every frame: shape, colour, material, motifs, engraving and lettering come ONLY from ${product}. NEVER redesign it or add to it.${size ? ` Real size: ${sentence(size, 200)}` : ''}`,
     // Naming hands puts hands in the picture, so a person's hands are only counted when the shot uses them.
     type.who === 'person' && /\b(hands?|fingers?|fingertips?|thumbs?)\b/i.test(`${plan.scene} ${beats.join(' ')}`) ? `${WHO.person} Exactly two hands, five fingers each.` : WHO[type.who],
+    ...(framing(job) ? [`FRAMING: ${framing(job)}`] : []),
+    ...(hands ? [`HANDS: ${hands}`] : []),
     `SCENE: ${sentence(plan.scene, 850)}`,
     // Detailed sections. A short plan (demo, older jobs) leaves them out.
     ...[['ROOM LAYOUT AND MEASUREMENTS', plan.layout, 1150], ['LIGHT', plan.light, 750]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max)}`),
-    `CAMERA: ${sentence(plan.camera, 750)}`,
+    `CAMERA: ${camera}`,
     ...[['BEHAVIOUR', plan.behaviour, 1050], ['FACE AND EXPRESSION', plan.expression, 1050], ['PRODUCT MOVEMENT', plan.movement, 1050], ['REALISM', plan.realism, 650]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max)}`),
     ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750)}`),
     line ? `The person says, in ${clip(job.product.language, 60)}, exactly these words and nothing else: "${line}" Lips match.` : 'No speech.',
-    `SOUND: phone microphone, quiet room, ${sentence(String(plan.sound).replace(/\s*\bno (voice|music)\b[,.]?( no music\.?)?/gi, '').replace(/\bquiet [\w -]{0,12}?room( tone)?\b\s*(,|and\b)?\s*/gi, '').replace(/[\s,]*\band\s*(?=\.|$)/, '').trim() || 'soft handling sounds', 300)} No music.`,
+    `SOUND: phone microphone, quiet room, ${soundLine(plan.sound)}. No music.`,
     END,
   ].join('\n').slice(0, MAX_PROMPT);
 }
@@ -124,7 +200,7 @@ const INVENTABLE = /\b(gold(?!en hour)(en)?|gemstones?|diamonds?|pearls?|enamel(
  * It reads only the final text, so it judges agent scripts and hand edits alike.
  */
 export function lint(job, prompt) {
-  const out = [];
+  const out = conflicts(prompt);
   const lines = String(prompt).split('\n');
   const refs = references(job);
   if (/\bundefined\b|\bnull\b|\bNaN\b|\[object /.test(prompt)) out.push('The script contains a missing value.');

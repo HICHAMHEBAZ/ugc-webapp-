@@ -6,6 +6,7 @@
     "start": "node --env-file-if-exists=.env server.mjs",
     "demo": "node server.mjs --demo",
     "key": "node add-key.mjs",
+    "codes": "node add-key.mjs --codes",
     "test": "node --test"
   },
   "devDependencies": {

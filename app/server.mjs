@@ -1,4 +1,5 @@
-// Local web app. Listens on 127.0.0.1 only, because anyone who can call it can spend your credit.
+// Web app. On your computer it listens on 127.0.0.1 only, because anyone who can call it can spend your credit.
+// Hosted (Cloud Run, AI Studio) it listens on every address and the access keys are what protects the credit.
 import { createServer } from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +8,7 @@ import { createStudio } from './lib/studio.mjs';
 import { openrouter, demoMedia } from './lib/media.mjs';
 import { createAgents, demoAgents } from './lib/agents.mjs';
 import { createJev } from './lib/jev.mjs';
-import { createAccess } from './lib/access.mjs';
+import { createAccess, parseKeys } from './lib/access.mjs';
 import { randomBytes } from 'node:crypto';
 import { TYPES } from './lib/types.mjs';
 import { YELLI } from './presets/yelli-girl.mjs';
@@ -32,7 +33,7 @@ const PUBLIC = {
 const TYPE_OF = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4' };
 
 // With `access`, "/" is the public landing page and the studio, its data and its media need a key.
-export function createApp({ studio, demo, preset = false, access = null, contact = '' }) {
+export function createApp({ studio, demo, preset = false, access = null, contact = '', hosted = false }) {
   const config = {
     demo, preset, seconds: SECONDS, aspects: ASPECTS, resolution: RESOLUTION,
     styles: Object.fromEntries(BANK.map((e) => [e.id, e.title])),
@@ -77,7 +78,8 @@ export function createApp({ studio, demo, preset = false, access = null, contact
     try {
       const port = req.socket.localPort;
       const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
-      if (!hosts.includes(req.headers.host)) return send(res, 403, { error: 'Wrong host.' });
+      // A hosted app gets its public name from the platform, so there is no fixed list to hold it to.
+      if (!hosted && !hosts.includes(req.headers.host)) return send(res, 403, { error: 'Wrong host.' });
       const { pathname } = new URL(req.url, 'http://local');
       const who = access?.who(req) ?? null;
       const locked = Boolean(access) && !who;
@@ -112,7 +114,10 @@ export function createApp({ studio, demo, preset = false, access = null, contact
       }
 
       // Another website open in the same browser must not be able to spend: same origin and JSON only.
-      if (req.method !== 'POST' || !hosts.some((h) => req.headers.origin === `http://${h}`) || !req.headers['content-type']?.startsWith('application/json')) {
+      const own = hosted
+        ? [req.headers.host, req.headers['x-forwarded-host']].some((h) => h && req.headers.origin === `https://${h}`)
+        : hosts.some((h) => req.headers.origin === `http://${h}`);
+      if (req.method !== 'POST' || !own || !req.headers['content-type']?.startsWith('application/json')) {
         return send(res, 403, { error: 'Refused.' });
       }
       const input = await body(req);
@@ -135,12 +140,19 @@ export function createApp({ studio, demo, preset = false, access = null, contact
       const [, jobId, action] = m;
       mine(jobId);
       const kind = input.kind === 'character' ? 'character' : 'environment';
-      const out = action === 'sheet' ? { job: studio.get(jobId), done: studio.run(jobId, [kind]) }
+      // Counted before the request is sent, so two clicks cannot both get through.
+      const giveBack = action === 'video' ? access?.take(who) : null;
+      let out;
+      try {
+        out = action === 'sheet' ? { job: studio.get(jobId), done: studio.run(jobId, [kind]) }
         : action === 'script' ? (studio.get(jobId).brief.status === 'ready' ? studio.writeScript(jobId, input.prompt) : { job: studio.get(jobId), done: studio.run(jobId) })
         : action === 'style' ? studio.restyle(jobId)
         : action === 'video' ? studio.generate(jobId, input.key)
         : action === 'resolve' ? studio.resolve(jobId, input.action)
         : { job: studio.feedback(jobId, input.verdict, input.note) };
+      } catch (e) { giveBack?.(); throw e; }
+      // No video came out of it: the code keeps its use. An unknown outcome may be billed, so it stays used.
+      out.done?.then(() => { if (giveBack && out.job.video.status === 'failed') giveBack(); }).catch(() => {});
       out.done?.catch((e) => console.error(action, e.message));
       return send(res, 202, { job: out.job, money: studio.money() });
     } catch (e) {
@@ -154,8 +166,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const demoAll = process.argv.includes('--demo');
   const key = demoAll ? '' : process.env.OPENROUTER_API_KEY;
   const media = key ? openrouter(key) : demoMedia;
+  const dir = process.env.UGC_DATA ?? join(root, demoAll ? 'data-demo' : 'data');
+  // Cloud Run sets K_SERVICE; HOSTED=1 does the same on any other host.
+  const hosted = Boolean(process.env.HOSTED || process.env.K_SERVICE);
   const studio = createStudio({
-    dir: process.env.UGC_DATA ?? join(root, demoAll ? 'data-demo' : 'data'),
+    dir,
     agents: key ? createAgents(key) : demoAgents,
     media,
     character: YELLI,
@@ -166,10 +181,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 4321;
   // Demo mode gets a throwaway key so it can be tried without setting one up.
   const demoKey = demoAll ? `demo-${randomBytes(4).toString('hex')}` : null;
-  const access = createAccess({ file: join(root, 'keys.json'), extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
-  createApp({ studio, demo, preset: true, access, contact: process.env.CONTACT ?? '' }).listen(port, '127.0.0.1', () => {
-    console.log(`UGC studio on http://127.0.0.1:${port}  (demo: ${demo})`);
+  const listed = parseKeys(process.env.ACCESS_KEYS);
+  const access = createAccess({ file: join(root, 'keys.json'), listed, usedFile: join(dir, 'code-use.json'), hosted, extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
+  const address = hosted ? '0.0.0.0' : '127.0.0.1';
+  createApp({ studio, demo, preset: true, access, hosted, contact: process.env.CONTACT ?? '' }).listen(port, address, () => {
+    console.log(`UGC studio on http://${address}:${port}  (demo: ${demo}${hosted ? ', hosted' : ''}, keys from ACCESS_KEYS: ${listed.length})`);
     if (demoKey) console.log(`Demo access key: ${demoKey}`);
-    else if (!access.hasKeys()) console.log('No access keys yet. Make one:  npm run key -- "My shop"');
+    else if (!access.hasKeys()) console.log('No access keys yet. Here: npm run key -- "My shop". Hosted: set the ACCESS_KEYS secret.');
   });
 }

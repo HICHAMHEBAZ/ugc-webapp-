@@ -250,18 +250,22 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const done = (async () => {
       try {
         if (before) await before();
-        let final = prompt, violations = [];
+        let final = prompt, violations = [], notes = [];
         if (final !== undefined) violations = await check(job, final);
         else {
           const images = core.references(job).map((r, i) => image(job, r.file, `@Image${i + 1} (${r.role})`))
             .filter((im) => im.mime !== 'image/svg+xml');
           // The agent gets one retry with the refusal reasons; after that a person decides.
-          for (let attempt = 0; attempt < 3 && (attempt === 0 || violations.length); attempt++) {
-            const plan = await agents.write({ job, images, lessons: lessons.map((l) => l.rule), problems: violations });
+          for (let attempt = 0; attempt < 3 && (attempt === 0 || violations.length || notes.length); attempt++) {
+            let plan;
+            // A rewrite that fails keeps the draft in hand, with whatever is still flagged on it.
+            try { plan = await agents.write({ job, images, lessons: lessons.map((l) => l.rule), problems: [...violations, ...notes] }); }
+            catch (e) { if (final === undefined) throw e; break; }
             final = core.assemblePrompt({ job, plan });
             violations = await check(job, final);
             if (violations.length) await learn(violations);
-            if (agents.minPrompt && final.length < agents.minPrompt) violations = [...violations, `The script is ${final.length} characters; it needs ${agents.minPrompt} to ${core.MAX_PROMPT}. Write every field longer and more detailed.`];
+            // Thin detail is worth a rewrite; it never blocks the script.
+            notes = agents.wantsDetail ? core.thin(plan) : [];
           }
         }
         job.script = scriptOf(job, final, violations);

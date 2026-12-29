@@ -14,7 +14,7 @@ export const CHARTERS = {
   orchestrator: {
     effort: 'medium', needs: ['brief'], timeoutMs: 90_000,
     job: 'You direct the workers of one short product video. Choose ONE simple idea that fits the clip length, then write the extra do and don\'t rules each worker needs for THIS product.',
-    do: ['idea: one sentence, one simple action that fits the format and who is in frame: worn, held or applied.', 'photo_shows_product: false only if the photos plainly do not show the described product.', 'At most 3 do and 3 dont rules per worker, short and concrete.', 'unresolved: facts a shop would need to give for a better video and did not.'],
+    do: ['idea: one sentence, one simple action that fits the format and who is in frame: worn, held or applied.', 'The idea needs two hands at most: if one hand holds the product, only the other hand is free to act.', 'photo_shows_product: false only if the photos plainly do not show the described product.', 'At most 3 do and 3 dont rules per worker, short and concrete.', 'unresolved: facts a shop would need to give for a better video and did not.'],
     dont: ['Have the product assembled, threaded, opened or transformed: video models melt it.', 'Mention the product in character or environment rules: those sheets show only who and where.', 'Invent facts, claims, customers or product details.', 'Describe how the product looks; the photos do that.', 'Write rules that loosen a fixed rule.'],
   },
   character: {
@@ -26,13 +26,13 @@ export const CHARTERS = {
   environment: {
     effort: 'low', needs: ['orchestrator'], timeoutMs: 90_000,
     job: 'Write one image-generation prompt for the place reference sheet, photorealistic with natural light, and a measured layout of it.',
-    do: ['Describe an ordinary phone photo of a real place: surfaces, objects, window side.', 'Keep the surface where the product is used clear and empty.', 'Give each object a position and a size in cm.'],
+    do: ['Describe an ordinary phone photo of a real place: surfaces, objects, window side.', 'Keep the surface where the product is used clear and empty.', 'Give each object a position and a size in cm.', 'Describe a still place: leave the person, the camera and all movement to the writer.'],
     dont: ['Name anything as absent ("no people"): the image model draws what is named.', 'Use beautiful, stunning, cinematic, studio or 8k.', 'Ask for text in the image.'],
   },
   writer: {
-    effort: 'medium', needs: ['character', 'environment'], timeoutMs: 300_000,
+    effort: 'low', needs: ['character', 'environment'], timeoutMs: 300_000,
     job: 'Write the plan for one phone video made by a video model from reference images.',
-    do: ['Use plain, physical, positive statements. One action per beat, finished inside it, with the hand named and distances in cm.', 'Start the first beat mid-movement and show the product within 1 second.', 'Call pictures only @Image1, @Image2 as listed, and the product "the product in @Image1".', 'Match scene and camera to the sheets; the camera is a real phone, held or on a tripod.', 'When a person is in frame, frame from just above the head to mid-chest so the face and the product are both clearly visible.', 'Describe the person only as the character sheet description states.', 'Name the few objects in the place, and one product.', 'State where hand and product touch, with the contact shadow, or the gap in cm.', 'One light source, with one side and warmth, the same on skin, product and wall.', 'Name the clothing in one line of words and keep those words.', 'Give every beat an action or a camera move with an end point.', 'not_in_video: one word for each part the shop sells that this clip does not show, for example chain.'],
+    do: ['Use plain, physical, positive statements. One action per beat, finished inside it, with the hand named and distances in cm.', 'Start the first beat mid-movement and show the product within 1 second.', 'Call pictures only @Image1, @Image2 as listed, and the product "the product in @Image1".', 'Match scene and camera to the sheets; the camera is a real phone, held or on a tripod.', 'Follow the FRAMING line when there is one. Otherwise, with a person in frame, show the face and the product both clearly.', 'Describe the person only as the character sheet description states.', 'Name the few objects in the place, and one product.', 'State where hand and product touch, with the contact shadow, or the gap in cm.', 'One light source, with one side and warmth, the same on skin, product and wall.', 'Name the clothing in one line of words and keep those words.', 'Give every beat an action or a camera move with an end point.', 'not_in_video: one word for each part the shop sells that this clip does not show, for example chain.'],
     dont: ['Mention hands or fingers when they are outside the picture.', 'Describe how the product looks.', 'Mention a part listed in not_in_video anywhere else.', 'Show a second way of wearing or using the product.', 'Write timestamps in the beats.', 'Put readable words, lit screens or signs in the picture.', 'Cross-fade or inset one picture inside another.'],
   },
   checker: {

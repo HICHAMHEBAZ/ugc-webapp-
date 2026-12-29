@@ -5,26 +5,43 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 const hash = (key) => createHash('sha256').update(key).digest('hex');
 const read = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []);
 const fail = (status, message) => Object.assign(new Error(message), { status });
+/** The ACCESS_KEYS secret of a hosted app: the text of keys.json (names and hashes, never the keys themselves). */
+export function parseKeys(text) {
+  if (!text?.trim()) return [];
+  let list;
+  try { list = JSON.parse(text); } catch { list = null; }
+  if (!Array.isArray(list) || !list.every((k) => k?.name && /^[a-f0-9]{64}$/.test(k.hash))) {
+    throw new Error('ACCESS_KEYS must be the whole text of keys.json, from [ to ]. It holds hashes, not the keys you type in.');
+  }
+  return list;
+}
+
 const COOKIE = 'studio';
 const MAX_WRONG = 10, WINDOW = 60_000;
 
+/** `videos` is how many paid videos the key may make; without it there is no limit (the admin's key). */
 /** Makes a key, stores its hash and returns the key itself, which cannot be shown again. */
-export function addKey(file, name) {
+export function addKey(file, name, videos) {
   const list = read(file);
   if (!name) throw new Error('Give the key a name, for example the shop.');
   if (list.some((k) => k.name === name)) throw new Error(`There is already a key named "${name}".`);
   const key = `ugc-${randomBytes(12).toString('base64url')}`;
-  writeFileSync(file, JSON.stringify([...list, { name, hash: hash(key) }], null, 1));
+  writeFileSync(file, JSON.stringify([...list, { name, hash: hash(key), ...(videos ? { videos, used: 0 } : {}) }], null, 1));
   return key;
 }
 
-/** `extra` holds keys that exist only while the app runs (the demo key). The file is read on every use, so removing a key works at once. */
-export function createAccess({ file, extra = [], now = Date.now }) {
+/**
+ * `listed` holds keys from the ACCESS_KEYS secret, their use counted in `usedFile`. `extra` holds keys that exist only while
+ * the app runs (the demo key). The file is read on every use, so removing a key works at once.
+ */
+export function createAccess({ file, listed = [], usedFile, extra = [], hosted = false, now = Date.now }) {
   const sessions = new Map();
   let wrong = [];
-  const keys = () => [...(file ? read(file) : []), ...extra.map((e) => ({ name: e.name, hash: hash(e.key) }))];
+  const keys = () => [...(file ? read(file) : []), ...listed, ...extra.map((e) => ({ name: e.name, hash: hash(e.key) }))];
   const token = (req) => new RegExp(`(?:^|;\\s*)${COOKIE}=([a-f0-9]{48})`).exec(req.headers.cookie ?? '')?.[1];
-  const cookie = (value, age) => `${COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}`;
+  // A hosted app may be shown inside a frame on another site (AI Studio does), where a Strict cookie is not sent back.
+  const rules = hosted ? 'Secure; SameSite=None; Partitioned' : 'SameSite=Strict';
+  const cookie = (value, age) => `${COOKIE}=${value}; HttpOnly; ${rules}; Path=/; Max-Age=${age}`;
 
   return {
     hasKeys: () => keys().length > 0,
@@ -41,6 +58,27 @@ export function createAccess({ file, extra = [], now = Date.now }) {
       const t = randomBytes(24).toString('hex');
       sessions.set(t, { name: found.name, hash: found.hash });
       return { name: found.name, cookie: cookie(t, 60 * 60 * 24 * 7) };
+    },
+    /** Uses up one video of a limited key and returns how to give it back. Saved on disk, so a restart does not reset it. */
+    take(name) {
+      const change = (by) => {
+        const list = file ? read(file) : [];
+        let k = list.find((e) => e.name === name), target = file, data = list;
+        if (!k) {
+          const secret = listed.find((e) => e.name === name);
+          if (!secret?.videos) return;
+          data = usedFile && existsSync(usedFile) ? JSON.parse(readFileSync(usedFile, 'utf8')) : {};
+          target = usedFile;
+          k = data[secret.hash] ??= { videos: secret.videos, used: secret.used ?? 0 };
+          k.videos = secret.videos;
+        }
+        if (!k.videos) return;
+        if (by > 0 && k.used >= k.videos) throw fail(403, 'This code has already made its video.');
+        k.used = Math.max(0, k.used + by);
+        writeFileSync(target, JSON.stringify(data, null, 1));
+      };
+      change(1);
+      return () => change(-1);
     },
     leave(req) {
       sessions.delete(token(req));
