@@ -258,7 +258,7 @@ test('another website cannot make the app spend', async () => {
 });
 
 test('no agent is given a tool', () => {
-  assert.ok(readFileSync(new URL('../lib/agents.mjs', import.meta.url), 'utf8').includes('tools: [],'));
+  assert.ok(!/\btools\s*:/.test(readFileSync(new URL('../lib/agents.mjs', import.meta.url), 'utf8')), 'the model is never given a tool');
 });
 
 // Bug found in the first browser run: two types read a default that did not exist.

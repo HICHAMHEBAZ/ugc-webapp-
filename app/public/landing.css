@@ -9,7 +9,7 @@ h1, h2, h3 { letter-spacing: -.012em; color: #000; }
 h1 { position: relative; text-align: center; font-size: calc(66 * var(--u)); line-height: 1.14; }
 h2 { position: relative; text-align: center; font-size: calc(58 * var(--u)); line-height: 1.16; }
 h1 .spark { position: absolute; color: var(--orange); width: calc(34 * var(--u)); left: calc(398 * var(--u)); top: calc(-16 * var(--u)); }
-.lead { text-align: center; color: #828282; font-size: max(13px, calc(16 * var(--u))); line-height: 1.55; max-width: max(320px, calc(540 * var(--u))); margin: calc(22 * var(--u)) auto 0; }
+.lead { text-align: center; color: #828282; font-size: max(13px, calc(16 * var(--u))); line-height: 1.55; max-width: max(480px, calc(540 * var(--u))); margin: calc(22 * var(--u)) auto 0; }
 .pen { font-family: var(--pen); font-size: max(15px, calc(20 * var(--u))); line-height: 1.1; }
 .logo { display: inline-flex; align-items: center; gap: calc(7 * var(--u)); text-decoration: none; font: 600 max(19px, calc(30 * var(--u)))/1 var(--pen); }
 .logo svg { width: max(15px, calc(24 * var(--u))); }
@@ -32,7 +32,7 @@ h1 .spark { position: absolute; color: var(--orange); width: calc(34 * var(--u))
 .rating { left: calc(234 * var(--u)); top: calc(236 * var(--u)); width: calc(160 * var(--u)); height: calc(48 * var(--u)); display: grid; place-items: center; background: var(--leaf); rotate: -6deg; font-weight: 700; font-size: max(12px, calc(17 * var(--u))); }
 .react { background: #fff; display: flex; gap: calc(12 * var(--u)); padding: calc(9 * var(--u)) calc(16 * var(--u)); font-size: calc(21 * var(--u)); box-shadow: 0 calc(14 * var(--u)) calc(30 * var(--u)) rgb(0 0 0 / .1); }
 .react.r1 { left: calc(1026 * var(--u)); top: calc(208 * var(--u)); rotate: 6deg; }
-#enter { position: absolute; inset: calc(398 * var(--u)) 0 auto; z-index: 4; text-align: center; }
+#enter { position: absolute; inset: max(calc(398 * var(--u)), calc(329 * var(--u) + 46px)) 0 auto; z-index: 4; text-align: center; }
 .keyrow, #signedin { display: inline-flex; align-items: center; gap: 4px; background: #fff; border-radius: 99px; padding: 5px; box-shadow: 0 calc(18 * var(--u)) calc(40 * var(--u)) rgb(0 0 0 / .1); }
 .keyrow input:not([type=radio]) { width: max(150px, calc(250 * var(--u))); min-height: 44px; border: 0; background: none; border-radius: 99px; padding: 0 16px; font-size: max(14px, calc(15 * var(--u))); }
 .keyrow input[aria-invalid=true] { border: 2px solid var(--bad) !important; }
@@ -53,9 +53,7 @@ h1 .spark { position: absolute; color: var(--orange); width: calc(34 * var(--u))
 .fc:hover { translate: 0 -8px; }
 .c1 { --x: 311; --y: 751; --r: -14deg; z-index: 1; } .c2 { --x: 530; --y: 704; --r: -6deg; z-index: 2; } .c3 { --x: 732; --y: 684; --r: 5deg; z-index: 3; }
 .c4 { --x: 925; --y: 722; --r: 12.5deg; z-index: 4; } .c5 { --x: 1126; --y: 786; --r: 14deg; z-index: 5; }
-.note { position: absolute; top: calc(892 * var(--u)); left: 50%; translate: -50%; display: grid; justify-items: center; white-space: nowrap; z-index: 2; }
-.note .hook, .f1 .hook { width: calc(20 * var(--u)); color: var(--orange); }
-.note small { font-size: max(11px, calc(12 * var(--u))); color: #555; }
+.f1 .hook { width: calc(20 * var(--u)); color: var(--orange); }
 
 /* commitment */
 .commit { max-width: 1440px; margin: 0 auto; padding: calc(78 * var(--u)) calc(96 * var(--u)) calc(80 * var(--u)); }
@@ -165,7 +163,7 @@ footer .watermark { bottom: calc(-90 * var(--u)); color: #000; opacity: .06; }
   .fan { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 28px 16px 16px; }
   .fc { position: relative; flex: 0 0 210px; height: 260px; left: auto; top: auto; rotate: none; scroll-snap-align: center; border-radius: 18px; }
   .fan.open .fc { animation: none; }
-  .note { position: static; translate: none; } .hero .watermark { font-size: 30vw; }
+  .hero .watermark { font-size: 30vw; }
   .commit, .together { padding: 48px 20px; }
   .commit .trio, .together .trio { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 32px; }
   .pastel { min-height: 220px; border-radius: 24px; padding: 24px; } .pastel.peach { margin: 0; }

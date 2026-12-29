@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, exists
 import { join } from 'node:path';
 import * as core from './core.mjs';
 import { TYPES } from './types.mjs';
+import { candidatesFor } from './bank.mjs';
 import * as learned from './lessons.mjs';
 import { narrow } from './charters.mjs';
 import { runDag } from './orchestrator.mjs';
@@ -113,7 +114,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       job.product.name ||= job.product.description.slice(0, 160);
       let picked = job.type, by = 'you';
       if (!picked && jev) { picked = await jev.pickType(job.product.description).catch(() => null); by = 'Jev'; }
-      if (!picked) { picked = Object.hasOwn(TYPES, found.type) ? found.type : 'hands_only'; by = 'Claude'; }
+      if (!picked) { picked = Object.hasOwn(TYPES, found.type) ? found.type : 'hands_only'; by = 'DeepSeek'; }
       prepare(job, picked);
       job.brief.pickedBy = by;
     } catch (e) {
@@ -131,15 +132,17 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       job.product.price ? '' : 'No price given, so none is said.',
       job.product.size ? '' : 'No size given, so the scale may be wrong.',
     ];
+    // Jev chooses a pattern from the bank. Without an answer the job goes on with the format's own beats.
+    const pattern = jev ? await jev.pickPattern(job.product.description || job.product.name, candidatesFor(job.type)).catch(() => null) : null;
     let plan = {};
     try {
       const images = job.photos.product.map((f, i) => image(job, f, `@Image${i + 1} (product)`));
-      plan = await agents.direct({ job, images });
+      plan = await agents.direct({ job, images, pattern });
     } catch (e) {
       gaps.unshift(`The orchestrator did not answer (${e.message}), so only the fixed rules apply.`);
     }
     job.direct = {
-      status: 'ready', idea: text(plan.idea, 300),
+      status: 'ready', idea: text(plan.idea, 300), pattern,
       // A sheet shows who and where only, so a sheet rule that names the product is dropped.
       rules: Object.fromEntries(['character', 'environment', 'writer'].map((k) => {
         const r = narrow(plan[k]), words = k === 'writer' ? [] : core.productWords(job.product.name);

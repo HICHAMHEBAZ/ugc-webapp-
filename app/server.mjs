@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { createStudio } from './lib/studio.mjs';
 import { openrouter, demoMedia } from './lib/media.mjs';
-import { agents, demoAgents } from './lib/agents.mjs';
+import { createAgents, demoAgents } from './lib/agents.mjs';
 import { createJev } from './lib/jev.mjs';
 import { createAccess } from './lib/access.mjs';
 import { randomBytes } from 'node:crypto';
@@ -152,13 +152,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const media = key ? openrouter(key) : demoMedia;
   const studio = createStudio({
     dir: process.env.UGC_DATA ?? join(root, demoAll ? 'data-demo' : 'data'),
-    agents: demoAll ? demoAgents : agents,
+    agents: key ? createAgents(key) : demoAgents,
     media,
     character: YELLI,
     jev: key ? createJev(key) : null,
     cap: Number(process.env.MAX_SPEND_USD) || 5,
   });
-  const demo = demoAll ? 'all' : key ? 'none' : 'media';
+  const demo = key ? 'none' : 'all';
   const port = Number(process.env.PORT) || 4321;
   // Demo mode gets a throwaway key so it can be tried without setting one up.
   const demoKey = demoAll ? `demo-${randomBytes(4).toString('hex')}` : null;

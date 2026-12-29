@@ -8,3 +8,4 @@ keys.json
 design/reference/
 design/backup/
 .claude/settings.local.json
+**/.claude/handoff/
