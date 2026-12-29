@@ -118,7 +118,7 @@ export function createAgents(key, doFetch = fetch) {
         ? 'The sheet is one photorealistic image with 3 panels of the same real place in natural daylight: wide view, the spot where the video is filmed, the window side. It shows the place alone, with every object in the same position in all panels. In the prompt, say where each object stands and give sizes and distances in cm; keep the picture free of labels and text. prompt: under 2000 characters. layout: 700 to 1100 characters listing the room size, every object, its size in cm and its position, the window side, and the empty spot kept for filming, with its distance to the wall. Leave the camera out.'
         : who === 'hands'
           ? 'The sheet is one image with 3 panels of the same two hands of one adult (top view, holding grip, side view), bare, on a plain background.'
-          : 'The sheet is one image with 3 panels of the same invented adult (face front, three-quarter face, full body), same clothes, plain background.';
+          : 'The sheet is one photorealistic image with 3 panels of the same invented adult in the same clothes on a neutral grey studio backdrop: full-body front view, full-body back view, and a large head-and-shoulders portrait taking half the width.';
       const photo = kind === 'environment'
         ? 'If photos of a place are attached, call them @Image1, @Image2 and keep exactly that place: invent no new furniture or objects.'
         : 'A model photo, if attached, is only a guide for age range, style and mood: invent a DIFFERENT adult with a clearly different face and hair, and never describe the features that identify the person in the photo.';
@@ -158,6 +158,7 @@ layout: the room from the environment sheet, each object's size and position in 
           `Shop description: ${job.product.description || 'none'}`,
           ...Object.entries(job.sheets).map(([k, s]) => `The ${k} sheet was drawn from: ${s.prompt ?? 'n/a'}${s.layout ? `\nIts layout: ${s.layout}` : ''}`),
           `Product: ${job.product.name}. One true fact: ${job.product.fact || 'none given'}. Size: ${job.product.size || 'not given'}. Price to say: ${job.product.price || 'do not say a price'}. Language: ${job.product.language}.`,
+          job.sheets.character ? 'The person or hands are exactly those on the character sheet: use their sex, age, hair and clothes, whatever the skeleton or pattern says.' : '',
           `Skeleton beats (adapt to this product): ${type.shots(d).map((s) => s[2]).join(' | ')}`,
           `Usual camera: ${d.camera}. Usual sound: ${d.sfx}.`,
           job.direction ? `The shop asks: ${job.direction}` : '',

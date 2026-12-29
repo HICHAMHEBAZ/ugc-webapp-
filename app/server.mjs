@@ -11,7 +11,7 @@ import { createJev } from './lib/jev.mjs';
 import { createAccess, parseKeys } from './lib/access.mjs';
 import { randomBytes } from 'node:crypto';
 import { TYPES } from './lib/types.mjs';
-import { YELLI } from './presets/yelli-girl.mjs';
+import { newPerson } from './lib/persona.mjs';
 import { BANK } from './lib/bank.mjs';
 import { MEDIA_PATH, SECONDS, ASPECTS, RESOLUTION, videoPrice, sheetPrice } from './lib/core.mjs';
 
@@ -174,7 +174,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     dir,
     agents: key ? createAgents(key) : demoAgents,
     media,
-    character: YELLI,
+    persona: newPerson,
     jev: key ? createJev(key) : null,
     cap: Number(process.env.MAX_SPEND_USD) || 5,
   });
@@ -188,7 +188,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const listed = parseKeys(process.env.ACCESS_KEYS || (!existsSync(file) && existsSync(shared) ? readFileSync(shared, 'utf8') : ''));
   const access = createAccess({ file, listed, usedFile: join(dir, 'code-use.json'), hosted, extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
   const address = hosted ? '0.0.0.0' : '127.0.0.1';
-  createApp({ studio, demo, preset: true, access, hosted, contact: process.env.CONTACT ?? '' }).listen(port, address, () => {
+  createApp({ studio, demo, access, hosted, contact: process.env.CONTACT ?? '' }).listen(port, address, () => {
     console.log(`UGC studio on http://${address}:${port}  (demo: ${demo}${hosted ? ', hosted' : ''}, shared keys: ${listed.length})`);
     if (demoKey) console.log(`Demo access key: ${demoKey}`);
     else if (!access.hasKeys()) console.log('No access keys yet. Here: npm run key -- "My shop". Hosted: set the ACCESS_KEYS secret.');

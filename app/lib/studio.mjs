@@ -14,7 +14,7 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const id = (n = 6) => randomBytes(n).toString('hex');
 const text = (v, max) => String(v ?? '').trim().slice(0, max);
 
-export function createStudio({ dir, agents, media, jev = null, cap = 5, character = null, pollMs = 5000, maxPolls = 240 }) {
+export function createStudio({ dir, agents, media, jev = null, cap = 5, character = null, persona = null, pollMs = 5000, maxPolls = 240 }) {
   const jobsDir = join(dir, 'jobs');
   mkdirSync(jobsDir, { recursive: true });
   const writeJson = (file, value) => { writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 1)); renameSync(`${file}.tmp`, file); };
@@ -198,12 +198,18 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
         // Checked before the image is paid for: one retry, then the bad clauses are cut.
         const words = core.productWords(job.product.name);
         const alone = kind === 'environment', max = alone ? 2500 : 1500;
-        let { prompt, layout } = await ask([]);
-        const problems = core.lintSheet(prompt, words, max, alone);
-        if (problems.length) ({ prompt, layout } = await ask(problems));
-        if (core.lintSheet(prompt, words, max, alone).length) prompt = core.cleanSheet(prompt, words, max, alone);
-        const left = core.lintSheet(prompt, words, max, alone);
-        if (left.length) throw new Error(`The sheet prompt was refused: ${left.join(' ')}`);
+        let prompt, layout;
+        // A new invented person each time, written by code. A model photo still goes to the agent, as a style guide.
+        if (persona && !alone && !photos.length) {
+          ({ prompt } = persona({ who: TYPES[job.type].who, note: job.notes.character, product: `${job.product.name} ${job.product.description}` }));
+        } else {
+          ({ prompt, layout } = await ask([]));
+          const problems = core.lintSheet(prompt, words, max, alone);
+          if (problems.length) ({ prompt, layout } = await ask(problems));
+          if (core.lintSheet(prompt, words, max, alone).length) prompt = core.cleanSheet(prompt, words, max, alone);
+          const left = core.lintSheet(prompt, words, max, alone);
+          if (left.length) throw new Error(`The sheet prompt was refused: ${left.join(' ')}`);
+        }
         sent = true;
         const out = await media.sheet({ prompt, refs: drawFrom.map((f) => dataUrl(job, f)) });
         const ext = core.imageExt(out.bytes) ?? (media.demo ? 'svg' : null);

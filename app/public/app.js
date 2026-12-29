@@ -247,7 +247,7 @@ function sheetCard(kind, s) {
   const title = kind === 'environment' ? 'The place' : 'The presenter';
   const busy = s.status === 'working';
   // A new place picture is paid, so the button says what it costs.
-  const cost = kind === 'environment' && config.demo === 'none' ? ` · ${usd(config.prices.sheet[job.photos.environment.length])}` : '';
+  const cost = config.demo === 'none' ? ` · ${usd(config.prices.sheet[kind === 'environment' ? job.photos.environment.length : 0])}` : '';
   return el('figure', { className: `sheet ${s.status}` },
     s.file ? el('img', { src: `/media/${job.id}/${s.file}`, alt: title }) : el('div', { className: 'skeleton' }, busy ? 'Drawing…' : s.error ?? 'Not made yet'),
     el('figcaption', {}, el('span', {}, title),

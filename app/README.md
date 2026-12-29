@@ -27,6 +27,10 @@ Each key sees the videos it made (jobs saved before keys existed are visible to 
 
 The hosted disk is wiped when the instance stops: videos, the spend total and the count of used one-video codes start again. Set a credit limit on the OpenRouter key itself.
 
+## The presenter
+
+Every video gets a new invented adult (`lib/persona.mjs`), drawn as one sheet: full-body front, full-body back, large face. It costs one picture ($0.02). Press "Redraw the presenter" for another person. Write who you want under "Who is in it?" (for example "a man in his forties"). The presenter wears no jewellery, so only the product is shown.
+
 ## How it works
 
     pasted description
