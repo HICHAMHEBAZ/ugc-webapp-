@@ -757,6 +757,15 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     return job;
   }
 
+  /** Takes a video off the list or puts it back. Nothing is erased, and what it used still counts. */
+  function hide(jobId, hidden) {
+    const job = get(jobId);
+    if (hidden && busy(job)) throw fail(409, 'Wait until the video is finished.');
+    if (hidden) job.hidden = true; else delete job.hidden;
+    save(job);
+    return job;
+  }
+
   // Load saved jobs. Anything that was in flight when the app stopped is made safe, never resent.
   for (const name of readdirSync(jobsDir)) {
     let job = null;
@@ -784,9 +793,10 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     forget: (lessonId, owner = null) => setLessons(owner, lessonsOf(owner).filter((l) => l.id !== lessonId)),
     kept: (owner) => ({ person: Boolean(savedPerson(owner, 'person')), hands: Boolean(savedPerson(owner, 'hands')) }),
     keep,
+    hide,
     create, run, makeSheet, writeScript, useLine, useIdea, setFacts, rewrite, restyle, generate, resolve, feedback, get,
-    recent: (owner) => [...jobs.values()].filter((j) => owner === undefined || !j.owner || j.owner === owner)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 12),
+    recent: (owner) => [...jobs.values()].filter((j) => !j.hidden && (owner === undefined || !j.owner || j.owner === owner))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30),
     money: () => ({ spent: core.spent(ledger), cap }),
     /** Pictures drawn or planned and scripts written for one key, over all its videos. */
     used: usedBy,

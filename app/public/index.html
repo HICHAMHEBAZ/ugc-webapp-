@@ -45,6 +45,44 @@
         </div>
         <label class="field">Product description<small id="desc-hint">Size, material and price help.</small><textarea name="description" rows="5" required maxlength="3000" dir="auto" placeholder="Paste the text from your shop page" aria-describedby="desc-hint err-description"></textarea></label>
         <p class="error" id="err-description" role="alert"></p>
+        </div>
+        <div class="col">
+        <fieldset class="settings kinds"><legend>Kind of video</legend>
+          <div class="types" id="types" role="radiogroup" aria-label="Kind of video"></div>
+          <p class="hint" id="needs"></p>
+          <label class="field" id="say-row" hidden>What they say<small>Optional. Said word for word.</small><input name="say" id="f-say" maxlength="300" dir="auto" aria-describedby="say-count"></label>
+          <p class="hint" id="say-count" hidden></p>
+        </fieldset>
+        <fieldset class="settings"><legend>Your video</legend>
+          <div class="set">
+            <label for="f-seconds">Length</label>
+            <output id="seconds-out" for="f-seconds"></output>
+            <input id="f-seconds" name="seconds" type="range" step="1">
+          </div>
+          <div class="set">
+            <span id="shape-label">Shape</span>
+            <div class="seg" id="shapes" role="radiogroup" aria-labelledby="shape-label"></div>
+          </div>
+        </fieldset>
+        <details class="more" id="options"><summary>Person, place and extras<small>Optional. The studio chooses for you.</small></summary>
+        <fieldset class="settings" id="who"><legend>Who and where</legend>
+          <label class="check" id="reuse-row" hidden><input type="checkbox" name="reuse" id="f-reuse"> Use my saved person (no new picture to pay)</label>
+          <div id="person-picks"></div>
+          <div id="place-picks"></div>
+          <label class="field">Anything about the place?<input name="environment" maxlength="400" dir="auto"></label>
+          <details id="more-person"><summary>More about the person</summary>
+            <div id="more-picks"></div>
+            <label class="field">Anything about who is in it?<input name="character" maxlength="400" dir="auto"></label>
+          </details>
+        </fieldset>
+        <div class="set">
+          <span id="camera-label">Camera</span>
+            <div class="seg" role="radiogroup" aria-labelledby="camera-label">
+              <label class="pick"><input type="radio" name="camera" value="auto" checked><span>Auto</span></label>
+              <label class="pick"><input type="radio" name="camera" value="tripod"><span>Tripod</span></label>
+              <label class="pick"><input type="radio" name="camera" value="handheld"><span>Handheld</span></label>
+            </div>
+          </div>
         <div class="row">
           <div class="drop small" data-group="character" data-max="3">
             <label for="f-character"><strong>Model photo</strong><small>Optional. Style only: a new person is invented.</small></label>
@@ -59,48 +97,8 @@
             <p class="error" role="alert"></p>
           </div>
         </div>
-        </div>
-        <div class="col">
-        <fieldset class="settings kinds"><legend>Kind of video</legend>
-          <div class="types" id="types" role="radiogroup" aria-label="Kind of video"></div>
-          <p class="hint" id="needs"></p>
-        </fieldset>
-        <fieldset class="settings" id="who"><legend>Who and where</legend>
-          <label class="check" id="reuse-row" hidden><input type="checkbox" name="reuse" id="f-reuse"> Use my saved person (no new picture to pay)</label>
-          <div id="person-picks"></div>
-          <div id="place-picks"></div>
-          <label class="field">Anything about the place?<input name="environment" maxlength="400" dir="auto"></label>
-          <details id="more-person"><summary>More about the person</summary>
-            <div id="more-picks"></div>
-            <label class="field">Anything about who is in it?<input name="character" maxlength="400" dir="auto"></label>
-          </details>
-          <label class="field" id="say-row" hidden>What they say<small>Optional. Said word for word.</small><input name="say" id="f-say" maxlength="300" dir="auto" aria-describedby="say-count"></label>
-          <p class="hint" id="say-count" hidden></p>
-        </fieldset>
-        <fieldset class="settings"><legend>Your video</legend>
-          <div class="set">
-            <label for="f-seconds">Length</label>
-            <output id="seconds-out" for="f-seconds"></output>
-            <input id="f-seconds" name="seconds" type="range" step="1">
-          </div>
-          <div class="set">
-            <span id="shape-label">Shape</span>
-            <div class="seg" id="shapes" role="radiogroup" aria-labelledby="shape-label"></div>
-          </div>
-          <div class="set">
-            <span id="camera-label">Camera</span>
-            <div class="seg" role="radiogroup" aria-labelledby="camera-label">
-              <label class="pick"><input type="radio" name="camera" value="auto" checked><span>Auto</span></label>
-              <label class="pick"><input type="radio" name="camera" value="tripod"><span>Tripod</span></label>
-              <label class="pick"><input type="radio" name="camera" value="handheld"><span>Handheld</span></label>
-            </div>
-          </div>
           <label class="field">Anything else?<small>For example: show the clasp.</small><input name="direction" maxlength="400" dir="auto"></label>
-        </fieldset>
-        <details><summary>More choices (optional)</summary>
-          <div class="row">
-            <label class="field">Spoken language<input name="language" maxlength="60" placeholder="Same as the description" list="langs"></label>
-          </div>
+          <label class="field">Spoken language<input name="language" maxlength="60" placeholder="Same as the description" list="langs"></label>
           <datalist id="langs"><option>English</option><option>French</option><option>Moroccan Darija</option><option>Arabic</option><option>Spanish</option></datalist>
         </details>
         </div>

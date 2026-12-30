@@ -142,6 +142,16 @@ button[aria-pressed=true]::before { content: "\2713"; }
 .phone.ar-16x9 { aspect-ratio: 16 / 9; max-width: 640px; }
 .take.wide { grid-template-columns: minmax(0, 1fr); }
 
+/* everything optional, folded into one panel */
+.more { border: 1px solid var(--line); border-radius: var(--r-m); padding: 0 16px; margin: 0 0 16px; }
+.more[open] { padding-bottom: 8px; }
+.more > summary { padding-block: 12px; }
+.more summary small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+.more .settings { border: 0; padding: 0; margin: 0; }
+.more .settings legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.remove { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 16px 0 0; }
+.remove .link { color: var(--muted); font-weight: 500; font-size: 14px; }
+
 /* what was decided, and by whom */
 .decisions { border: 1px solid var(--line); border-radius: var(--r-m); padding: 16px 20px 4px; margin: 0 0 16px; }
 .decisions h3 { font-size: 16px; margin: 0; }
@@ -155,6 +165,7 @@ button[aria-pressed=true]::before { content: "\2713"; }
 
 /* what was read from the shop's text, open for correction */
 .facts { border: 1px solid var(--line); border-radius: var(--r-m); padding: 4px 20px 12px; margin: 0 0 16px; }
+.facts summary, .more summary { font-size: 15px; }
 .facts ul { margin: 0 0 12px; padding-left: 20px; color: var(--muted); font-size: 14px; }
 
 /* waiting: the product on a phone screen, being recorded */

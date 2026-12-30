@@ -395,7 +395,7 @@ function understood() {
   const gaps = d?.unresolved ?? [];
   const field = (key, label, max, hint) => el('label', { className: 'field' }, label, hint ? el('small', {}, hint) : null, el('input', { name: key, defaultValue: p[key] ?? '', maxLength: max, disabled: busy, dir: 'auto' }));
   const error = el('p', { className: 'error', role: 'alert' });
-  const box = el('details', { className: 'facts', open: true }, el('summary', {}, 'What we understood'),
+  const box = el('details', { className: 'facts', open: s.status === 'failed' || s.violations?.length > 0 }, el('summary', {}, gaps.length ? `What we understood · ${gaps.length} to check` : 'What we understood'),
     gaps.length ? el('ul', {}, ...gaps.map((x) => el('li', {}, x))) : null,
     field('name', 'Product', 160), field('fact', 'Main fact', 300),
     el('div', { className: 'row' }, field('size', 'Size', 300), field('price', 'Price', 80, 'Said only if you give one.')),
@@ -480,7 +480,8 @@ function draw() {
   const old = job.takes ?? [];
   const takes = old.length ? el('details', { className: 'note' }, el('summary', {}, `Earlier takes (${old.length})`),
     el('ul', {}, ...old.map((t, i) => el('li', {}, el('a', { href: `/media/${job.id}/${t.file}`, download: `${job.type}-take-${i + 1}.${t.file.split('.').pop()}` }, `Download take ${i + 1}`), ` · ${t.seconds} s`)))) : null;
-  const work = [picked, understood(), decisions(), ...script, pictures];
+  // The script comes first: it is what gets approved. What led to it is under it.
+  const work = [picked, ...script, decisions(), understood(), pictures];
   let out;
   if (inFlight) {
     out = [waitingScreen(job), takes, el('details', {}, el('summary', {}, 'Script and pictures'), ...work.filter(Boolean))];
@@ -500,21 +501,50 @@ function draw() {
       await act('feedback', { verdict: 'bad', note: words });
       if (job.feedback?.note === words) await act('script', { note: words });
     } });
+    const checks = currentType().checks;
+    const done = el('span', { className: 'hint' });
+    const count = () => { done.textContent = `${checks.filter((c) => ticked.has(`${job.id}/${v.file}/${c}`)).length} of ${checks.length} checked`; };
+    count();
     const check = (c) => {
       const id = `${job.id}/${v.file}/${c}`;
-      return el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: ticked.has(id), onchange: (e) => ticked[e.target.checked ? 'add' : 'delete'](id) }), ` ${c}`);
+      return el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: ticked.has(id), onchange: (e) => { ticked[e.target.checked ? 'add' : 'delete'](id); count(); } }), ` ${c}`);
     };
     out = [el('div', { className: `take ${job.aspect === '16:9' ? 'wide' : ''}` }, media,
-      el('div', {}, el('div', { className: 'checklist' }, el('h3', {}, 'Check before posting'), ...currentType().checks.map(check),
+      el('div', {}, el('div', { className: 'checklist' }, el('h3', {}, 'Check before posting'), done, ...checks.map(check),
         el('p', { className: 'hint' }, 'Turn on the AI-generated label when you post it.')),
       note, el('div', { className: 'actions' }, rate('good'), rate('bad'), redo, el('a', { href: src, download: `${job.type}.${v.file.split('.').pop()}`, className: rejected ? 'button' : 'button primary' }, 'Download')))),
       ...alerts, takes, el('details', {}, el('summary', {}, 'Script and pictures'), ...work.filter(Boolean)), approveBar];
   } else {
     out = [...alerts, takes, ...work, approveBar];
   }
+  if (!inFlight && !working(job)) {
+    out.push(el('p', { className: 'remove' }, el('button', { type: 'button', className: 'link', textContent: 'Remove from my list', onclick: remove })));
+  }
   $('#result').replaceChildren(...out.filter(Boolean)); // a bare null would print as "null"
   for (const d of $('#result').querySelectorAll('details')) if (opened.has(d.firstElementChild.textContent) && !s.violations?.length) d.open = opened.get(d.firstElementChild.textContent);
   if (focused) [...$('#result').querySelectorAll('button, summary')].find((b) => b.textContent === focused)?.focus();
+}
+
+// Taken off the list, not erased: the files stay, so it can be put back.
+async function remove() {
+  if (!keepEdits()) return;
+  const id = job.id;
+  try { await api(`/api/jobs/${id}/hide`, { hidden: true }); }
+  catch (err) { say(err.message, true); return; }
+  clearTimeout(timer);
+  job = null; drawn = '';
+  const undo = el('button', { type: 'button', textContent: 'Undo', onclick: async () => {
+    try {
+      ({ job } = await api(`/api/jobs/${id}/hide`, { hidden: false }));
+      $('#result').replaceChildren();
+      draw(); history(); $('#result-head').focus();
+    } catch (err) { say(err.message, true); }
+  } });
+  $('#result').replaceChildren(el('div', { className: 'nothing' }, el('p', {}, 'Removed from your list. Its files are not deleted.'), undo));
+  layout();
+  say('');
+  undo.focus();
+  history();
 }
 
 const day = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });

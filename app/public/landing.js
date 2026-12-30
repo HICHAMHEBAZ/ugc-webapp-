@@ -85,6 +85,7 @@ const sync = () => {
   pause.setAttribute('aria-pressed', String(paused));
 };
 pause.addEventListener('click', () => { paused = !paused; sync(); });
+new IntersectionObserver(([x]) => pause.classList.toggle('away', x.isIntersecting)).observe($('footer'));
 const watch = new IntersectionObserver((list) => {
   for (const x of list) onScreen[x.isIntersecting ? 'add' : 'delete'](x.target);
   sync();

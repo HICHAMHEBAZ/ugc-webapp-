@@ -151,7 +151,7 @@ export function createApp({ studio, demo, preset = false, access = null, contact
         studio.run(job.id).catch((e) => console.error('run', e.message));
         return send(res, 201, { job, money: studio.money() });
       }
-      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|line|style|idea|facts|video|resolve|feedback|keep)$/.exec(pathname);
+      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|line|style|idea|facts|video|resolve|feedback|keep|hide)$/.exec(pathname);
       if (!m) return send(res, 404, { error: 'Not found.' });
       const [, jobId, action] = m;
       mine(jobId);
@@ -171,6 +171,7 @@ export function createApp({ studio, demo, preset = false, access = null, contact
         : action === 'video' ? studio.generate(jobId, input.key, access ? who : null)
         : action === 'resolve' ? studio.resolve(jobId, input.action)
         : action === 'keep' ? { job: studio.keep(jobId) }
+        : action === 'hide' ? { job: studio.hide(jobId, input.hidden !== false) }
         : { job: studio.feedback(jobId, input.verdict, input.note) };
       } catch (e) { giveBack?.(); throw e; }
       out.done?.catch((e) => console.error(action, e.message));
