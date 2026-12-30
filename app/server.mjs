@@ -18,10 +18,11 @@ import { BANK } from './lib/bank.mjs';
 import { MEDIA_PATH, SECONDS, ASPECTS, RESOLUTION, videoPrice, sheetPrice, parseCap, SILENCE, WORDS_PER_SECOND, MIN_WORDS_PER_SECOND } from './lib/core.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/tokens.css': ['tokens.css', 'text/css'] };
+const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/tokens.css': ['tokens.css', 'text/css'], '/astryx.css': ['astryx.css', 'text/css'] };
 // Public files, listed one by one; a folder is never served by path.
 const ASSETS = {
-  ...Object.fromEntries(['Montserrat-400', 'Montserrat-500', 'Montserrat-600', 'Montserrat-700', 'Gloock', 'Caveat'].map((n) => [`/fonts/${n}.woff2`, 'font/woff2'])),
+  ...Object.fromEntries(['Montserrat-400', 'Montserrat-500', 'Montserrat-600', 'Montserrat-700', 'Gloock', 'Caveat',
+    ...['400', '500', '600', '700'].flatMap((w) => [`figtree-latin-${w}-normal`, `figtree-latin-ext-${w}-normal`])].map((n) => [`/fonts/${n}.woff2`, 'font/woff2'])),
   // Loops on the landing page: examples from X (labelled as not made here) and `own`, from the UGC lab.
   ...Object.fromEntries(['skin', 'coffee', 'gummies', 'jacket', 'serum', 'jar', 'machine', 'mountain', 'talk', 'pouch', 'own'].flatMap((n) => [[`/ex/${n}.mp4`, 'video/mp4'], [`/ex/${n}.jpg`, 'image/jpeg']])),
   '/img/cutout.webp': 'image/webp',
