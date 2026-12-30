@@ -5,6 +5,7 @@ import { PROMPT_MASTER } from './writer-rules.mjs';
 import { references, referenceMap, frame, framing, CAMERA_MOVES } from './core.mjs';
 import { TYPES } from './types.mjs';
 import { BANK } from './bank.mjs';
+import { isDarija, DARIJA_WRITER } from './darija.mjs';
 
 const SHARED = `You are one step in a pipeline for a small shop's product videos. Do only your step.
 Facts come only from the shop's answers and what is visible in the photos. Never invent size, material, ingredients, prices or benefits.
@@ -101,7 +102,7 @@ export function createAgents(key, doFetch = fetch) {
         text: [
           `Format: ${type.label} (${type.bestFor}). Frame: ${frame(job.aspect)}. Length: ${job.seconds} seconds. ${type.spoken ? 'One short spoken line.' : 'No speech.'}`,
           `In frame: ${{ person: 'one adult, with the face or head partly visible', hands: 'two hands, no face', none: 'no people' }[type.who]}.`,
-          `The usual action for this format: ${type.shots(type.defaults).map((s) => s[2]).join(' | ')}`,
+          `The usual action for this format: ${type.shots({ ...type.defaults, line: job.say || '(a line the writer chooses)' }).map((s) => s[2]).join(' | ')}`,
           `Workers: character (draws who appears), environment (draws the place), writer (writes the video prompt).`,
           `Shop description: ${job.product.description || job.product.name}`,
           `Shop's wish: ${job.direction || 'none'}`,
@@ -144,7 +145,7 @@ export function createAgents(key, doFetch = fetch) {
         : 'spoken_line must be empty.';
       return ask({
         worker: 'writer', added: job.direct?.rules?.writer,
-        extra: `The clip lasts ${job.seconds} seconds, framed ${frame(job.aspect)}; compose for that shape. ${spoken} Write ${job.seconds <= 5 ? 'exactly 2 beats, holding ONE main action for the whole clip,' : '2 or 3 beats'} in English.
+        extra: `The clip lasts ${job.seconds} seconds, framed ${frame(job.aspect)}; compose for that shape. ${spoken}${type.spoken && isDarija(job.product.language) ? `\n${DARIJA_WRITER}\n` : ''} Write ${job.seconds <= 5 ? 'exactly 2 beats, holding ONE main action for the whole clip,' : '2 or 3 beats'} in English.
 Be concrete, and say each thing once. Aim for these lengths in characters: scene 400, layout 450, light 300, camera 250, behaviour 400, expression 300, movement 450, each beat 350, realism 250, sound 150.${framing(job) ? `\nFRAMING (code adds this line; every field must fit it): ${framing(job)} Describe only what this frame shows.${framing(job).includes('from the chin') ? ' No eyes, brows or gaze: in expression write only the mouth, jaw and neck.' : ''}` : ''}
 camera: where the phone is, its height, distance and what the frame holds. No movement words. camera_move: the one movement of the clip; never mention camera movement in any other field.
 left_hand and right_hand: the one job of that hand, starting with a verb, without timing, or empty if that hand is not in the picture. There are only these two hands.
@@ -158,7 +159,8 @@ layout: the room from the environment sheet, each object's size and position in 
           `Shop description: ${job.product.description || 'none'}`,
           ...Object.entries(job.sheets).map(([k, s]) => `The ${k} sheet was drawn from: ${s.prompt ?? 'n/a'}${s.layout ? `\nIts layout: ${s.layout}` : ''}`),
           `Product: ${job.product.name}. One true fact: ${job.product.fact || 'none given'}. Size: ${job.product.size || 'not given'}. Price to say: ${job.product.price || 'do not say a price'}. Language: ${job.product.language}.`,
-          job.sheets.character ? 'The person or hands are exactly those on the character sheet: use their sex, age, hair and clothes, whatever the skeleton or pattern says.' : '',
+          job.sheets.character ? `The person or hands are exactly those on the character sheet: use their sex, age, hair${job.type === 'clothing_tryon' ? '' : ' and clothes'}, whatever the skeleton or pattern says.` : '',
+          job.type === 'clothing_tryon' ? 'The person wears the product garment from its photo, never the plain clothes of the character sheet.' : '',
           `Skeleton beats (adapt to this product): ${type.shots(d).map((s) => s[2]).join(' | ')}`,
           `Usual camera: ${d.camera}. Usual sound: ${d.sfx}.`,
           job.direction ? `The shop asks: ${job.direction}` : '',
@@ -191,14 +193,14 @@ layout: the room from the environment sheet, each object's size and position in 
 /** Stand-ins for demo mode: instant, free, and honest about being fake. */
 export const demoAgents = {
   async direct() { return { idea: '[demo] one close look at the product', unresolved: [] }; },
-  async brief({ description }) { return { name: description.slice(0, 80), fact: '', size: '', price: '', language: 'English', type: 'jewelry' }; },
+  async brief({ description }) { return { name: description.split(/[.:\n]/)[0].slice(0, 60).trim(), fact: '', size: '', price: '', language: 'English', type: 'jewelry' }; },
   async sheet({ kind, note }) { return { prompt: `[demo] ${kind} sheet. ${note || 'no wish given'}` }; },
   async write({ job }) {
     const t = TYPES[job.type];
     return {
       scene: t.defaults.setting, camera: t.defaults.camera,
       beats: t.shots(t.defaults).map((s) => s[2]).slice(0, 3),
-      spoken_line: t.spoken ? t.defaults.line : '', sound: t.defaults.sfx,
+      spoken_line: !t.spoken ? '' : isDarija(job.product.language) ? 'شوف هاد الحاجة مزيانة.' : t.defaults.line, sound: t.defaults.sfx,
     };
   },
   async guard() { return { violations: [] }; },

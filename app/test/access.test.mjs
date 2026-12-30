@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAccess, addKey, parseKeys } from '../lib/access.mjs';
@@ -49,7 +49,9 @@ test('nothing of the studio is served without a key, and one key cannot read ano
 test('wrong keys are slowed down', async () => {
   const access = createAccess({ file: null, extra: [{ name: 'x', key: 'right' }] });
   for (let i = 0; i < 10; i++) assert.throws(() => access.enter('no'), { status: 401 });
-  assert.throws(() => access.enter('right'), { status: 429 });
+  assert.throws(() => access.enter('no'), { status: 429 });
+  // The owner is never locked out by someone else's guessing.
+  assert.equal(access.enter('right').name, 'x');
 });
 
 test('the landing page and its files are public, and its prices are the real ones', async (t) => {
@@ -102,4 +104,12 @@ test('hosted: the secret holds the keys, another host name works, the cookie sur
   assert.equal(ok.statusCode, 200);
   assert.match(ok.headers['set-cookie'][0], /Secure; SameSite=None; Partitioned/);
   assert.equal((await enter(code, 'https://evil.example')).statusCode, 403);
+});
+
+// Last time the deployed copy rejected every key: it had no copy of the key list.
+test('the key list that goes to GitHub matches the local one', (t) => {
+  const local = new URL('../keys.json', import.meta.url), shared = new URL('../hosted-keys.json', import.meta.url);
+  if (!existsSync(local)) return t.skip('no local keys here');
+  const ids = (url) => JSON.parse(readFileSync(url, 'utf8')).map((k) => `${k.name}|${k.hash}|${k.videos ?? ''}`);
+  assert.deepEqual(ids(shared), ids(local), 'run: npm run share-keys');
 });

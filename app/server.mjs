@@ -4,16 +4,18 @@ import { createServer } from 'node:http';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
+import { pipeline } from 'node:stream';
 import { createStudio } from './lib/studio.mjs';
+import { cloudFrom } from './lib/cloud.mjs';
 import { openrouter, demoMedia } from './lib/media.mjs';
 import { createAgents, demoAgents } from './lib/agents.mjs';
 import { createJev } from './lib/jev.mjs';
 import { createAccess, parseKeys } from './lib/access.mjs';
 import { randomBytes } from 'node:crypto';
 import { TYPES } from './lib/types.mjs';
-import { newPerson } from './lib/persona.mjs';
+import { newPerson, CHOICES } from './lib/persona.mjs';
 import { BANK } from './lib/bank.mjs';
-import { MEDIA_PATH, SECONDS, ASPECTS, RESOLUTION, videoPrice, sheetPrice } from './lib/core.mjs';
+import { MEDIA_PATH, SECONDS, ASPECTS, RESOLUTION, videoPrice, sheetPrice, parseCap } from './lib/core.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/tokens.css': ['tokens.css', 'text/css'] };
@@ -35,10 +37,11 @@ const TYPE_OF = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 
 // With `access`, "/" is the public landing page and the studio, its data and its media need a key.
 export function createApp({ studio, demo, preset = false, access = null, contact = '', hosted = false }) {
   const config = {
-    demo, preset, seconds: SECONDS, aspects: ASPECTS, resolution: RESOLUTION,
+    demo, preset, choices: CHOICES, seconds: SECONDS, aspects: ASPECTS, resolution: RESOLUTION,
     styles: Object.fromEntries(BANK.map((e) => [e.id, e.title])),
     prices: { video: Array.from({ length: SECONDS.max + 1 }, (_, s) => videoPrice(s)), sheet: [0, 1, 2, 3].map(sheetPrice) },
     types: Object.entries(TYPES).map(([id, t]) => ({ id, label: t.label, bestFor: t.bestFor, needs: t.needs, who: t.who, seconds: Math.min(t.seconds, SECONDS.max), spoken: Boolean(t.spoken), checks: t.checks })),
+    wordsPerSecond: 1.6,
   };
 
   const send = (res, status, body, headers = {}) => {
@@ -46,11 +49,11 @@ export function createApp({ studio, demo, preset = false, access = null, contact
     res.end(JSON.stringify(body));
   };
 
-  async function body(req) {
+  async function body(req, max = 40_000_000) {
     let size = 0;
     const chunks = [];
     for await (const c of req) {
-      if ((size += c.length) > 40_000_000) throw Object.assign(new Error('Those photos are too large.'), { status: 413 });
+      if ((size += c.length) > max) throw Object.assign(new Error('Those photos are too large.'), { status: 413 });
       chunks.push(c);
     }
     try { return JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { throw Object.assign(new Error('Bad request.'), { status: 400 }); }
@@ -71,7 +74,8 @@ export function createApp({ studio, demo, preset = false, access = null, contact
       'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'",
       ...(status === 206 ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
     });
-    createReadStream(full, { start, end }).pipe(res);
+    // pipeline closes the file when the browser drops the download.
+    pipeline(createReadStream(full, { start, end }), res, () => {});
   }
 
   return createServer(async (req, res) => {
@@ -105,7 +109,8 @@ export function createApp({ studio, demo, preset = false, access = null, contact
         if (STATIC[pathname]) return file(res, req, join(root, 'public', STATIC[pathname][0]), `${STATIC[pathname][1]}; charset=utf-8`);
         const m = MEDIA_PATH.exec(pathname);
         if (m) { mine(m[1]); return file(res, req, studio.file(m[1], m[2]), TYPE_OF[m[2].split('.').pop()]); }
-        if (pathname === '/api/lessons') return send(res, 200, { lessons: studio.lessons() });
+        if (pathname === '/api/lessons') return send(res, 200, { lessons: studio.lessons(who) });
+        if (pathname === '/api/people') return send(res, 200, studio.kept(who));
         if (pathname === '/api/config') return send(res, 200, { ...config, money: studio.money() });
         if (pathname === '/api/jobs') return send(res, 200, { jobs: studio.recent(access ? who : undefined) });
         const one = /^\/api\/jobs\/([a-f0-9]{12})$/.exec(pathname);
@@ -121,27 +126,35 @@ export function createApp({ studio, demo, preset = false, access = null, contact
       if (req.method !== 'POST' || !own || !req.headers['content-type']?.startsWith('application/json')) {
         return send(res, 403, { error: 'Refused.' });
       }
-      const input = await body(req);
+      if (locked && pathname !== '/api/enter' && pathname !== '/api/leave') return send(res, 401, { error: 'Enter your access key.' });
+      const input = await body(req, locked ? 2000 : 40_000_000);
       if (access) {
         if (pathname === '/api/enter') {
           const { name, cookie } = access.enter(input.key);
           return send(res, 200, { name }, { 'Set-Cookie': cookie });
         }
         if (pathname === '/api/leave') return send(res, 200, {}, { 'Set-Cookie': access.leave(req) });
-        if (locked) return send(res, 401, { error: 'Enter your access key.' });
       }
-      if (pathname === '/api/lessons/forget') { studio.forget(String(input.id)); return send(res, 200, { lessons: studio.lessons() }); }
+      if (pathname === '/api/lessons/forget') { studio.forget(String(input.id), who); return send(res, 200, { lessons: studio.lessons(who) }); }
+      // A one-video code must not be able to use up the whole budget on pictures.
+      const within = (kind, each) => {
+        const videos = access?.limit(who);
+        if (videos && studio.used(who)[kind] >= videos * each) throw Object.assign(new Error('This code has used all its tries.'), { status: 403 });
+      };
       if (pathname === '/api/jobs') {
+        within('draws', 8);
         const job = studio.create(input, who);
         studio.run(job.id).catch((e) => console.error('run', e.message));
         return send(res, 201, { job, money: studio.money() });
       }
-      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|style|video|resolve|feedback)$/.exec(pathname);
+      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|style|video|resolve|feedback|keep)$/.exec(pathname);
       if (!m) return send(res, 404, { error: 'Not found.' });
       const [, jobId, action] = m;
       mine(jobId);
       const kind = input.kind === 'character' ? 'character' : 'environment';
       // Counted before the request is sent, so two clicks cannot both get through.
+      if (action === 'sheet') within('draws', 8);
+      if (action === 'script' || action === 'style') within('writes', 20);
       const giveBack = action === 'video' ? access?.take(who) : null;
       let out;
       try {
@@ -150,6 +163,7 @@ export function createApp({ studio, demo, preset = false, access = null, contact
         : action === 'style' ? studio.restyle(jobId)
         : action === 'video' ? studio.generate(jobId, input.key)
         : action === 'resolve' ? studio.resolve(jobId, input.action)
+        : action === 'keep' ? { job: studio.keep(jobId) }
         : { job: studio.feedback(jobId, input.verdict, input.note) };
       } catch (e) { giveBack?.(); throw e; }
       // No video came out of it: the code keeps its use. An unknown outcome may be billed, so it stays used.
@@ -170,13 +184,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = process.env.UGC_DATA ?? join(root, demoAll ? 'data-demo' : 'data');
   // The root package.json (what a host runs) passes --hosted. Cloud Run sets K_SERVICE; HOSTED=1 does the same.
   const hosted = Boolean(process.argv.includes('--hosted') || process.env.HOSTED || process.env.K_SERVICE);
+  // With a database, the data folder is filled from it before anything reads it.
+  const cloud = cloudFrom(process.env, join(root, '..', 'firebase-applet-config.json'), dir);
+  if (cloud) console.log(`Database: ${await cloud.restore()} files restored.`);
+  const keep = () => cloud?.sync().catch((e) => console.error('database', e.message));
   const studio = createStudio({
     dir,
+    durable: cloud?.sync,
     agents: key ? createAgents(key) : demoAgents,
     media,
     persona: newPerson,
     jev: key ? createJev(key) : null,
-    cap: Number(process.env.MAX_SPEND_USD) || 5,
+    cap: parseCap(process.env.MAX_SPEND_USD),
   });
   const demo = key ? 'none' : 'all';
   // AI Studio expects port 3000; Cloud Run says which one in PORT.
@@ -188,7 +207,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const listed = parseKeys(process.env.ACCESS_KEYS || (!existsSync(file) && existsSync(shared) ? readFileSync(shared, 'utf8') : ''));
   const access = createAccess({ file, listed, usedFile: join(dir, 'code-use.json'), hosted, extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
   const address = hosted ? '0.0.0.0' : '127.0.0.1';
-  createApp({ studio, demo, access, hosted, contact: process.env.CONTACT ?? '' }).listen(port, address, () => {
+  const app = createApp({ studio, demo, access, hosted, contact: process.env.CONTACT ?? '' });
+  if (cloud) {
+    // After each answer, and on a timer for work that finishes between requests.
+    app.prependListener('request', (req, res) => res.on('finish', keep));
+    setInterval(keep, 5000).unref();
+    process.on('SIGTERM', () => keep().finally(() => process.exit(0)));
+  }
+  app.listen(port, address, () => {
     console.log(`UGC studio on http://${address}:${port}  (demo: ${demo}${hosted ? ', hosted' : ''}, shared keys: ${listed.length})`);
     if (demoKey) console.log(`Demo access key: ${demoKey}`);
     else if (!access.hasKeys()) console.log('No access keys yet. Here: npm run key -- "My shop". Hosted: set the ACCESS_KEYS secret.');

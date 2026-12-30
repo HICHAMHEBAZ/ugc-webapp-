@@ -51,14 +51,20 @@ export function createAccess({ file, listed = [], usedFile, extra = [], hosted =
     },
     enter(key) {
       wrong = wrong.filter((t) => now() - t < WINDOW);
-      if (wrong.length >= MAX_WRONG) throw fail(429, 'Too many wrong keys. Wait a minute and try again.');
       const given = hash(String(key ?? '').trim());
       const found = keys().find((k) => k.hash === given);
-      if (!found) { wrong.push(now()); throw fail(401, 'That key is not recognised. Check it and try again.'); }
+      // A right key always gets in: keys are too long to guess, and a stranger must not lock the owner out.
+      if (!found) {
+        if (wrong.length >= MAX_WRONG) throw fail(429, 'Too many wrong keys. Wait a minute and try again.');
+        wrong.push(now());
+        throw fail(401, 'That key is not recognised. Check it and try again.');
+      }
       const t = randomBytes(24).toString('hex');
       sessions.set(t, { name: found.name, hash: found.hash });
       return { name: found.name, cookie: cookie(t, 60 * 60 * 24 * 7) };
     },
+    /** How many videos a limited key may make, or undefined for no limit. */
+    limit: (name) => ((file ? read(file) : []).find((e) => e.name === name) ?? listed.find((e) => e.name === name))?.videos,
     /** Uses up one video of a limited key and returns how to give it back. Saved on disk, so a restart does not reset it. */
     take(name) {
       const change = (by) => {

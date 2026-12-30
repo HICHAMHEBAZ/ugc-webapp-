@@ -100,15 +100,5 @@ $('#next-example').addEventListener('click', () => {
   examples[at].hidden = false;
 });
 
-// The fan deals out once, and cards below the fold rise in. Without this script everything is already in place.
-if (!still) {
-  $('#fan').classList.add('open');
-  const seen = new IntersectionObserver((list) => {
-    for (const x of list) if (x.isIntersecting) { x.target.classList.remove('wait'); seen.unobserve(x.target); }
-  });
-  for (const el of document.querySelectorAll('.rise')) {
-    if (el.getBoundingClientRect().top < innerHeight) continue;
-    el.classList.add('wait');
-    seen.observe(el);
-  }
-}
+// The fan deals out once. Without this script, or with reduced motion, it is already in place.
+if (!still) $('#fan').classList.add('open');

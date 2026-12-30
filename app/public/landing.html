@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta property="og:type" content="website">
+<meta property="og:title" content="UGC studio: turn a product photo into a short video">
+<meta property="og:description" content="Read the script, approve the price, and get a video of 4 to 10 seconds.">
 <title>UGC studio: turn a product photo into a short video</title>
 <meta name="description" content="Paste a product description and a photo. Read the script, approve the price, and get a video of 4 to 10 seconds, tall, square or wide.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='3' width='18' height='24' rx='6' fill='%23f07f1c'/><path d='M9 7l8 5-8 5z' fill='%23fff'/></svg>">
@@ -21,7 +24,7 @@
   <p class="watermark" aria-hidden="true">UGC VIDEO</p>
   <header class="nav">
     <a class="logo" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></a>
-    <nav aria-label="Page"><a href="#control">Control</a><a href="#formats">Formats</a><a href="#prices">Prices</a><a href="#examples">Examples</a></nav>
+    <nav aria-label="Page"><a href="#control">Control</a><a href="#formats">Formats</a><a href="#prices">Prices</a><a href="#examples">Examples</a><a href="#questions">Questions</a></nav>
     <a class="button primary" id="navcta" href="#enter">Get Started</a>
   </header>
   <p class="rating" aria-hidden="true">9:16 &middot; 720p</p>
@@ -44,16 +47,16 @@
     <p class="nokey" id="key-hint">No key yet? <span id="contact">Ask the person who runs this studio.</span></p>
     <noscript><p class="error">This page needs JavaScript to check your key.</p></noscript>
   </form>
-  <ul class="fan" id="fan" aria-label="Example AI videos from X, not made in this studio"><li class="fc c1"><video src="/ex/skin.mp4" poster="/ex/skin.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span></li><li class="fc c2"><video src="/ex/coffee.mp4" poster="/ex/coffee.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span></li><li class="fc c3"><video src="/ex/gummies.mp4" poster="/ex/gummies.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span></li><li class="fc c4"><video src="/ex/jacket.mp4" poster="/ex/jacket.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span></li><li class="fc c5"><video src="/ex/serum.mp4" poster="/ex/serum.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span></li></ul>
+  <ul class="fan" id="fan" aria-label="Example AI videos from X, not made in this studio"><li class="fc c1"><video src="/ex/skin.mp4" poster="/ex/skin.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span><span class="name">Beauty</span></li><li class="fc c2"><video src="/ex/coffee.mp4" poster="/ex/coffee.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span><span class="name">Food and drink</span></li><li class="fc c3"><video src="/ex/gummies.mp4" poster="/ex/gummies.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span><span class="name">Talking creator</span></li><li class="fc c4"><video src="/ex/jacket.mp4" poster="/ex/jacket.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span><span class="name">Unboxing</span></li><li class="fc c5"><video src="/ex/serum.mp4" poster="/ex/serum.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span><span class="name">Close-up</span></li></ul>
 </div>
 
 <section class="made" id="made" aria-labelledby="h-m">
-  <h2 id="h-m">Product Photo, Script, <br>Video</h2>
+  <h2 id="h-m">Product Photo, <br>Script, Video</h2>
   <p class="lead">A real run from our UGC lab, made before this studio existed. The same three steps happen here.</p>
   <ol class="flow">
-    <li class="rise"><h3>1. Product photos</h3><div class="shots"><img src="/img/sample.jpg" alt="Silver and amber necklace" loading="lazy"><img src="/img/proof-earrings.jpg" alt="Silver triangle earrings" loading="lazy"><img src="/img/proof-cuff.jpg" alt="Wide silver cuff" loading="lazy"></div></li>
-    <li class="rise"><h3>2. Script you read</h3><blockquote><p>Mid-laugh, she catches the earring swinging against her jaw and the laugh settles into a private smile. The necklaces and cuff follow with calmer reactions.</p><p class="pen">three shots, cuts at 3.5 s and 6.5 s</p></blockquote></li>
-    <li class="rise"><h3>3. Finished video</h3><video src="/ex/own.mp4" poster="/ex/own.jpg" muted loop playsinline preload="none" aria-label="A woman wearing the earrings, necklaces and cuff from the photos, 10 seconds, no sound"></video></li>
+    <li><h3>1. Product photos</h3><div class="shots"><img src="/img/sample.jpg" alt="Silver and amber necklace" loading="lazy"><img src="/img/proof-earrings.jpg" alt="Silver triangle earrings" loading="lazy"><img src="/img/proof-cuff.jpg" alt="Wide silver cuff" loading="lazy"></div></li>
+    <li><h3>2. Script you read</h3><blockquote><p>Mid-laugh, she catches the earring swinging against her jaw and the laugh settles into a private smile. The necklaces and cuff follow with calmer reactions.</p><p class="pen">three shots, cuts at 3.5 s and 6.5 s</p></blockquote></li>
+    <li><h3>3. Finished video</h3><video src="/ex/own.mp4" poster="/ex/own.jpg" muted loop playsinline preload="none" aria-label="A woman wearing the earrings, necklaces and cuff from the photos, 10 seconds, no sound"></video></li>
   </ol>
 </section>
 
@@ -62,9 +65,9 @@
   <p class="lead">The studio writes and checks. You decide what gets made <br>and what gets posted.</p>
   <a class="button primary cta" href="#enter">Enter your key</a>
   <ul class="trio">
-    <li class="pastel mint rise"><p class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></p><h3 class="green"><svg class="spark" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 18l7 1.500M8 6l6.500 9M21 3l-1.500 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>A Script You <br>Can Read</h3><p>See every word before the video is made. Change it if you like.</p></li>
-    <li class="pastel peach rise"><p class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></p><h3 class="orange"><svg class="spark" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 18l7 1.500M8 6l6.500 9M21 3l-1.500 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>You Approve <br>the Price</h3><p>The button shows the cost. Nothing is made until you press it.</p></li>
-    <li class="pastel blue rise"><p class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></p><h3 class="azure"><svg class="spark" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 18l7 1.500M8 6l6.500 9M21 3l-1.500 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>A Check Before <br>You Post</h3><p>Each take comes with a short list: the label, the size, the hands.</p></li>
+    <li class="pastel mint"><p class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></p><h3 class="green"><svg class="spark" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 18l7 1.500M8 6l6.500 9M21 3l-1.500 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>A Script You <br>Can Read</h3><p>See every word before the video is made. Change it if you like.</p></li>
+    <li class="pastel peach"><p class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></p><h3 class="orange"><svg class="spark" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 18l7 1.500M8 6l6.500 9M21 3l-1.500 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>You Approve <br>the Price</h3><p>The button shows the cost. Nothing is made until you press it.</p></li>
+    <li class="pastel blue"><p class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></p><h3 class="azure"><svg class="spark" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 18l7 1.500M8 6l6.500 9M21 3l-1.500 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>A Check Before <br>You Post</h3><p>Each take comes with a short list: the label, the size, the hands.</p></li>
   </ul>
 </section>
 
@@ -89,19 +92,19 @@
   <p class="lead">You pay for what you approve. Prices are list prices <br>in US dollars on 29 December 2026.</p>
   <a class="button primary cta" href="#enter">Enter your key</a>
   <ul class="trio">
-    <li class="feat f1 rise">
+    <li class="feat f1">
       <div class="art"><p class="pen">your product photo</p>
         <div class="mini">Talking creator<img class="" src="/ex/gummies.jpg" alt="" loading="lazy"><span class="chip"><i></i>9:16</span></div>
         <img class="tilt" src="/ex/jar.jpg" alt="" loading="lazy"><svg class="hook" viewBox="0 0 24 48" aria-hidden="true"><path d="M7 45C22 35 22 16 9 6M8 16L8 5l11 1" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
       <p>One to four photos and the text from your shop page.</p>
       <h3><svg class="spark" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 18l7 1.500M8 6l6.500 9M21 3l-1.500 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>Start From Your <br>Own Photos</h3>
     </li>
-    <li class="feat f2 rise">
+    <li class="feat f2">
       <div class="art"><div class="wallet"><p class="pen">From</p><strong>$0.32</strong><hr><p class="faces"><img class="" src="/ex/skin.jpg" alt="" loading="lazy"><img class="" src="/ex/coffee.jpg" alt="" loading="lazy"><img class="" src="/ex/gummies.jpg" alt="" loading="lazy"><img class="" src="/ex/jacket.jpg" alt="" loading="lazy"><img class="" src="/ex/talk.jpg" alt="" loading="lazy"></p></div></div>
       <p>A 4-second video. $0.08 each second, up to $0.80 for 10.</p>
       <h3><svg class="spark" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 18l7 1.500M8 6l6.500 9M21 3l-1.500 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>Pay Only When <br>You Approve</h3>
     </li>
-    <li class="feat f3 rise">
+    <li class="feat f3">
       <div class="art"><img class="ph one" src="/ex/mountain.jpg" alt="" loading="lazy"><img class="ph two" src="/ex/pouch.jpg" alt="" loading="lazy"><div class="pink"><p class="pen">each place picture</p><strong>$0.02 USD</strong></div></div>
       <p>Paid with the script. Each place photo you add is $0.008 more.</p>
       <h3><svg class="spark" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 18l7 1.500M8 6l6.500 9M21 3l-1.500 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>See the Place <br>Before the Video</h3>
@@ -142,11 +145,20 @@
   <figure class="big-card"><video src="/ex/jacket.mp4" poster="/ex/jacket.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span></figure>
   <figure class="face r"><span><img class="" src="/ex/serum.jpg" alt="" loading="lazy"></span><figcaption>Then press make &#10024;</figcaption></figure>
 </section>
+
+<section class="faq" id="questions" aria-labelledby="h-q">
+  <h2 id="h-q">Before You Start</h2>
+  <details name="faq"><summary>Will my product look exactly right?</summary><p>Not always. The video model is told to copy your photos, but it can change details. That is why each take comes with a list to check.</p></details>
+  <details name="faq"><summary>Who is in the video?</summary><p>An invented adult, or only hands, or nobody. You can choose man or woman, age range and place, or leave them to the studio. A person you liked can be saved and used again.</p></details>
+  <details name="faq"><summary>What does the video look like?</summary><p>4 to 10 seconds at 720p, tall, square or wide.</p></details>
+  <details name="faq"><summary>Where do my text and photos go?</summary><p>They are saved on the computer that runs this studio and sent to OpenRouter and the AI models behind it.</p></details>
+  <details name="faq"><summary>Do I have to say it is AI?</summary><p>Turn on the AI-generated label when you post. The studio reminds you.</p></details>
+</section>
 </main>
 
 <footer>
   <div class="brand"><a class="logo" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></a><p>&copy; 2026 UGC studio</p></div>
-  <nav aria-label="Useful pages"><h3>Useful pages</h3><a href="#enter">Enter your key</a><a href="#formats">Formats</a><a href="#prices">Prices</a></nav>
+  <nav aria-label="Useful pages"><h3>Useful pages</h3><a href="#enter">Enter your key</a><a href="#formats">Formats</a><a href="#prices">Prices</a><a href="#questions">Questions</a></nav>
   <div><h3>Your data</h3><p>Your text and photos are saved on the computer that runs this studio and sent to OpenRouter and the AI models behind it.</p></div>
   <p class="watermark" aria-hidden="true">UGC VIDEO</p>
 </footer>

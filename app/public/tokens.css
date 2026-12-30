@@ -29,6 +29,9 @@
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 400; letter-spacing: -.02em; text-wrap: balance; margin: 0; }
 a { color: inherit; }
+::selection { background: var(--leaf); color: var(--ink); }
+html { caret-color: var(--orange); accent-color: var(--ink); scrollbar-color: #c9c9d0 transparent; }
+body { font-kerning: normal; text-rendering: optimizeLegibility; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
 button, .button {

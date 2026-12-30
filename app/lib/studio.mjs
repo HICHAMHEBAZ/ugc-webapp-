@@ -1,20 +1,22 @@
 // The orchestrator: plain code that runs the agents, holds job state and guards every paid call.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import * as core from './core.mjs';
+import { CHOICES, cleanChoices, choiceWords, refuseNote } from './persona.mjs';
 import { TYPES } from './types.mjs';
 import { candidatesFor } from './bank.mjs';
 import * as learned from './lessons.mjs';
 import { narrow } from './charters.mjs';
 import { runDag } from './orchestrator.mjs';
+import { isDarija, checkDarija } from './darija.mjs';
 
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml' };
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const id = (n = 6) => randomBytes(n).toString('hex');
 const text = (v, max) => String(v ?? '').trim().slice(0, max);
 
-export function createStudio({ dir, agents, media, jev = null, cap = 5, character = null, persona = null, pollMs = 5000, maxPolls = 240 }) {
+export function createStudio({ dir, agents, media, jev = null, cap = 5, character = null, persona = null, pollMs = 5000, maxPolls = 240, durable = async () => {} }) {
   const jobsDir = join(dir, 'jobs');
   mkdirSync(jobsDir, { recursive: true });
   const writeJson = (file, value) => { writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 1)); renameSync(`${file}.tmp`, file); };
@@ -23,16 +25,25 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   let ledger = readJson(ledgerFile, []);
   const setLedger = (l) => { ledger = l; writeJson(ledgerFile, l); };
   const jobs = new Map();
-  const lessonsFile = join(dir, 'lessons.json');
-  let lessons = readJson(lessonsFile, learned.SEED);
-  const setLessons = (l) => { lessons = l; writeJson(lessonsFile, l); };
+  // Each key has its own list: what one shop rejects must not steer another shop's scripts.
+  const ownerTag = (owner) => createHash('sha256').update(String(owner)).digest('hex').slice(0, 16);
+  const lessonsFile = (owner) => join(dir, owner ? `lessons-${ownerTag(owner)}.json` : 'lessons.json');
+  const lists = new Map();
+  const lessonsOf = (owner = null) => lists.get(owner) ?? readJson(lessonsFile(owner), learned.SEED);
+  const setLessons = (owner, l) => { lists.set(owner, l); writeJson(lessonsFile(owner), l); };
   /** Best effort: a failed lesson never fails a job. */
-  async function learn(failures) {
+  async function learn(failures, owner) {
     try {
-      const { rules } = await agents.learn({ failures, lessons: lessons.map((l) => l.rule) });
-      setLessons(learned.merge(lessons, rules, () => id(4)));
+      const { rules } = await agents.learn({ failures, lessons: lessonsOf(owner).map((l) => l.rule) });
+      setLessons(owner, learned.merge(lessonsOf(owner), rules, () => id(4)));
     } catch (e) { console.error('learn', e.message); }
   }
+
+  // The person a shop wants to see again: one for faces and one for hands, per key.
+  const peopleDir = join(dir, 'people');
+  mkdirSync(peopleDir, { recursive: true });
+  const personFile = (owner, who, ext = 'json') => join(peopleDir, `${ownerTag(owner ?? '')}-${who}.${ext}`);
+  const savedPerson = (owner, who) => readJson(personFile(owner, who), null);
   const save = (job) => writeJson(join(jobsDir, job.id, 'job.json'), job);
   const path = (job, file) => join(jobsDir, job.id, file);
   const dataUrl = (job, file) => `data:${MIME[file.split('.').pop()]};base64,${readFileSync(path(job, file)).toString('base64')}`;
@@ -75,10 +86,17 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       character: decode(input.photos?.character ?? [], core.MAX_SIDE_PHOTOS, 'Model'),
       environment: decode(input.photos?.environment ?? [], core.MAX_SIDE_PHOTOS, 'Place'),
     };
+    const note = text(input.notes?.character, 400);
+    for (const words of [note, text(input.notes?.environment, 400), text(input.direction, 400)]) if (refuseNote(words)) throw fail(400, refuseNote(words));
+    const place = Object.hasOwn(CHOICES.place, String(input.place ?? '')) ? input.place : null;
+    const say = text(input.say, 140);
+    const limit = core.spokenLimit(core.clampSeconds(input.seconds ?? core.DEFAULT_SECONDS));
+    if (core.wordCount(say) > limit) throw fail(400, `What they say: at most ${limit} words for this length.`);
     const job = {
       id: id(), createdAt: new Date().toISOString(), owner, type: given, wantedSeconds: input.seconds ?? null, seconds: null, aspect: core.clampAspect(input.aspect),
       product, direction: text(input.direction, 400),
-      notes: { character: text(input.notes?.character, 400), environment: text(input.notes?.environment, 400) },
+      notes: { character: note, environment: text(input.notes?.environment, 400) },
+      choices: cleanChoices(input.presenter), place, reuse: input.reuse === true, say,
       photos: {}, sheets: {}, brief: { status: 'none' }, script: { status: 'none' }, video: { status: 'idle' }, feedback: null,
     };
     mkdirSync(join(jobsDir, job.id));
@@ -99,6 +117,8 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       // A ready-made character: nothing to draw or pay for.
       job.sheets.character = { status: 'ready', preset: true, file: store(job, 'character', readFileSync(character.file), 'jpg'), prompt: character.description };
     }
+    const kept = job.reuse && job.sheets.character?.status === 'none' ? savedPerson(job.owner, type.who) : null;
+    if (kept) job.sheets.character = { status: 'ready', saved: true, file: store(job, 'character', readFileSync(personFile(job.owner, type.who, kept.ext)), kept.ext), prompt: kept.prompt };
     job.brief = { status: 'ready' };
     job.direct = { status: 'none' };
   }
@@ -111,7 +131,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       const images = job.photos.product.map((f, i) => image(job, f, `Product photo ${i + 1}`));
       const found = await agents.brief({ description: job.product.description, images });
       for (const k of ['name', 'fact', 'size', 'price', 'language']) job.product[k] ||= text(found[k], 300);
-      job.product.name ||= job.product.description.slice(0, 160);
+      job.product.name ||= core.fit(job.product.description, 60);
       let picked = job.type, by = 'you';
       if (!picked && jev) { picked = await jev.pickType(job.product.description).catch(() => null); by = 'Jev'; }
       if (!picked) { picked = Object.hasOwn(TYPES, found.type) ? found.type : 'hands_only'; by = 'DeepSeek'; }
@@ -160,7 +180,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (job.brief.status === 'working' || job.direct?.status === 'working') throw fail(409, 'Already working.');
     if (job.brief.status !== 'ready') await readBrief(job);
     if (job.brief.status !== 'ready') return;
-    const sheetWork = (kinds ?? Object.keys(job.sheets)).filter((k) => !job.sheets[k]?.preset).map((k) => [k, async () => { await makeSheet(jobId, k).done; return job.sheets[k].status === 'ready'; }]);
+    const sheetWork = (kinds ?? Object.keys(job.sheets).filter((k) => job.sheets[k].status !== 'ready')).filter((k) => !job.sheets[k]?.preset).map((k) => [k, async () => { await makeSheet(jobId, k).done; return job.sheets[k].status === 'ready'; }]);
     await runDag({
       // An unusable photo stops everything here, before any image is paid for.
       orchestrator: async () => { if (job.direct?.status !== 'ready') await direct(job); return !job.direct.photoUnusable; },
@@ -178,20 +198,25 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (sheet.preset) return { job, done: Promise.resolve() };
     if (sheet.status === 'working') throw fail(409, 'That sheet is already being made.');
     if (busy(job)) throw fail(409, 'Wait for the video to finish.');
+    if (job.script.status === 'working') throw fail(409, 'Wait for the script to finish.');
     const photos = job.photos[kind];
     // A model photo is read by the agent only. Seedream never receives it, so the real face cannot be copied.
     const drawFrom = kind === 'environment' ? photos : [];
     const spendId = id();
     const price = media.demo ? 0 : core.sheetPrice(drawFrom.length);
-    setLedger(core.reserve(ledger, spendId, price, cap));
-    Object.assign(sheet, { status: 'working', error: null });
+    try { setLedger(core.reserve(ledger, spendId, price, cap)); }
+    catch (e) { Object.assign(sheet, { status: 'failed', error: e.message }); save(job); throw e; }
+    job.draws = (job.draws ?? 0) + 1;
+    Object.assign(sheet, { status: 'working', error: null, saved: false });
     job.script = { status: 'none' }; // the script was written for the old sheets
     save(job);
     const done = (async () => {
       let sent = false;
       try {
+        // A place photo says where by itself; otherwise the chosen place leads the shop's words.
+        const chosen = kind === 'character' ? choiceWords(job.choices, job.type) : !photos.length && job.place ? `${CHOICES.place[job.place]}` : '';
         const ask = (problems) => agents.sheet({
-          kind, who: TYPES[job.type].who, note: job.notes[kind], typeId: job.type, product: job.product,
+          kind, who: TYPES[job.type].who, note: [chosen, job.notes[kind]].filter(Boolean).join('. '), typeId: job.type, product: job.product,
           idea: job.direct?.idea, added: job.direct?.rules?.[kind], problems,
           images: photos.map((f, i) => image(job, f, kind === 'environment' ? `Place photo ${i + 1}` : `Model photo ${i + 1}, style guide only`)),
         });
@@ -201,7 +226,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
         let prompt, layout;
         // A new invented person each time, written by code. A model photo still goes to the agent, as a style guide.
         if (persona && !alone && !photos.length) {
-          ({ prompt } = persona({ who: TYPES[job.type].who, note: job.notes.character, product: `${job.product.name} ${job.product.description}` }));
+          ({ prompt } = persona({ who: TYPES[job.type].who, type: job.type, choices: job.choices, note: core.cleanSheet(job.notes.character, core.productWords(job.product.name), 400), product: `${job.product.name} ${job.product.description}` }));
         } else {
           ({ prompt, layout } = await ask([]));
           const problems = core.lintSheet(prompt, words, max, alone);
@@ -210,6 +235,8 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
           const left = core.lintSheet(prompt, words, max, alone);
           if (left.length) throw new Error(`The sheet prompt was refused: ${left.join(' ')}`);
         }
+        // The reservation must outlive a restart before anything is paid for.
+        await durable();
         sent = true;
         const out = await media.sheet({ prompt, refs: drawFrom.map((f) => dataUrl(job, f)) });
         const ext = core.imageExt(out.bytes) ?? (media.demo ? 'svg' : null);
@@ -230,7 +257,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
 
   async function check(job, prompt) {
     const hard = core.lint(job, prompt);
-    const word = core.riskyWords(prompt);
+    const word = core.riskyWords(prompt, core.ownWords(job));
     if (job.direct?.photoUnusable) hard.push('The photo does not show the product. Start again with a clear photo of it.');
     if (word) hard.push(`"${word}" is a promise you need proof for.`);
     const facts = job.product.description || JSON.stringify(job.product);
@@ -251,13 +278,18 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const prompt = edited === undefined ? undefined : text(edited, core.MAX_PROMPT);
     if (prompt === '') throw fail(400, 'The prompt is empty.');
     const previous = job.script;
+    job.writes = (job.writes ?? 0) + 1;
     job.script = { status: 'working', prompt: prompt ?? previous.prompt };
     save(job);
     const done = (async () => {
       try {
         if (before) await before();
-        let final = prompt, violations = [], notes = [];
-        if (final !== undefined) violations = await check(job, final);
+        let final = prompt, violations = [], notes = [], darija = [];
+        if (final !== undefined) {
+          violations = await check(job, final);
+          // Saving the same words again fixes nothing.
+          if (final === previous.prompt) darija = previous.darija ?? [];
+        }
         else {
           const images = core.references(job).map((r, i) => image(job, r.file, `@Image${i + 1} (${r.role})`))
             .filter((im) => im.mime !== 'image/svg+xml');
@@ -265,16 +297,20 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
           for (let attempt = 0; attempt < 3 && (attempt === 0 || violations.length || notes.length); attempt++) {
             let plan;
             // A rewrite that fails keeps the draft in hand, with whatever is still flagged on it.
-            try { plan = await agents.write({ job, images, lessons: lessons.map((l) => l.rule), problems: [...violations, ...notes] }); }
+            try { plan = await agents.write({ job, images, lessons: lessonsOf(job.owner).map((l) => l.rule), problems: [...violations, ...notes] }); }
             catch (e) { if (final === undefined) throw e; break; }
             final = core.assemblePrompt({ job, plan });
             violations = await check(job, final);
-            if (violations.length) await learn(violations);
-            // Thin detail is worth a rewrite; it never blocks the script.
-            notes = agents.wantsDetail ? core.thin(plan) : [];
+            if (violations.length) await learn(violations, job.owner);
+            // Thin detail or a line too long to say is worth a rewrite; neither blocks the script.
+            const limit = core.spokenLimit(job.seconds);
+            const rushed = TYPES[job.type].spoken && !job.say && core.wordCount(plan.spoken_line) > limit ? [`spoken_line has more than ${limit} words. Shorten it.`] : [];
+            // The writer's own line must be real Darija. The shop's typed sentence is theirs and is left as written.
+            darija = TYPES[job.type].spoken && !job.say && isDarija(job.product.language) ? checkDarija(plan.spoken_line, core.ownWords(job)) : [];
+            notes = [...rushed, ...darija, ...(agents.wantsDetail ? core.thin(plan) : [])];
           }
         }
-        job.script = scriptOf(job, final, violations);
+        job.script = { ...scriptOf(job, final, [...violations, ...darija]), darija };
       } catch (e) {
         job.script = { status: 'failed', prompt: prompt ?? previous.prompt, error: e.message };
       }
@@ -332,8 +368,9 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const job = get(jobId);
     const s = job.script;
     if (s.status !== 'ready') throw fail(409, 'Write the script first.');
+    if (!sheetsReady(job)) throw fail(409, 'Wait for the pictures to finish.');
     // Checked again here: nothing stored on disk can talk its way past the rules.
-    if (s.violations.length || core.lint(job, s.prompt).length || core.riskyWords(s.prompt)) throw fail(409, 'Fix the flagged points first.');
+    if (s.violations.length || core.lint(job, s.prompt).length || core.riskyWords(s.prompt, core.ownWords(job))) throw fail(409, 'Fix the flagged points first.');
     const refs = core.references(job);
     if (!media.demo && refs.some((r) => r.file.endsWith('.svg'))) throw fail(409, 'A sheet is still a placeholder. Press Redo on it first.');
     if (!key || key !== s.key || key !== core.approvalKey({ prompt: s.prompt, refs, seconds: job.seconds, aspect: job.aspect })) throw fail(409, 'The script changed. Review it and approve again.');
@@ -346,10 +383,12 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     save(job);
     const done = (async () => {
       try {
+        await durable();
         const sent = await media.submit({ prompt: s.prompt, seconds: job.seconds, aspect: core.clampAspect(job.aspect), refs: refs.map((r) => dataUrl(job, r.file)) });
         Object.assign(job.video, sent);
         step(job, 'accepted');
         save(job);
+        await durable().catch((e) => console.error('database', e.message));
         await watch(job);
       } catch (e) {
         if (job.video.status !== 'submitting') throw e;
@@ -378,13 +417,28 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (job.video.status !== 'done') throw fail(409, 'There is no finished video yet.');
     job.feedback = { verdict: verdict === 'good' ? 'good' : 'bad', note: text(note, 500), at: new Date().toISOString() };
     save(job);
-    if (job.feedback.verdict === 'bad' && job.feedback.note) learn([`The shop rejected the video: ${job.feedback.note}`]);
+    if (job.feedback.verdict === 'bad' && job.feedback.note) learn([`The shop rejected the video: ${job.feedback.note}`], job.owner);
+    return job;
+  }
+
+  /** Saves the presenter of this video for the next ones. Costs nothing: the picture exists. */
+  function keep(jobId) {
+    const job = get(jobId);
+    const sheet = job.sheets.character;
+    if (sheet?.status !== 'ready' || sheet.preset) throw fail(409, 'There is no presenter picture to save.');
+    const who = TYPES[job.type].who, ext = sheet.file.split('.').pop();
+    writeFileSync(personFile(job.owner, who, ext), readFileSync(path(job, sheet.file)));
+    writeJson(personFile(job.owner, who), { ext, prompt: sheet.prompt });
+    sheet.saved = true;
+    save(job);
     return job;
   }
 
   // Load saved jobs. Anything that was in flight when the app stopped is made safe, never resent.
   for (const name of readdirSync(jobsDir)) {
-    const job = readJson(join(jobsDir, name, 'job.json'), null);
+    let job = null;
+    try { job = readJson(join(jobsDir, name, 'job.json'), null); }
+    catch (e) { console.error('Saved job left out, its file is damaged:', name, e.message); }
     if (!job) continue;
     jobs.set(job.id, job);
     if (job.brief.status === 'working') job.brief = { status: 'failed', error: 'The app stopped while reading.' };
@@ -399,12 +453,16 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   }
 
   return {
-    lessons: () => lessons,
-    forget: (lessonId) => setLessons(lessons.filter((l) => l.id !== lessonId)),
+    lessons: (owner) => lessonsOf(owner),
+    forget: (lessonId, owner = null) => setLessons(owner, lessonsOf(owner).filter((l) => l.id !== lessonId)),
+    kept: (owner) => ({ person: Boolean(savedPerson(owner, 'person')), hands: Boolean(savedPerson(owner, 'hands')) }),
+    keep,
     create, run, makeSheet, writeScript, restyle, generate, resolve, feedback, get,
     recent: (owner) => [...jobs.values()].filter((j) => owner === undefined || !j.owner || j.owner === owner)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 12),
     money: () => ({ spent: core.spent(ledger), cap }),
+    /** Pictures drawn and scripts written for one key, over all its videos. */
+    used: (owner) => [...jobs.values()].filter((j) => j.owner === owner).reduce((t, j) => ({ draws: t.draws + (j.draws ?? 0), writes: t.writes + (j.writes ?? 0) }), { draws: 0, writes: 0 }),
     file: (jobId, name) => path(get(jobId), name),
   };
 }

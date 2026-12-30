@@ -14,7 +14,7 @@
 <body data-phase="empty" data-tab="req">
 <a class="skip" href="#main">Skip to content</a>
 <aside class="rail" aria-label="Your videos">
-  <h1><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></h1>
+  <p class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></p>
   <button type="button" id="new" class="primary">+ New video</button>
   <div id="history"><h2>Your videos</h2><ul></ul></div>
   <p id="account" hidden><strong id="name"></strong> <button type="button" id="signout">Sign out</button></p>
@@ -29,10 +29,14 @@
 <main id="main">
   <section class="compose" aria-labelledby="h1">
     <form id="brief" autocomplete="off" novalidate>
-      <div>
-        <h2 id="h1">What are you selling?</h2>
+      <div class="sheetcard">
+        <header class="intro">
+        <h1 id="h1">What are you selling?</h1>
         <p class="sub">A photo and the text from your shop page are enough.</p>
         <p class="sample"><button type="button" id="sample">Try the sample product</button></p>
+        </header>
+        <div class="cols">
+        <div class="col">
         <div class="drop" data-group="product" data-max="4">
           <label for="f-product"><span class="plus" aria-hidden="true">+</span><strong>Add product photos</strong><small>Drop, paste or click. One to four.</small></label>
           <input id="f-product" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
@@ -55,6 +59,22 @@
             <p class="error" role="alert"></p>
           </div>
         </div>
+        </div>
+        <div class="col">
+        <fieldset class="settings kinds"><legend>Kind of video</legend>
+          <div class="types" id="types" role="radiogroup" aria-label="Kind of video"></div>
+          <p class="hint" id="needs"></p>
+        </fieldset>
+        <fieldset class="settings" id="who"><legend>Who and where</legend>
+          <label class="check" id="reuse-row" hidden><input type="checkbox" name="reuse" id="f-reuse"> Use my saved person (no new picture to pay)</label>
+          <div id="person-picks"></div>
+          <div id="place-picks"></div>
+          <details id="more-person"><summary>More about the person</summary>
+            <div id="more-picks"></div>
+          </details>
+          <label class="field" id="say-row" hidden>What they say<small>Optional. Said word for word.</small><input name="say" id="f-say" maxlength="140" dir="auto" aria-describedby="say-count"></label>
+          <p class="hint" id="say-count" hidden></p>
+        </fieldset>
         <fieldset class="settings"><legend>Your video</legend>
           <div class="set">
             <label for="f-seconds">Length</label>
@@ -71,19 +91,21 @@
           </div>
         </fieldset>
         <details><summary>More choices (optional)</summary>
-          <div class="types" id="types" role="radiogroup" aria-label="Kind of video"></div>
-          <p class="hint" id="needs"></p>
           <div class="row">
             <label class="field">Spoken language<input name="language" maxlength="60" placeholder="Same as the description" list="langs"></label>
           </div>
           <datalist id="langs"><option>English</option><option>French</option><option>Moroccan Darija</option><option>Arabic</option><option>Spanish</option></datalist>
-          <label class="field">Who is in it?<input name="character" maxlength="400" dir="auto"></label>
-          <label class="field">Where is it?<input name="environment" maxlength="400" dir="auto"></label>
+          <label class="field">Anything about who is in it?<input name="character" maxlength="400" dir="auto"></label>
+          <label class="field">Anything about the place?<input name="environment" maxlength="400" dir="auto"></label>
           <label class="field">Anything else?<input name="direction" maxlength="400" dir="auto"></label>
         </details>
-        <p class="error" id="err-form" role="alert"></p>
-        <button class="primary" id="start" type="submit"></button>
-        <p class="hint">Saved on the computer that runs this studio and sent to OpenRouter to make your video.</p>
+        </div>
+        </div>
+        <div class="go">
+          <p class="error" id="err-form" role="alert"></p>
+          <button class="primary" id="start" type="submit"></button>
+          <p class="hint">Saved on the computer that runs this studio and sent to OpenRouter to make your video.</p>
+        </div>
       </div>
     </form>
   </section>

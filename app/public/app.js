@@ -74,6 +74,7 @@ function thumbs(group) {
   list.replaceChildren(...photos[group].map((src, i) =>
     el('li', {}, el('img', { src, alt: `${group} photo ${i + 1}` }),
       el('button', { type: 'button', className: 'x', ariaLabel: `Remove ${group} photo ${i + 1}`, textContent: '×', onclick: () => { photos[group].splice(i, 1); dropError(group, ''); thumbs(group); } }))));
+  if (config && group === 'environment') showPicks();
   price();
 }
 for (const drop of document.querySelectorAll('.drop')) {
@@ -106,7 +107,7 @@ function lengthLabel() {
   const s = Number(slider.value);
   $('#seconds-out').textContent = `${s} seconds · ${config.demo === 'none' ? `video ${usd(config.prices.video[s])}` : 'free in demo'}`;
 }
-slider.addEventListener('input', lengthLabel);
+slider.addEventListener('input', () => { lengthLabel(); countWords(); });
 
 // ---------- sample product ----------
 const SAMPLE = 'Silver necklace in two strands: one with amber-coloured stone chips, one chain with flat silver charms (a hand, a key and Amazigh signs). Toggle clasp at the front.';
@@ -121,16 +122,57 @@ $('#sample').addEventListener('click', async () => {
   } catch { dropError('product', 'The sample did not load. Try again.'); }
 });
 
+// ---------- who and where ----------
+const NAMES = { sex: 'Who', age: 'Age', place: 'Place', skin: 'Skin', head: 'Head', outfit: 'Outfit', nails: 'Nails' };
+let kept = { person: false, hands: false };
+const chosen = (k) => form.querySelector(`input[name="pick-${k}"]:checked`)?.value ?? '';
+function picks(key) {
+  const label = (v) => (key === 'skin' ? v.replace(/ skin\b/, '').replace(/^./, (c) => c.toUpperCase()) : v);
+  return el('div', { className: 'set', id: `set-${key}` }, el('span', { id: `l-${key}` }, NAMES[key]),
+    el('div', { className: 'seg', role: 'radiogroup', ariaLabel: NAMES[key] }, ...[['', 'Auto'], ...Object.entries(config.choices[key])].map(([value, text]) =>
+      el('label', { className: 'pick' }, el('input', { type: 'radio', name: `pick-${key}`, value, checked: !value }), el('span', {}, label(text))))));
+}
+/** Only the choices that can change this kind of video are shown. */
+function showPicks() {
+  const t = config.types.find((x) => x.id === typeId);
+  const who = t?.who ?? 'auto';
+  const saved = who === 'auto' ? kept.person || kept.hands : kept[who];
+  $('#reuse-row').hidden = !saved || config.preset;
+  if (!saved) $('#f-reuse').checked = false;
+  const reuse = $('#f-reuse').checked;
+  const drawn = who !== 'none' && !reuse && !config.preset;
+  const show = { sex: drawn, age: drawn, skin: drawn, head: drawn && who === 'person', outfit: drawn && who === 'person' && typeId !== 'clothing_tryon', nails: drawn && who === 'hands', place: !photos.environment.length };
+  for (const [key, on] of Object.entries(show)) $(`#set-${key}`).hidden = !on;
+  $('#more-person').hidden = !drawn;
+  $('#say-row').hidden = $('#say-count').hidden = !t?.spoken;
+  countWords();
+}
+const words = (s) => s.split(/\s+/).filter(Boolean).length;
+function countWords() {
+  const limit = Math.floor(Number(form.elements.seconds.value) * config.wordsPerSecond), n = words($('#f-say').value);
+  $('#say-count').textContent = `${n} of ${limit} words for ${form.elements.seconds.value} seconds${n > limit ? '. Too long: shorten it or make the video longer.' : ''}`;
+  $('#say-count').classList.toggle('bad', n > limit);
+}
+$('#f-say').addEventListener('input', countWords);
+$('#f-reuse').addEventListener('change', () => { showPicks(); price(); });
+async function loadKept() {
+  kept = await api('/api/people');
+  showPicks();
+}
+
 // ---------- brief ----------
 const currentType = () => config.types.find((t) => t.id === (job?.type ?? typeId));
 function pickType(id) {
   typeId = id;
   const t = config.types.find((x) => x.id === id);
   $('#needs').textContent = t ? `Photos that help: ${t.needs.join('; ')}.` : '';
+  showPicks();
+  price();
 }
 function price() {
   if (!config) return;
-  const sheets = config.demo === 'none' ? (config.preset ? 0 : config.prices.sheet[0]) + config.prices.sheet[photos.environment.length] : 0;
+  const noPerson = config.preset || $('#f-reuse').checked || config.types.find((x) => x.id === typeId)?.who === 'none';
+  const sheets = config.demo === 'none' ? (noPerson ? 0 : config.prices.sheet[0]) + config.prices.sheet[photos.environment.length] : 0;
   $('#start').textContent = `Make my script · ${sheets ? `about ${usd(sheets)}` : 'no image cost'}`;
 }
 
@@ -160,6 +202,8 @@ form.addEventListener('submit', async (e) => {
     ({ job } = await api('/api/jobs', {
       type: typeId, seconds: Number(get('seconds')), aspect: get('aspect'), description: get('description'), direction: get('direction'),
       product: { language: get('language') }, notes: { character: get('character'), environment: get('environment') }, photos,
+      presenter: Object.fromEntries(['sex', 'age', 'skin', 'head', 'outfit', 'nails'].filter((k) => !$(`#set-${k}`).hidden).map((k) => [k, chosen(k)])),
+      place: $('#set-place').hidden ? '' : chosen('place'), reuse: $('#f-reuse').checked, say: $('#say-row').hidden ? '' : get('say'),
     }));
     draw();
     follow();
@@ -211,9 +255,14 @@ $('#new').addEventListener('click', newVideo);
 
 // ---------- follow a job ----------
 const working = (j) => j && (['none', 'working'].includes(j.brief.status) || ['none', 'working'].includes(j.direct?.status) || Object.values(j.sheets).some((s) => s.status === 'working') || j.script.status === 'working' || (j.script.status === 'none' && j.brief.status === 'ready' && Object.values(j.sheets).every((s) => s.status === 'ready')) || ['submitting', 'rendering'].includes(j.video.status));
+let acting = false;
 async function act(action, body) {
+  if (acting) return; // one request at a time: a second click does nothing
+  acting = true;
+  $('#result').setAttribute('aria-busy', 'true');
   try { ({ job } = await api(`/api/jobs/${job.id}/${action}`, body)); draw(); follow(); }
   catch (err) { say(err.message, true); }
+  finally { acting = false; $('#result').removeAttribute('aria-busy'); }
 }
 function follow() {
   clearTimeout(timer);
@@ -251,6 +300,7 @@ function sheetCard(kind, s) {
   return el('figure', { className: `sheet ${s.status}` },
     s.file ? el('img', { src: `/media/${job.id}/${s.file}`, alt: title }) : el('div', { className: 'skeleton' }, busy ? 'Drawing…' : s.error ?? 'Not made yet'),
     el('figcaption', {}, el('span', {}, title),
+      s.preset || s.status !== 'ready' || kind !== 'character' ? null : el('button', { type: 'button', disabled: Boolean(s.saved), textContent: s.saved ? 'Saved for your next videos' : 'Use this person again', onclick: () => { if (keepEdits()) act('keep', {}).then(loadKept); } }),
       s.preset ? null : el('button', { type: 'button', disabled: busy, textContent: `${s.file ? 'Redraw' : 'Try'} the ${kind === 'environment' ? 'place' : 'presenter'}${s.file ? '' : ' again'}${cost}`, onclick: () => { if (keepEdits()) act('sheet', { kind }); } })),
     s.preset ? null : el('p', { className: 'hint' }, 'The script is written again for the new picture.'));
 }
@@ -408,14 +458,17 @@ function draw() {
   if (focused) [...$('#result').querySelectorAll('button, summary')].find((b) => b.textContent === focused)?.focus();
 }
 
+const day = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
 async function history() {
-  const { jobs } = await api('/api/jobs');
+  let jobs;
+  try { ({ jobs } = await api('/api/jobs')); }
+  catch { $('#history ul').replaceChildren(el('li', { className: 'empty' }, 'Your videos could not be listed. Reload the page.')); return; }
   if (!jobs.length) { $('#history ul').replaceChildren(el('li', { className: 'empty' }, 'Your videos will be listed here.')); return; }
   $('#history ul').replaceChildren(...jobs.map((j) => {
     const state = j.video.status === 'done' ? 'Ready' : ['submitting', 'rendering'].includes(j.video.status) ? 'Filming' : j.script.status === 'ready' ? 'Waiting for you' : 'Draft';
     const b = el('button', { type: 'button', onclick: () => { if (!keepEdits()) return; job = j; drawn = ''; $('#result').replaceChildren(); draw(); follow(); showTab('video'); $('#result-head').focus(); } },
       j.photos.product.length ? el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' }) : el('span', {}),
-      el('span', {}, el('strong', {}, j.product.name || j.product.description.slice(0, 40)), el('small', {}, state)));
+      el('span', {}, el('strong', {}, j.product.name || j.product.description.slice(0, 40)), el('small', {}, `${state} · ${day.format(new Date(j.createdAt))}`)));
     b.dataset.id = j.id;
     b.setAttribute('aria-current', String(j.id === job?.id));
     return el('li', {}, b);
@@ -425,7 +478,13 @@ async function history() {
 // ---------- start ----------
 // No key gate when the server runs without one, so a missing session route is fine.
 showAccount((await api('/api/session').catch(() => null))?.name ?? null);
-config = await api('/api/config');
+try { config = await api('/api/config'); }
+catch (err) {
+  // Without the settings nothing can be drawn, so say so instead of showing a dead form.
+  $('#banner').hidden = false;
+  $('#banner').textContent = 'The studio did not answer. Check that it is running, then reload this page.';
+  throw err;
+}
 if (config.preset) $('.drop[data-group="character"]').hidden = true;
 if (config.demo !== 'none') {
   $('#banner').hidden = false;
@@ -433,7 +492,7 @@ if (config.demo !== 'none') {
     ? 'Demo mode: the agents and pictures are fake. Nothing is generated or billed.'
     : 'No OpenRouter key: pictures and video are placeholders. Add OPENROUTER_API_KEY to the .env file and restart.';
 }
-$('#types').replaceChildren(...[{ id: 'auto', label: 'Auto', bestFor: 'the agents decide from your text' }, ...config.types].map((t) => el('label', { className: 'type' },
+$('#types').replaceChildren(...[{ id: 'auto', label: 'Auto', bestFor: 'The agents decide from your text' }, ...config.types].map((t) => el('label', { className: 'type' },
   el('input', { type: 'radio', name: 'type', value: t.id, checked: t.id === typeId, onchange: () => pickType(t.id) }),
   el('span', {}, el('strong', {}, t.label), el('small', {}, t.bestFor)))));
 Object.assign(slider, { min: config.seconds.min, max: config.seconds.max, value: config.seconds.min });
@@ -441,6 +500,11 @@ $('#shapes').replaceChildren(...config.aspects.map((a, i) => el('label', { class
   el('input', { type: 'radio', name: 'aspect', value: a, checked: i === 0 }),
   el('span', {}, el('i', { className: shapeClass(a), ariaHidden: 'true' }), el('strong', {}, a), el('small', {}, SHAPES[a] ?? '')))));
 $('#quality').textContent = config.resolution;
+$('#person-picks').replaceChildren(picks('sex'), picks('age'));
+$('#place-picks').replaceChildren(picks('place'));
+$('#more-picks').replaceChildren(...['skin', 'head', 'outfit', 'nails'].map(picks));
+if (config.preset) $('#person-picks').hidden = true;
+await loadKept();
 lengthLabel();
 price();
 say(statusLine());

@@ -16,12 +16,22 @@ export const MAX_SIDE_PHOTOS = 3;
 export const MAX_PROMPT = 10000;
 
 const cents = (n) => Math.round(n * 1000) / 1000;
+/** About 1.6 words a second can be said without rushing. */
+export const spokenLimit = (seconds) => Math.floor(seconds * 1.6);
+export const wordCount = (s) => String(s ?? '').split(/\s+/).filter(Boolean).length;
 export const clampSeconds = (s) => Math.min(SECONDS.max, Math.max(SECONDS.min, Math.round(Number(s)) || SECONDS.max));
 export const videoPrice = (seconds) => cents(0.08 * clampSeconds(seconds));
 // Standard output tier $0.02 plus $0.008 per reference photo (OpenRouter's Seedream 5.5 endpoint list).
 export const sheetPrice = (refCount) => cents(0.02 + 0.008 * refCount);
 
 // ---------- money ----------
+/** Unset means $5. Anything that is not a plain amount stops the app rather than guess a budget. */
+export function parseCap(text) {
+  if (!String(text ?? '').trim()) return 5;
+  const cap = Number(text);
+  if (!Number.isFinite(cap) || cap < 0) throw new Error(`MAX_SPEND_USD must be a number such as 5, not "${text}".`);
+  return cap;
+}
 // A ledger entry counts against the cap while 'reserved' or 'spent'. Only 'released' is free again.
 export const spent = (ledger) => cents(ledger.reduce((t, e) => t + (e.status === 'released' ? 0 : e.usd), 0));
 export function reserve(ledger, id, usd, cap) {
@@ -61,8 +71,8 @@ const ROLE = {
   environment: 'the environment sheet: the place and its light',
 };
 const tag = (i) => `@Image${i + 1}`;
-export function referenceMap(refs) {
-  const map = refs.map((r, i) => `${tag(i)} is ${r.role === 'product' && i > 0 ? 'the same product from another side or for size' : ROLE[r.role]}.`).join(' ');
+export function referenceMap(refs, type) {
+  const map = refs.map((r, i) => `${tag(i)} is ${r.role === 'product' && i > 0 ? 'the same product from another side or for size' : r.role === 'character' && type === 'clothing_tryon' ? 'the character sheet: who appears (face and hair)' : ROLE[r.role]}.`).join(' ');
   return refs.some((r) => r.role !== 'product') ? `${map} NEVER show a sheet itself or its panel layout.` : map;
 }
 
@@ -80,6 +90,8 @@ export function fit(v, max) {
   return stop > max / 2 ? cut.slice(0, stop + 1) : cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : max);
 }
 const sentence = (v, max) => fit(v, max).replace(/[\s.,;:]*$/, '.');
+// A try-on sheet wears plain basics, so the clothes come from the product photo.
+const TRY_ON = 'CAST: one invented adult, the one on the character sheet. Same face and hair all the way through. Wears the garment in @Image1 in place of the plain clothes on the sheet.';
 const WHO = {
   person: 'CAST: one invented adult, the one on the character sheet. Same face, hair and clothes all the way through.',
   hands: 'CAST: hands only, matching the character sheet. No face. Exactly two hands, five fingers each, each entering from a named side.',
@@ -158,11 +170,22 @@ export function thin(plan) {
 }
 
 export function assemblePrompt({ job, plan }) {
+  let out = '';
+  for (let k = 1; k > 0.05; k *= 0.8) {
+    out = build(job, plan, k);
+    if (out.length <= MAX_PROMPT) return out;
+  }
+  return out.slice(0, MAX_PROMPT);
+}
+
+/** `share` shrinks every written field by the same share. */
+function build(job, plan, share) {
   const type = TYPES[job.type];
   const seconds = clampSeconds(job.seconds);
   const beats = plan.beats.slice(0, 4);
   const times = beatTimes(beats.length, seconds);
-  const line = type.spoken ? clip(plan.spoken_line, 140).replace(/"/g, "'") : '';
+  // The shop's own sentence is said word for word; the writer's is used only when the shop wrote none.
+  const line = type.spoken ? clip(job.say || plan.spoken_line, 140).replace(/"/g, "'") : '';
   const refs = references(job);
   const product = refs.flatMap((r, i) => (r.role === 'product' ? [tag(i)] : [])).join(' and ');
   // A part that is left out of the video is left out of the size line too, or the model draws it.
@@ -171,25 +194,26 @@ export function assemblePrompt({ job, plan }) {
   const hands = type.who === 'none' ? '' : [['left', plan.left_hand], ['right', plan.right_hand]]
     .map(([side, does]) => [side, fit(does, 200).replace(/^the (left|right) hand\s+/i, '').replace(/\s*\b(for|through(out)?) the (whole|entire)? ?clip\b|\s*\bthroughout\b/gi, '').replace(/[\s.,;:]*$/, '')]).filter(([, does]) => does)
     .map(([side, does]) => `${side === 'left' ? 'Left' : 'Right'} hand: ${does}.`).join(' ');
-  const camera = [plan.camera ? sentence(plan.camera, 750) : '', CAMERA_MOVES[plan.camera_move] ?? ''].filter(Boolean).join(' ');
+  const camera = [plan.camera ? sentence(plan.camera, 750 * share) : '', CAMERA_MOVES[plan.camera_move] ?? ''].filter(Boolean).join(' ');
   return [
     `${frame(job.aspect)} phone video, ${seconds} seconds, one continuous casual phone clip, unpolished.`,
-    referenceMap(refs),
+    referenceMap(refs, job.type),
     `PRODUCT (highest priority): the exact object in ${product}. It MUST look like ${product} in every frame: shape, colour, material, motifs, engraving and lettering come ONLY from ${product}. NEVER redesign it or add to it.${size ? ` Real size: ${sentence(size, 200)}` : ''}`,
     // Naming hands puts hands in the picture, so a person's hands are only counted when the shot uses them.
-    type.who === 'person' && /\b(hands?|fingers?|fingertips?|thumbs?)\b/i.test(`${plan.scene} ${beats.join(' ')}`) ? `${WHO.person} Exactly two hands, five fingers each.` : WHO[type.who],
+    [job.type === 'clothing_tryon' ? TRY_ON : WHO[type.who],
+      type.who === 'person' && /\b(hands?|fingers?|fingertips?|thumbs?)\b/i.test(`${plan.scene} ${beats.join(' ')}`) ? 'Every hand in the picture has five fingers, never more than two hands.' : ''].filter(Boolean).join(' '),
     ...(framing(job) ? [`FRAMING: ${framing(job)}`] : []),
     ...(hands ? [`HANDS: ${hands}`] : []),
-    `SCENE: ${sentence(plan.scene, 850)}`,
+    `SCENE: ${sentence(plan.scene, 850 * share)}`,
     // Detailed sections. A short plan (demo, older jobs) leaves them out.
-    ...[['ROOM LAYOUT AND MEASUREMENTS', plan.layout, 1150], ['LIGHT', plan.light, 750]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max)}`),
+    ...[['ROOM LAYOUT AND MEASUREMENTS', plan.layout, 1150], ['LIGHT', plan.light, 750]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max * share)}`),
     `CAMERA: ${camera}`,
-    ...[['BEHAVIOUR', plan.behaviour, 1050], ['FACE AND EXPRESSION', plan.expression, 1050], ['PRODUCT MOVEMENT', plan.movement, 1050], ['REALISM', plan.realism, 650]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max)}`),
-    ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750)}`),
+    ...[['BEHAVIOUR', plan.behaviour, 1050], ['FACE AND EXPRESSION', plan.expression, 1050], ['PRODUCT MOVEMENT', plan.movement, 1050], ['REALISM', plan.realism, 650]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max * share)}`),
+    ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750 * share)}`),
     line ? `The person says, in ${clip(job.product.language, 60)}, exactly these words and nothing else: "${line}" Lips match.` : 'No speech.',
     `SOUND: phone microphone, quiet room, ${soundLine(plan.sound)}. No music.`,
     END,
-  ].join('\n').slice(0, MAX_PROMPT);
+  ].join('\n');
 }
 
 const END = 'No subtitles, no on-screen text, no stickers, no watermark.';
@@ -272,5 +296,18 @@ export function imageExt(buf) {
 export const MEDIA_PATH = /^\/media\/([a-f0-9]{12})\/([a-z]+-[a-f0-9]{8}\.(?:jpg|png|webp|mp4|svg))$/;
 
 // Words a shop may not promise in a spoken ad without proof. A floor under the guard agent, not a replacement.
-const RISKY = /\b(cures?|heals?|treats?|guaranteed?|100%|clinically|doctor[- ]approved|lose weight|anti[- ]?ageing|anti[- ]?aging|best in the world|miracle)\b|يعالج|يشفي|مضمون|guérit|soigne|garanti/i;
-export const riskyWords = (text) => String(text ?? '').match(RISKY)?.[0] ?? null;
+// "100%" sits outside the word group: there is no word boundary after a % sign.
+const RISKY = /\b(cures?|heals?|treats?|guaranteed?|clinically|doctor[- ]approved|lose weight|anti[- ]?ageing|anti[- ]?aging|best in the world|miracle)\b|(?<![\d.,])100\s?(?:[%٪]|percent\b)(\s*[\p{L}]+)?|\bremoves? (?:wrinkles|acne)\b|يعالج|يشفي|مضمون|guérit|soigne|garanti/giu;
+const squash = (s) => String(s ?? '').toLowerCase().replace(/\s*[%٪]\s*/g, '% ').replace(/\s+/g, ' ');
+/** `own` is the shop's text: "100% Creatine" may be said when the shop's product is called that. */
+export function riskyWords(text, own = '') {
+  const known = squash(own);
+  for (const [found] of String(text ?? '').matchAll(RISKY)) {
+    if (!/^100/.test(found)) return found;
+    const said = squash(found).trim();
+    if (!/\p{L}/u.test(said) || !known.includes(said)) return found.trim();
+  }
+  return null;
+}
+/** The shop's words about its own product. */
+export const ownWords = (job) => `${job.product.name ?? ''}. ${job.product.description ?? ''}`;
