@@ -1,0 +1,2 @@
+# One Darija line per line, written the way YOU would say it. The writer copies their words and rhythm.
+# Lines starting with # are ignored. The last 12 are used. These lines are sent to the text model.

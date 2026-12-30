@@ -49,7 +49,12 @@ export function createCloud({ apiKey, projectId, databaseId = '(default)', email
       const written = await call(`${base}/${key}.${i}${guard}`, { method: 'PATCH', body: JSON.stringify({ fields: {
         path: { stringValue: path }, i: { integerValue: String(i) }, n: { integerValue: String(n) }, v: { stringValue: v },
         data: { bytesValue: bytes.subarray(i * CHUNK, (i + 1) * CHUNK).toString('base64') },
-      } }) });
+      } }) }).catch(async (e) => {
+        // The answer can be lost after the write: if the database holds exactly this record, it is ours. Otherwise nothing could be paid again.
+        const held = path === LEDGER ? await call(`${base}/${key}.${i}`).catch(() => null) : null;
+        if (held?.updateTime && held.fields?.v?.stringValue === v) return held;
+        throw e;
+      });
       if (path === LEDGER) ledgerTime = written.updateTime;
     }
   }

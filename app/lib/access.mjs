@@ -19,14 +19,16 @@ export function parseKeys(text) {
 const COOKIE = 'studio';
 const MAX_WRONG = 10, WINDOW = 60_000;
 
-/** `videos` is how many paid videos the key may make; without it there is no limit (the admin's key). */
-/** Makes a key, stores its hash and returns the key itself, which cannot be shown again. */
+/**
+ * Makes a key, stores its hash and returns the key itself, which cannot be shown again.
+ * `videos` is how many paid videos the key may make, zero included; without it there is no limit (the admin's key).
+ */
 export function addKey(file, name, videos) {
   const list = read(file);
   if (!name) throw new Error('Give the key a name, for example the shop.');
   if (list.some((k) => k.name === name)) throw new Error(`There is already a key named "${name}".`);
   const key = `ugc-${randomBytes(12).toString('base64url')}`;
-  writeFileSync(file, JSON.stringify([...list, { name, hash: hash(key), ...(videos ? { videos, used: 0 } : {}) }], null, 1));
+  writeFileSync(file, JSON.stringify([...list, { name, hash: hash(key), ...(videos == null ? {} : { videos, used: 0 }) }], null, 1));
   return key;
 }
 
@@ -42,6 +44,24 @@ export function createAccess({ file, listed = [], usedFile, extra = [], hosted =
   // A hosted app may be shown inside a frame on another site (AI Studio does), where a Strict cookie is not sent back.
   const rules = hosted ? 'Secure; SameSite=None; Partitioned' : 'SameSite=Strict';
   const cookie = (value, age) => `${COOKIE}=${value}; HttpOnly; ${rules}; Path=/; Max-Age=${age}`;
+
+  function change(name, by) {
+    const list = file ? read(file) : [];
+    let k = list.find((e) => e.name === name), target = file, data = list;
+    if (!k) {
+      const secret = listed.find((e) => e.name === name);
+      if (secret?.videos == null) return;
+      data = usedFile && existsSync(usedFile) ? JSON.parse(readFileSync(usedFile, 'utf8')) : {};
+      target = usedFile;
+      k = data[secret.hash] ??= { videos: secret.videos, used: secret.used ?? 0 };
+      k.videos = secret.videos;
+    }
+    if (k.videos == null) return;
+    k.used ??= 0;
+    if (by > 0 && k.used >= k.videos) throw fail(403, 'This code has already made its video.');
+    k.used = Math.max(0, k.used + by);
+    writeFileSync(target, JSON.stringify(data, null, 1));
+  }
 
   return {
     hasKeys: () => keys().length > 0,
@@ -64,28 +84,14 @@ export function createAccess({ file, listed = [], usedFile, extra = [], hosted =
       return { name: found.name, cookie: cookie(t, 60 * 60 * 24 * 7) };
     },
     /** How many videos a limited key may make, or undefined for no limit. */
-    limit: (name) => ((file ? read(file) : []).find((e) => e.name === name) ?? listed.find((e) => e.name === name))?.videos,
+    limit: (name) => ((file ? read(file) : []).find((e) => e.name === name) ?? listed.find((e) => e.name === name))?.videos ?? undefined,
     /** Uses up one video of a limited key and returns how to give it back. Saved on disk, so a restart does not reset it. */
     take(name) {
-      const change = (by) => {
-        const list = file ? read(file) : [];
-        let k = list.find((e) => e.name === name), target = file, data = list;
-        if (!k) {
-          const secret = listed.find((e) => e.name === name);
-          if (!secret?.videos) return;
-          data = usedFile && existsSync(usedFile) ? JSON.parse(readFileSync(usedFile, 'utf8')) : {};
-          target = usedFile;
-          k = data[secret.hash] ??= { videos: secret.videos, used: secret.used ?? 0 };
-          k.videos = secret.videos;
-        }
-        if (!k.videos) return;
-        if (by > 0 && k.used >= k.videos) throw fail(403, 'This code has already made its video.');
-        k.used = Math.max(0, k.used + by);
-        writeFileSync(target, JSON.stringify(data, null, 1));
-      };
-      change(1);
-      return () => change(-1);
+      change(name, 1);
+      return () => change(name, -1);
     },
+    /** Gives one video back to a key, also long after it was taken. */
+    back: (name) => change(name, -1),
     leave(req) {
       sessions.delete(token(req));
       return cookie('', 0);

@@ -5,7 +5,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { pipeline } from 'node:stream';
-import { createStudio } from './lib/studio.mjs';
+import { createStudio, TRIES } from './lib/studio.mjs';
 import { cloudFrom } from './lib/cloud.mjs';
 import { openrouter, demoMedia } from './lib/media.mjs';
 import { createAgents, demoAgents } from './lib/agents.mjs';
@@ -15,7 +15,7 @@ import { randomBytes } from 'node:crypto';
 import { TYPES } from './lib/types.mjs';
 import { newPerson, CHOICES } from './lib/persona.mjs';
 import { BANK } from './lib/bank.mjs';
-import { MEDIA_PATH, SECONDS, ASPECTS, RESOLUTION, videoPrice, sheetPrice, parseCap } from './lib/core.mjs';
+import { MEDIA_PATH, SECONDS, ASPECTS, RESOLUTION, videoPrice, sheetPrice, parseCap, SILENCE, WORDS_PER_SECOND, MIN_WORDS_PER_SECOND } from './lib/core.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/tokens.css': ['tokens.css', 'text/css'] };
@@ -41,8 +41,10 @@ export function createApp({ studio, demo, preset = false, access = null, contact
     styles: Object.fromEntries(BANK.map((e) => [e.id, e.title])),
     prices: { video: Array.from({ length: SECONDS.max + 1 }, (_, s) => videoPrice(s)), sheet: [0, 1, 2, 3].map(sheetPrice) },
     types: Object.entries(TYPES).map(([id, t]) => ({ id, label: t.label, bestFor: t.bestFor, needs: t.needs, who: t.who, seconds: Math.min(t.seconds, SECONDS.max), spoken: Boolean(t.spoken), checks: t.checks })),
-    wordsPerSecond: 1.6,
+    wordsPerSecond: WORDS_PER_SECOND, minWordsPerSecond: MIN_WORDS_PER_SECOND, silence: SILENCE,
   };
+
+  if (access) studio.useCodes?.(access);
 
   const send = (res, status, body, headers = {}) => {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers });
@@ -61,6 +63,7 @@ export function createApp({ studio, demo, preset = false, access = null, contact
 
   function file(res, req, full, type) {
     const { size } = statSync(full);
+    if (!size) throw Object.assign(new Error('Not found.'), { status: 404 }); // an empty file has no last byte to send up to
     const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
     let start = 0, end = size - 1, status = 200;
     if (range && (range[1] || range[2])) {
@@ -128,6 +131,7 @@ export function createApp({ studio, demo, preset = false, access = null, contact
       }
       if (locked && pathname !== '/api/enter' && pathname !== '/api/leave') return send(res, 401, { error: 'Enter your access key.' });
       const input = await body(req, locked ? 2000 : 40_000_000);
+      if (!input || typeof input !== 'object' || Array.isArray(input)) return send(res, 400, { error: 'Bad request.' });
       if (access) {
         if (pathname === '/api/enter') {
           const { name, cookie } = access.enter(input.key);
@@ -137,37 +141,38 @@ export function createApp({ studio, demo, preset = false, access = null, contact
       }
       if (pathname === '/api/lessons/forget') { studio.forget(String(input.id), who); return send(res, 200, { lessons: studio.lessons(who) }); }
       // A one-video code must not be able to use up the whole budget on pictures.
-      const within = (kind, each) => {
+      const within = (kind, more = 1) => {
         const videos = access?.limit(who);
-        if (videos && studio.used(who)[kind] >= videos * each) throw Object.assign(new Error('This code has used all its tries.'), { status: 403 });
+        if (videos !== undefined && studio.used(who)[kind] + more > videos * TRIES[kind]) throw Object.assign(new Error('This code has used all its tries.'), { status: 403 });
       };
       if (pathname === '/api/jobs') {
-        within('draws', 8);
+        within('draws', 2); // the presenter and the place, counted now although they are drawn later
         const job = studio.create(input, who);
         studio.run(job.id).catch((e) => console.error('run', e.message));
         return send(res, 201, { job, money: studio.money() });
       }
-      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|style|video|resolve|feedback|keep)$/.exec(pathname);
+      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|line|style|idea|facts|video|resolve|feedback|keep)$/.exec(pathname);
       if (!m) return send(res, 404, { error: 'Not found.' });
       const [, jobId, action] = m;
       mine(jobId);
       const kind = input.kind === 'character' ? 'character' : 'environment';
       // Counted before the request is sent, so two clicks cannot both get through.
-      if (action === 'sheet') within('draws', 8);
-      if (action === 'script' || action === 'style') within('writes', 20);
+      if (action === 'sheet') studio.mayDraw(jobId, kind);
+      if (['script', 'style', 'line', 'idea', 'facts'].includes(action)) within('writes');
       const giveBack = action === 'video' ? access?.take(who) : null;
       let out;
       try {
         out = action === 'sheet' ? { job: studio.get(jobId), done: studio.run(jobId, [kind]) }
-        : action === 'script' ? (studio.get(jobId).brief.status === 'ready' ? studio.writeScript(jobId, input.prompt) : { job: studio.get(jobId), done: studio.run(jobId) })
+        : action === 'script' ? (input.note !== undefined ? studio.rewrite(jobId, input.note) : studio.get(jobId).brief.status === 'ready' ? studio.writeScript(jobId, input.prompt) : { job: studio.get(jobId), done: studio.run(jobId) })
+        : action === 'line' ? studio.useLine(jobId, input.index)
         : action === 'style' ? studio.restyle(jobId)
-        : action === 'video' ? studio.generate(jobId, input.key)
+        : action === 'idea' ? studio.useIdea(jobId, input.index)
+        : action === 'facts' ? studio.setFacts(jobId, input)
+        : action === 'video' ? studio.generate(jobId, input.key, access ? who : null)
         : action === 'resolve' ? studio.resolve(jobId, input.action)
         : action === 'keep' ? { job: studio.keep(jobId) }
         : { job: studio.feedback(jobId, input.verdict, input.note) };
       } catch (e) { giveBack?.(); throw e; }
-      // No video came out of it: the code keeps its use. An unknown outcome may be billed, so it stays used.
-      out.done?.then(() => { if (giveBack && out.job.video.status === 'failed') giveBack(); }).catch(() => {});
       out.done?.catch((e) => console.error(action, e.message));
       return send(res, 202, { job: out.job, money: studio.money() });
     } catch (e) {

@@ -16,8 +16,8 @@ const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10
 const studioIn = (extra = {}) => createStudio({ dir: mkdtempSync(join(tmpdir(), 'pick-')), agents: demoAgents, media: demoMedia, persona: newPerson, ...extra });
 const mug = { type: 'talking_creator', description: 'A blue mug', product: { name: 'mug' }, photos: { product: [png] } };
 
-test('whatever is chosen is what is drawn, and the prompt passes the sheet rules', () => {
-  fc.assert(fc.property(choices, fc.constantFrom('person', 'hands'), (c, who) => {
+test('whatever is chosen is what is drawn, and the prompt passes the sheet rules', async () => {
+  await fc.assert(fc.property(choices, fc.constantFrom('person', 'hands'), (c, who) => {
     const p = newPerson({ who, choices: c });
     const years = Number(/aged (\d+)/.exec(p.description)[1]);
     assert.ok(years >= 20 && years <= 65);
@@ -29,14 +29,14 @@ test('whatever is chosen is what is drawn, and the prompt passes the sheet rules
   }), { numRuns: 300 });
 });
 
-test('unknown choices are dropped, never passed on', () => {
-  fc.assert(fc.property(fc.dictionary(fc.constantFrom(...Object.keys(CHOICES), '__proto__', 'x'), fc.anything()), (input) => {
+test('unknown choices are dropped, never passed on', async () => {
+  await fc.assert(fc.property(fc.dictionary(fc.constantFrom(...Object.keys(CHOICES), '__proto__', 'x'), fc.anything()), (input) => {
     for (const [k, v] of Object.entries(cleanChoices(input))) assert.ok(Object.hasOwn(CHOICES[k], v));
   }));
 });
 
-test('a try-on presenter wears plain basics and the garment comes from the photo', () => {
-  fc.assert(fc.property(choices, (c) => {
+test('a try-on presenter wears plain basics and the garment comes from the photo', async () => {
+  await fc.assert(fc.property(choices, (c) => {
     assert.match(newPerson({ type: 'clothing_tryon', choices: c }).description, /Wears a plain fitted white T-shirt/);
   }));
   const job = { type: 'clothing_tryon', seconds: 4, aspect: '9:16', product: { name: 'kaftan' }, photos: { product: ['a.jpg'] }, sheets: { character: { file: 'c.jpg' } } };
@@ -52,8 +52,8 @@ test('nothing covers an ear or neck product unless the shop chose it', () => {
   assert.match(newPerson({ product: 'silver earrings', choices: { sex: 'woman', head: 'hijab' } }).description, /hijab/);
 });
 
-test('100% is a claim unless the shop\'s own words carry it', () => {
-  fc.assert(fc.property(fc.constantFrom('natural', 'safe', 'pure', 'طبيعي'), fc.constantFrom('100%', '100 %', '100٪'), (w, n) => {
+test('100% is a claim unless the shop\'s own words carry it', async () => {
+  await fc.assert(fc.property(fc.constantFrom('natural', 'safe', 'pure', 'طبيعي'), fc.constantFrom('100%', '100 %', '100٪'), (w, n) => {
     assert.notEqual(riskyWords(`It is ${n} ${w}.`), null);
     assert.notEqual(riskyWords(`It is ${n} ${w}.`, 'A blue mug'), null);
   }));

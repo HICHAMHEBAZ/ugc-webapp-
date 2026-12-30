@@ -16,7 +16,7 @@ const job = (over = {}) => ({
   photos: { product: ['p.jpg'] }, sheets: { character: { file: 'c.png' }, environment: { file: 'e.png' } }, ...over,
 });
 const plan = (over = {}) => ({
-  scene: 'By a window.', camera: 'Phone on a tripod 45 cm from the collar.', camera_move: 'still',
+  scene: 'By a window.', camera: 'Phone on a tripod 45 cm from the collar.',
   beats: ['The shoulders turn.', 'The chin lifts.'], spoken_line: '', sound: 'a soft rustle', ...over,
 });
 const line = (prompt, key) => prompt.split('\n').find((l) => l.startsWith(`${key}: `)) ?? '';
@@ -53,9 +53,9 @@ test('jewellery is framed close, by where it is worn', async () => {
 });
 
 test('an assembled prompt never contradicts itself about the camera', async () => {
-  await fc.assert(fc.property(fc.constantFrom('still', 'push_in', 'handheld'), fc.constantFrom(4, 7, 10), (camera_move, seconds) => {
-    const j = job({ seconds });
-    assert.deepEqual(core.lint(j, core.assemblePrompt({ job: j, plan: plan({ camera_move }) })), []);
+  await fc.assert(fc.property(fc.constantFrom('tripod', 'handheld'), fc.constantFrom(4, 7, 10), (filming, seconds) => {
+    const j = job({ seconds, filming });
+    assert.deepEqual(core.lint(j, core.assemblePrompt({ job: j, plan: plan({ camera: core.cameraText(plan().camera, filming) }) })), []);
   }));
 });
 
@@ -63,7 +63,7 @@ test('a camera that both moves and stays still is refused, wherever it is writte
   const still = fc.constantFrom('The camera stays still.', 'The phone never pans.', 'It ends on the same framing it began with, camera locked off.');
   const moving = fc.constantFrom('The camera drifts 2 cm.', 'The phone makes a slow push toward the cheek.', 'The camera tilts 2 degrees.');
   await fc.assert(fc.property(still, moving, fc.boolean(), (a, b, inBeat) => {
-    const p = plan({ camera_move: undefined, camera: a, beats: ['The chin lifts.', inBeat ? b : 'The shoulders turn.'], scene: inBeat ? 'By a window.' : `By a window. ${b}` });
+    const p = plan({ camera: a, beats: ['The chin lifts.', inBeat ? b : 'The shoulders turn.'], scene: inBeat ? 'By a window.' : `By a window. ${b}` });
     assert.ok(core.conflicts(core.assemblePrompt({ job: job(), plan: p })).some((v) => /camera/i.test(v)), `${a} | ${b}`);
   }));
 });
@@ -80,7 +80,7 @@ test('each hand has one job, so there is never a third hand', async () => {
   assert.equal(line(out, 'HANDS'), 'HANDS: Left hand: holds the jar. Right hand: taps the lid.');
   // The writer often repeats the hand's name, or claims the whole clip and then moves the hand away in a beat.
   const own = fc.constantFrom('', 'The right hand ', 'the right hand '), whole = fc.constantFrom('', ' for the whole clip', ' throughout the clip');
-  fc.assert(fc.property(own, whole, (a, b) => {
+  await fc.assert(fc.property(own, whole, (a, b) => {
     const hands = line(core.assemblePrompt({ job: job(), plan: plan({ right_hand: `${a}rests on the skin${b}.` }) }), 'HANDS');
     assert.equal(hands, 'HANDS: Right hand: rests on the skin.');
   }));
@@ -98,10 +98,10 @@ test('a shot that starts at the chin never asks for eyes', async () => {
 });
 
 test('thin fields are named, detailed ones pass', async () => {
-  const long = (n, extra = '') => `${extra}${'the light stays soft '.repeat(40)}`.slice(0, n);
-  const full = { scene: long(300), layout: long(300, '40 cm '), light: long(200, 'from the left '), camera: long(150, '45 cm '), behaviour: long(300), movement: long(300, '3 mm '), realism: long(150), beats: [long(250, '2 cm '), long(250, '1 cm ')] };
+  const long = (n, extra = '') => `${extra}${'the ring stays still '.repeat(40)}`.slice(0, n);
+  const full = { scene: long(300), layout: long(300, '40 cm '), camera: long(150, '45 cm '), behaviour: long(300), movement: long(300, '3 mm '), beats: [long(250, '2 cm '), long(250, '1 cm ')] };
   assert.deepEqual(core.thin(full), []);
-  await fc.assert(fc.property(fc.constantFrom('scene', 'layout', 'light', 'camera', 'behaviour', 'movement', 'realism'), (key) => {
+  await fc.assert(fc.property(fc.constantFrom('scene', 'layout', 'camera', 'behaviour', 'movement'), (key) => {
     const out = core.thin({ ...full, [key]: 'short' });
     assert.ok(out.length === 1 && out[0].includes(key), out.join());
   }));
@@ -136,8 +136,8 @@ test('a rewrite that fails keeps the draft already written', async () => {
 test('over 8 seconds the script is several shots with hard cuts, otherwise one clip', () => {
   const beats = ['Wide view, the chin lifts.', 'Close-up, the shoulders turn.', 'Medium view, a small nod.'];
   for (const seconds of [4, 8, 9, 10]) {
-    for (const camera_move of ['still', 'push_in', 'handheld']) {
-      const j = job({ seconds }), prompt = core.assemblePrompt({ job: j, plan: plan({ beats, camera_move }) });
+    for (const filming of ['tripod', 'handheld']) {
+      const j = job({ seconds, filming }), prompt = core.assemblePrompt({ job: j, plan: plan({ beats }) });
       const multi = seconds > 8;
       assert.equal(/3 shots joined by hard cuts/.test(prompt), multi);
       assert.equal(/one continuous casual phone clip/.test(prompt), !multi);

@@ -19,9 +19,9 @@ const fresh = () => mkdtempSync(join(tmpdir(), 'audit-'));
 const studioIn = (extra = {}, dir = fresh()) => createStudio({ dir, agents: demoAgents, media: demoMedia, ...extra });
 const slow = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('a child is refused in any of the three boxes, whatever the wording', () => {
+test('a child is refused in any of the three boxes, whatever the wording', async () => {
   const child = ['a little girl', 'a young boy', 'toddlers', 'ten years old', 'a seven-year-old', 'une petite fille', 'une fille de dix ans', 'بنت صغيرة', 'عمرها ١٢ سنة', 'دراري كيلعبو', 'a child plays with it', 'babies', 'a teenage model'];
-  fc.assert(fc.property(fc.constantFrom(...child), fc.constantFrom('character', 'environment', 'direction'), (words, box) => {
+  await fc.assert(fc.property(fc.constantFrom(...child), fc.constantFrom('character', 'environment', 'direction'), (words, box) => {
     const input = box === 'direction' ? { ...mug, direction: words } : { ...mug, notes: { [box]: words } };
     assert.throws(() => studioIn().create(input), { status: 400 }, `${box}: ${words}`);
   }), { numRuns: 100 });
@@ -29,8 +29,8 @@ test('a child is refused in any of the three boxes, whatever the wording', () =>
     assert.equal(refuseNote(adult), '', adult);
 });
 
-test('the spending cap is a plain amount or the app does not start', () => {
-  fc.assert(fc.property(fc.string(), (s) => {
+test('the spending cap is a plain amount or the app does not start', async () => {
+  await fc.assert(fc.property(fc.string(), (s) => {
     let cap;
     try { cap = parseCap(s); } catch { return; }
     assert.ok(Number.isFinite(cap) && cap >= 0);
@@ -40,11 +40,11 @@ test('the spending cap is a plain amount or the app does not start', () => {
   for (const bad of ['5 USD', 'Infinity', '-1']) assert.throws(() => parseCap(bad), /MAX_SPEND_USD/);
 });
 
-test('however long the writer\'s fields are, the prompt fits and keeps its last rule', () => {
+test('however long the writer\'s fields are, the prompt fits and keeps its last rule', async () => {
   const job = { type: 'jewelry', seconds: 8, aspect: '9:16', product: { name: 'ring' }, photos: { product: ['a.jpg'] }, sheets: {} };
-  fc.assert(fc.property(fc.integer({ min: 0, max: 3000 }), fc.integer({ min: 2, max: 3 }), (n, beats) => {
+  await fc.assert(fc.property(fc.integer({ min: 0, max: 3000 }), fc.integer({ min: 2, max: 3 }), (n, beats) => {
     const long = 'the ring turns 2 cm. '.repeat(n / 20);
-    const plan = Object.fromEntries(['scene', 'layout', 'light', 'camera', 'behaviour', 'expression', 'movement', 'realism'].map((k) => [k, long]));
+    const plan = Object.fromEntries(['scene', 'layout', 'camera', 'behaviour', 'expression', 'movement'].map((k) => [k, long]));
     const prompt = assemblePrompt({ job, plan: { ...plan, beats: Array(beats).fill(long), sound: long } });
     assert.ok(prompt.length <= MAX_PROMPT);
     assert.ok(prompt.endsWith('no watermark.'));

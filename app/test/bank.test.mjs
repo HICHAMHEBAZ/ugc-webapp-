@@ -4,7 +4,7 @@ import { BANK, candidatesFor } from '../lib/bank.mjs';
 import { TYPES } from '../lib/types.mjs';
 import { riskyWords } from '../lib/core.mjs';
 
-const words = (x) => [x.title, x.when, x.idea, x.camera, x.light, x.sound, ...x.beats, ...x.do, ...x.dont];
+const words = (x) => [x.title, x.when, x.idea, x.camera, x.sound, ...x.beats, ...x.do, ...x.dont];
 
 test('the bank is large, ids are unique and every type is covered', async () => {
   assert.ok(BANK.length >= 100);

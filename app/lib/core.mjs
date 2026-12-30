@@ -19,9 +19,23 @@ export const MAX_SIDE_PHOTOS = 3;
 export const MAX_PROMPT = 10000;
 
 const cents = (n) => Math.round(n * 1000) / 1000;
-/** About 1.6 words a second can be said without rushing. */
-export const spokenLimit = (seconds) => Math.floor(seconds * 1.6);
-export const wordCount = (s) => String(s ?? '').split(/\s+/).filter(Boolean).length;
+/** A short silence opens and closes the clip; a fast, chatty talker fills everything between. */
+export const SILENCE = 0.5;
+export const speechWindow = (seconds) => [SILENCE, seconds - SILENCE];
+// Measured on the study's reference videos: a median of 27 words in 10 seconds, in every language here, Darija included.
+export const WORDS_PER_SECOND = 3.1;
+export const MIN_WORDS_PER_SECOND = 2.8;
+const talking = (seconds) => seconds - 2 * SILENCE;
+export const spokenLimit = (seconds) => Math.floor(talking(seconds) * WORDS_PER_SECOND);
+export const spokenMin = (seconds) => Math.floor(talking(seconds) * MIN_WORDS_PER_SECOND);
+const delivery = (seconds) => {
+  const [from, to] = speechWindow(seconds);
+  return `Silent for the first ${from}s, then talks from ${from}s to ${to}s like a chatty creator: fast, lively, one sentence running into the next with no long pauses. Silent from ${to}s to the end.`;
+};
+/** Longest spoken text kept, in characters. */
+export const MAX_SPOKEN = 300;
+/** Words said, not pieces between spaces: "one,two" is two and a lone dash is none. */
+export const wordCount = (s) => String(s ?? '').split(/\s+|(?<=\p{L})[،,؛;؟?!…]+(?=\p{L})|(?<=\p{L}{2})\.+(?=\p{L}{2})/u).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 export const clampSeconds = (s) => Math.min(SECONDS.max, Math.max(SECONDS.min, Math.round(Number(s)) || SECONDS.max));
 export const videoPrice = (seconds) => cents(0.08 * clampSeconds(seconds));
 // Standard output tier $0.02 plus $0.008 per reference photo (OpenRouter's Seedream 5.5 endpoint list).
@@ -57,7 +71,7 @@ const MACHINE = {
 };
 export const VIDEO_STATES = Object.keys(MACHINE);
 export const VIDEO_EVENTS = [...new Set(Object.values(MACHINE).flatMap(Object.keys))];
-export const next = (state, event) => MACHINE[state]?.[event] ?? null;
+export const next = (state, event) => (Object.hasOwn(MACHINE, state) && Object.hasOwn(MACHINE[state], event) ? MACHINE[state][event] : null);
 
 // ---------- references and prompt ----------
 /** The order here is the order the files are sent, so the numbers in the prompt match them. */
@@ -69,13 +83,14 @@ export function references(job) {
 }
 
 const ROLE = {
+  hands: 'the character sheet: whose hands appear (skin and nails)',
   product: 'THE PRODUCT',
   character: 'the character sheet: who appears (face, hair, hands, clothes)',
-  environment: 'the environment sheet: the place and its light',
+  environment: 'the environment sheet: the place',
 };
 const tag = (i) => `@Image${i + 1}`;
 export function referenceMap(refs, type) {
-  const map = refs.map((r, i) => `${tag(i)} is ${r.role === 'product' && i > 0 ? 'the same product from another side or for size' : r.role === 'character' && type === 'clothing_tryon' ? 'the character sheet: who appears (face and hair)' : ROLE[r.role]}.`).join(' ');
+  const map = refs.map((r, i) => `${tag(i)} is ${r.role === 'product' && i > 0 ? 'the same product from another side or for size' : r.role === 'character' && TYPES[type]?.who === 'hands' ? ROLE.hands : r.role === 'character' && type === 'clothing_tryon' ? 'the character sheet: who appears (face and hair)' : ROLE[r.role]}.`).join(' ');
   return refs.some((r) => r.role !== 'product') ? `${map} NEVER show a sheet itself or its panel layout.` : map;
 }
 
@@ -92,21 +107,39 @@ export function fit(v, max) {
   const cut = all.slice(0, max + 1), stop = cut.lastIndexOf('. ');
   return stop > max / 2 ? cut.slice(0, stop + 1) : cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : max);
 }
+/** Too long? End where a clause ends, so no instruction is left half said. */
+function clauses(v, max) {
+  const all = clip(v, Infinity);
+  if (all.length <= max) return all;
+  const stop = Math.max(...[',', '.', ';'].map((c) => all.lastIndexOf(c, max)));
+  return stop > max / 3 ? all.slice(0, stop) : fit(all, max);
+}
 const sentence = (v, max) => fit(v, max).replace(/[\s.,;:]*$/, '.');
 // A try-on sheet wears plain basics, so the clothes come from the product photo.
 const TRY_ON = 'CAST: one invented adult, the one on the character sheet. Same face and hair all the way through. Wears the garment in @Image1 in place of the plain clothes on the sheet.';
 const WHO = {
   person: 'CAST: one invented adult, the one on the character sheet. Same face, hair and clothes all the way through.',
-  hands: 'CAST: hands only, matching the character sheet. No face. Exactly two hands, five fingers each, each entering from a named side.',
-  none: 'CAST: no people and no hands.',
+  hands: 'CAST: only two hands and forearms, matching the character sheet. Exactly two hands, five fingers each, each entering from a named side.',
+  none: 'CAST: the product is the only subject, alone in the place.',
 };
 
 // ---------- detail without conflicts ----------
+const wholeWord = (w) => new RegExp(`(?<!\\p{L})${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?(?!\\p{L})`, 'iu');
+/** The parts the writer says the clip does not show. */
+const hiddenParts = (plan) => (plan.not_in_video ?? []).map((w) => clip(w, 30).toLowerCase()).filter((w) => w.length > 2);
+/** A part listed as not shown but written elsewhere would be drawn: a note for the rewrite, never a block. */
+export function hiddenNotes(plan) {
+  const places = [['scene', plan.scene], ['movement', plan.movement], ['left_hand', plan.left_hand], ['right_hand', plan.right_hand], ['the beats', (plan.beats ?? []).join(' ')]];
+  return hiddenParts(plan).flatMap((w) => {
+    const found = places.filter(([, v]) => wholeWord(w).test(String(v ?? ''))).map(([k]) => k);
+    return found.length ? [`"${w}" is in not_in_video but also in ${found.join(' and ')}: remove it there.`] : [];
+  });
+}
 /** Whole parts only: a cut size once lost the chain length. A part not shown is left out, or the model draws it. */
 function sizeLine(size, hidden) {
   let out = '';
   for (const part of String(size ?? '').split(';').map((p) => clip(p, Infinity)).filter(Boolean)) {
-    if (hidden.some((w) => part.toLowerCase().includes(w))) continue;
+    if (hidden.some((w) => wholeWord(w).test(part))) continue;
     const next = out ? `${out}; ${part}` : part;
     if (next.length <= 200) out = next;
   }
@@ -126,55 +159,94 @@ function soundLine(sound) {
   return fit(said || 'soft handling sounds', 300).replace(/[\s.,;:]*$/, '');
 }
 
+// An unambiguous object first, then worn parts: "ring with a chain band" is a ring, "pendant earrings" are earrings.
+const PIECES = [
+  ['necklace', /necklace|choker|collier|قلادة/i],
+  ['bracelet', /bracelets?\b|\bbangles?\b|\bcuffs?\b|\bgourmettes?\b/i],
+  ['ring', /\brings?\b|\bbagues?\b|خاتم/i],
+  ['earrings', /earring|creole|\bstuds?\b|\bhoops?\b|boucles? d['’ ]?oreilles?|أقراط|حلق/i],
+  ['necklace', /pendant|chain|collar|pendentif/i],
+];
+// In the shop's wish only the object's own name counts: "a white collar" there is not a necklace.
+const NAMED = [...PIECES.slice(0, -1), ['earrings', /\b(on|in|at) (the|her|his|an?|one) ear\b/i]];
+// A piece that can be worn two ways says so. The name is rewritten at every run, so it must not pick the way.
+const AS_NECKLACE = /\b(as a (necklace|pendant)|en (collier|pendentif))\b/i;
+/** Which piece of jewellery is filmed: what the shop asked to see, else the way the shop says it can be worn, else its name. */
+export function jewelPiece(job) {
+  if (job.type !== 'jewelry') return null;
+  const asked = NAMED.find(([, re]) => re.test(job.direction ?? ''));
+  if (asked) return asked[0];
+  if (AS_NECKLACE.test(job.product.description ?? '')) return 'necklace';
+  for (const what of [job.product.name, job.product.description]) {
+    const found = PIECES.find(([, re]) => re.test(what ?? ''));
+    if (found) return found[0];
+  }
+  return null;
+}
+const AREAS = { necklace: 'from the chin to the upper chest', ring: 'on the hand and wrist', bracelet: 'on the hand and wrist', earrings: 'on the ear and jaw' };
+
 /** Jewellery was filmed head to chest, which made a 3 cm pendant a speck. */
 export function framing(job) {
   if (job.type !== 'jewelry') return '';
-  const what = `${job.product.name ?? ''} ${job.product.description ?? ''}`;
-  const area = /necklace|pendant|chain|choker|collar/i.test(what) ? 'from the chin to the upper chest'
-    : /\b(rings?|bracelets?|bangles?|cuffs?)\b/i.test(what) ? 'on the hand and wrist'
-    : /earring|creole|\bstuds?\b|\bhoops?\b/i.test(what) ? 'on the ear and jaw' : 'on the product and the skin around it';
-  return `Close-up ${area}. The product fills at least a quarter of the picture width.`;
+  return `Close-up ${AREAS[jewelPiece(job)] ?? 'on the product and the skin around it'}. The product fills at least a quarter of the picture width.`;
 }
 
-/** One camera move at most, chosen by the writer and worded here. */
-export const CAMERA_MOVES = {
-  still: 'The phone stays still from the first frame to the last.',
-  push_in: 'One slow push of about 3 cm toward the product over the whole clip.',
-  handheld: 'One slight handheld drift over the whole clip.',
+/** The two ways these videos are filmed. The shop picks one, or the format does; code writes the sentence, never an agent. */
+export const CAMERA = {
+  tripod: 'Tripod: the phone stays still from the first frame to the last.',
+  handheld: 'Handheld: the phone has the tiny natural shake of a hand and the framing stays constant.',
 };
-// "The whole clip" is wrong once there are cuts.
-const SHOT_MOVES = {
-  still: 'In every shot the phone stays still.',
-  push_in: 'In every shot, one slow push of about 3 cm toward the product.',
-  handheld: 'In every shot, one slight handheld drift.',
+/** The shop's choice, else what the camera text of the pattern or format says. */
+export const cameraMode = (wanted, text = '') => (Object.hasOwn(CAMERA, wanted) ? wanted : /tripod|mount|propped|locked/i.test(text) ? 'tripod' : 'handheld');
+/** A format's usual camera text, said for the chosen way of filming, so the two never disagree. */
+export const cameraText = (text, mode) => (cameraMode('', text) === mode ? text
+  : mode === 'handheld' ? text.replace(/on a tripod/i, 'handheld').replace(/,? ?picture locked/i, '')
+    : text.replace(/(front camera )?held (by the person filming|in the left hand at arm's length)/i, 'on a tripod'));
+// The look is one fixed sentence too: everything sharp, everyday colours, ring light. "Ring light" stays out of the
+// sheets, where an image model would draw the lamp.
+const look = (who, outdoors) => {
+  const lit = who === 'person' ? 'the face and the product' : 'the product';
+  return `LOOK: raw iPhone video, sharp from the front to the back wall, true everyday colours. ${outdoors ? `Even open daylight on ${lit}.` : `A ring light right behind the phone lights ${lit} evenly in neutral white.`}`;
 };
+/** The same look for reference pictures. */
+export const PHOTO_LOOK = 'Raw iPhone photo, sharp from front to back, true everyday colours, bright even neutral-white light from the front.';
+const FILM = /\b(cinematic|film (grain|look)|bokeh|shallow (depth|focus)|depth of field|blurred background|golden hour|colou?r grad\w*|rim light|back-?lit|raking light|anamorphic|slow[- ]motion|\d+ ?mm lens|(focus|rack) pull|glints?)\b/i;
 
-const MOVES = /\b(push(es|ing)?|drift(s|ing)?|pan(s|ning)?|zoom(s|ing)?|orbit(s|ing)?|dolly|tilts|tilting)\b/i;
+// A frying pan is not a camera move: "pan" counts only where it can only be the camera.
+const MOVES = /\b(push(es|ing)?|drift(s|ing)?|panning|(camera|phone|lens|it) pans|pan (across|toward|towards)|(slow|slight|gentle|quick) pan|zoom(s|ing)?|orbit(s|ing)?|dolly|tilts|tilting|circles|circling|rises|rising|(moves?|moving) (\d+\s*cm )?(closer|in\b|back|forward|up\b|down\b))/i;
 const STILL = /\b(stays? still|picture locked|locked[- ]off|never moves|does not move|stays fixed|same framing)\b/i;
+// Outside the CAMERA line, a move is the camera's only when it follows the camera's name: a head that tilts
+// toward the lens is not the lens tilting.
+const OF_CAMERA = /\b(?:camera|phone|lens)\b(?:(?!\b(?:and|as|while|then|she|he|her|his|their|hands?|steam|hair)\b)[^.,;]){0,40}|\b(?:(?:slow|slight|gentle|quick) (?:push|pan|zoom|orbit|drift)|(?:push|zoom)[- ]in|zooming|dolly|panning|picture locked|locked[- ]off|same framing)\b[^.,;]{0,20}/gi;
 const REFUSED = /\b(never|no|not|without)\s+(zoom|pan|tilt|drift|push|orbit|cut|change)\w*/gi;
-const WALL = /window[^.;]{0,25}?\b(left|right)(?:[- ]hand| side)? wall|\b(left|right)(?:[- ]hand| side)? wall[^.;]{0,25}?window/gi;
+const SIDE = String.raw`\b(left|right)(?:[- ]hand| side)? wall`;
+// Only wording that puts the window itself on a wall: light reaching a wall does not move the window.
+const WALL = new RegExp(`window(?:\\s+(?!(?:light|and|glow|sun)\\b)\\w+){0,2}?\\s*[:,]?\\s+(?:(?:on|in|along|into)\\s+)(?:the\\s+)?${SIDE}|window\\s*[:,]\\s*${SIDE}|${SIDE}\\s+(?:has|holds|with)\\s+(?:a|the|one)\\s+(?:\\w+\\s+){0,2}?window(?!\\s+light)`, 'gi');
 
 /** Pairs of instructions that cannot both be filmed. Reads only the final text, so hand edits are judged too. */
 export function conflicts(prompt) {
   const text = String(prompt), out = [];
-  const camera = text.split('\n').flatMap((l) => l.split(/(?<=\.)\s+/).filter((s) => l.startsWith('CAMERA:') || /\b(camera|phone|lens)\b/i.test(s))).join(' ');
+  const camera = text.split('\n').flatMap((l) => (l.startsWith('CAMERA:') ? [l] : l.split(/(?<=\.)\s+/).flatMap((s) => s.match(OF_CAMERA) ?? []))).join('. ');
   const refused = camera.match(REFUSED), allowed = camera.replace(REFUSED, ' ');
   if (MOVES.test(allowed) && (STILL.test(allowed) || refused?.some((r) => !/cut|change/i.test(r)))) out.push('The camera is told both to move and to stay still.');
-  if (new Set([...text.matchAll(WALL)].map((m) => (m[1] ?? m[2]).toLowerCase())).size > 1) out.push('The window is placed on two different walls.');
-  if (/^FRAMING: Close-up/m.test(text) && /\b(above (the top of )?(her|his|their|the) head|mid-chest|full[- ]body|head[- ]to[- ]toe)\b/i.test(text)) out.push('The shot is a close-up but also asks for the whole head or body.');
-  const moving = text.split('\n').filter((l) => /^(BEHAVIOUR|FACE AND EXPRESSION|[\d.]+s to )/.test(l)).join(' ');
-  if (/^FRAMING: Close-up from the chin/m.test(text) && /\b(eyes?|brows?|blinks?|gaze|glances?|forehead)\b/i.test(moving)) out.push('The shot starts at the chin but describes what is above it.');
+  if (new Set([...text.matchAll(WALL)].map((m) => m.slice(1).find(Boolean).toLowerCase())).size > 1) out.push('The window is placed on two different walls.');
+  // With cuts the close-up is shot 2 only, so only that shot's line can contradict it.
+  const shot2 = /^FRAMING: Shot 2 only\./m.test(text) ? text.split('\n').filter((l) => /^[\d.]+s to [\d.]+s: SHOT 2\./.test(l)).join(' ') : null;
+  const closeUp = /^FRAMING: (?:Shot 2 only\. )?Close-up/m.test(text);
+  if (closeUp && /\b(above (the top of )?(her|his|their|the) head|mid-chest|full[- ]body|head[- ]to[- ]toe)\b/i.test(shot2 ?? text)) out.push('The shot is a close-up but also asks for the whole head or body.');
+  const moving = (shot2 ?? text.split('\n').filter((l) => /^(BEHAVIOUR|FACE AND EXPRESSION|[\d.]+s to )/.test(l)).join(' '))
+    .replace(/\beye[- ]level\b|\beyes?\b[^.]{0,20}?\bout of (?:the )?(?:frame|shot)\b|\bhook[- ]and[- ]eye\b/gi, '');
+  if (/^FRAMING: (?:Shot 2 only\. )?Close-up from the chin/m.test(text) && /\b(eyes?|brows?|blinks?|gaze|glances?|forehead)\b/i.test(moving)) out.push('The shot starts at the chin but describes what is above it.');
   return out;
 }
 
-const DETAIL = { scene: 200, layout: 200, light: 120, camera: 80, behaviour: 200, movement: 200, realism: 100 };
+const DETAIL = { scene: 200, layout: 200, camera: 80, behaviour: 200, movement: 200 };
 /** Detail is asked field by field. One total length made the writer pad and contradict itself. */
-export function thin(plan) {
-  const out = Object.entries(DETAIL).filter(([k, n]) => String(plan[k] ?? '').trim().length < n).map(([k, n]) => `Write ${k} in more detail: at least ${n} characters.`);
+export function thin(plan, who = 'person') {
+  const out = Object.entries(DETAIL).filter(([k]) => !(k === 'behaviour' && who === 'none')).filter(([k, n]) => String(plan[k] ?? '').trim().length < n).map(([k, n]) => `Write ${k} in more detail: at least ${n} characters.`);
   if ((plan.beats ?? []).some((b) => String(b).trim().length < 150)) out.push('Write each of the beats in more detail: at least 150 characters.');
   const measured = /\d\s*(cm|mm)\b/i;
   if (String(plan.movement ?? '').length >= DETAIL.movement && !measured.test(plan.movement)) out.push('Give the movement distances in cm or mm.');
-  if (String(plan.light ?? '').length >= DETAIL.light && !/\b(left|right|front|behind|above)\b/i.test(plan.light)) out.push('Say in light which side it comes from.');
   return out;
 }
 
@@ -195,41 +267,56 @@ function build(job, plan, share) {
   const multi = isMultiShot(seconds);
   const times = beatTimes(beats.length, seconds);
   // The shop's own sentence is said word for word; the writer's is used only when the shop wrote none.
-  const line = type.spoken ? clip(job.say || plan.spoken_line, 140).replace(/"/g, "'") : '';
+  const line = type.spoken ? clip(job.say || plan.spoken_line, 400).replace(/"/g, "'").replace(/[{}\[\]]/g, '') : '';
   const refs = references(job);
   const product = refs.flatMap((r, i) => (r.role === 'product' ? [tag(i)] : [])).join(' and ');
   // A part that is left out of the video is left out of the size line too, or the model draws it.
-  const hidden = (plan.not_in_video ?? []).map((w) => clip(w, 30).toLowerCase()).filter((w) => w.length > 2);
+  const hidden = hiddenParts(plan);
   const size = sizeLine(job.product.size, hidden);
+  const outdoors = /\b(street|outdoors?|outside|open shade|garden|terrace|rooftop|balcony|market|park|beach|courtyard|patio)\b/i.test(plan.scene ?? '');
   const hands = type.who === 'none' ? '' : [['left', plan.left_hand], ['right', plan.right_hand]]
-    .map(([side, does]) => [side, fit(does, 200).replace(/^the (left|right) hand\s+/i, '').replace(/\s*\b(for|through(out)?) the (whole|entire)? ?clip\b|\s*\bthroughout\b/gi, '').replace(/[\s.,;:]*$/, '')]).filter(([, does]) => does)
+    .map(([side, does]) => [side, clauses(does, 320).replace(/^the (left|right) hand\s+/i, '').replace(/\s*\b(for|through(out)?) the (whole|entire)? ?clip\b|\s*\bthroughout\b/gi, '').replace(/[\s.,;:]*$/, '')]).filter(([, does]) => does)
     .map(([side, does]) => `${side === 'left' ? 'Left' : 'Right'} hand: ${does}.`).join(' ');
-  const camera = [plan.camera ? sentence(plan.camera, 750 * share) : '', (multi ? SHOT_MOVES : CAMERA_MOVES)[plan.camera_move] ?? ''].filter(Boolean).join(' ');
+  const camera = [plan.camera ? sentence(plan.camera, 750 * share) : '', CAMERA[job.filming ?? cameraMode(job.camera, type.defaults.camera)]].filter(Boolean).join(' ');
   return [
     `${frame(job.aspect)} phone video, ${seconds} seconds, ${multi ? `${beats.length} shots joined by hard cuts, casual phone footage` : 'one continuous casual phone clip'}, unpolished.`,
     referenceMap(refs, job.type),
     `PRODUCT (highest priority): the exact object in ${product}. It MUST look like ${product} in every frame: shape, colour, material, motifs, engraving and lettering come ONLY from ${product}. NEVER redesign it or add to it.${size ? ` Real size: ${sentence(size, 200)}` : ''}`,
     // Naming hands puts hands in the picture, so a person's hands are only counted when the shot uses them.
     [job.type === 'clothing_tryon' ? TRY_ON : WHO[type.who],
-      type.who === 'person' && /\b(hands?|fingers?|fingertips?|thumbs?)\b/i.test(`${plan.scene} ${beats.join(' ')}`) ? 'Every hand in the picture has five fingers, never more than two hands.' : ''].filter(Boolean).join(' '),
-    ...(framing(job) ? [`FRAMING: ${framing(job)}`] : []),
+      type.who === 'person' && /\b(hands?|fingers?|fingertips?|thumbs?)\b/i.test(`${plan.scene} ${beats.join(' ')}`) ? 'At most two hands are in the picture, five fingers each.' : ''].filter(Boolean).join(' '),
+    // One close-up for every shot would contradict the cuts, so with several shots it belongs to the closest one.
+    ...(framing(job) ? [`FRAMING: ${multi ? 'Shot 2 only. ' : ''}${framing(job)}`] : []),
     ...(multi ? [`CONTINUITY: the same product${type.who === 'none' ? '' : type.who === 'hands' ? ', the same hands' : ', the same person and clothes'}, the same room and the same light in every shot. Each new shot starts with a hard cut.`] : []),
     ...(hands ? [`HANDS: ${hands}`] : []),
     `SCENE: ${sentence(plan.scene, 850 * share)}`,
     // Detailed sections. A short plan (demo, older jobs) leaves them out.
-    ...[['ROOM LAYOUT AND MEASUREMENTS', plan.layout, 1150], ['LIGHT', plan.light, 750]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max * share)}`),
+    ...(plan.layout ? [`ROOM LAYOUT AND MEASUREMENTS: ${sentence(plan.layout, 1150 * share)}`] : []),
+    look(type.who, outdoors),
     `CAMERA: ${camera}`,
-    ...[['BEHAVIOUR', plan.behaviour, 1050], ['FACE AND EXPRESSION', plan.expression, 1050], ['PRODUCT MOVEMENT', plan.movement, 1050], ['REALISM', plan.realism, 650]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max * share)}`),
+    ...[['BEHAVIOUR', type.who === 'none' ? '' : plan.behaviour, 1050], ['FACE AND EXPRESSION', type.who === 'person' ? plan.expression : '', 1050], ['PRODUCT MOVEMENT', plan.movement, 1050]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max * share)}`),
     ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${multi ? `SHOT ${i + 1}. ` : ''}${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750 * share)}`),
-    line ? `The person says, in ${clip(job.product.language, 60)}, exactly these words and nothing else: "${line}" Lips match.` : 'No speech.',
-    `SOUND: phone microphone, quiet room, ${soundLine(plan.sound)}. No music.`,
+    line ? `The person says, in ${clip(job.product.language, 60)}, exactly these words and nothing else: "${line}" Lips match. ${delivery(seconds)}` : 'Only the sounds below are heard.',
+    `SOUND: phone microphone, ${outdoors ? '' : 'quiet room, '}${soundLine(plan.sound)}. No music.`,
     END,
   ].join('\n');
 }
 
 const END = 'No subtitles, no on-screen text, no stickers, no watermark.';
-const INVENTABLE = /\b(gold(?!en hour)(en)?|gemstones?|diamonds?|pearls?|enamel(led)?|filigree|crystals?|rub(y|ies)|emeralds?|sapphires?)\b/gi;
+const SPEAKS = /\b(?:she|he|they|person)\s+(?:\w+ly\s+)?(?:says?|speaks?|talks?)\b|\b(?:keeps?|is|starts?) (?:talking|speaking)\b|\blips (?:form|shape) (?:the )?words\b/i;
+// The shop may name the material in French or Arabic while the script is in English.
+const TRANSLATED = [['gold', /\ben or\b|d['’]or\b|\bor (?:\d|jaune|blanc|rose)|plaqu[ée] or|ذهب/i], ['pearl', /\bperles?\b|لؤلؤ/i], ['diamond', /diamants?|ألماس/i], ['crystal', /cristal|كريستال/i], ['emerald', /émeraude|زمرد/i]];
+// "Golden light" and "a pearl-sized dab" name no material.
+const INVENTABLE = /\b(gold|golden(?=\s+(?:chain|ring|band|clasp|pendant|earrings?|bracelet|necklace|metal|plating|finish|cap|lid|details?)\b)|gemstones?|diamonds?|pearls?(?![- ]sized)|enamel(led)?|filigree|crystals?(?![- ]clear)|rub(y|ies)|emeralds?|sapphires?)\b/gi;
 
+const MISSING = /\bundefined\b|\bnull\b|\bNaN\b|\[object /;
+const brokenMarks = (s) => /(?<!\.)\.\.(?!\.)|[,;:]\.|\.,/.test(String(s).replace(/\b(e\.g|i\.e|etc|approx)\./gi, '$1'));
+const repeats = (line) => {
+  const seen = line.split(/(?<=\.)\s+/).map((x) => x.toLowerCase()).filter((x) => x.includes(' '));
+  return new Set(seen).size !== seen.length;
+};
+/** What the gate below would refuse in a spoken sentence. Asked early, so an accepted line cannot block its own script. */
+export const badText = (line) => MISSING.test(line) || brokenMarks(line) || repeats(String(line));
 /**
  * The gate before money. Each rule is a defect that a real run of this app produced.
  * It reads only the final text, so it judges agent scripts and hand edits alike.
@@ -238,19 +325,18 @@ export function lint(job, prompt) {
   const out = conflicts(prompt);
   const lines = String(prompt).split('\n');
   const refs = references(job);
-  if (/\bundefined\b|\bnull\b|\bNaN\b|\[object /.test(prompt)) out.push('The script contains a missing value.');
-  if (/(?<!\.)\.\.(?!\.)|[,;:]\.|\.,/.test(prompt)) out.push('The script has broken punctuation.');
-  for (const l of lines) {
-    const seen = l.split(/(?<=\.)\s+/).map((x) => x.toLowerCase()).filter((x) => x.includes(' '));
-    if (new Set(seen).size !== seen.length) { out.push('A sentence is repeated.'); break; }
-  }
+  if (MISSING.test(prompt)) out.push('The script contains a missing value.');
+  if (brokenMarks(prompt)) out.push('The script has broken punctuation.');
+  if (lines.some(repeats)) out.push('A sentence is repeated.');
   if (!refs.some((r) => r.role === 'product')) out.push('A product photo is required.');
   const used = [...String(prompt).matchAll(/@Image(\d+)/g)].map((m) => Number(m[1]));
   if (used.some((n) => n < 1 || n > refs.length)) out.push('The script names an @Image that is not attached.');
   if (refs.some((_, i) => !used.includes(i + 1))) out.push(`Every attached image must be named: @Image1 to @Image${refs.length}.`);
   if (/reference image/i.test(prompt)) out.push('Call pictures @Image1, @Image2, not "reference image".');
-  if (/\bnot (worn|shown|visible|used|in (this|the) (video|clip|frame))\b/i.test(prompt)) out.push('It names something that is absent; the model would draw it.');
+  if (/\bnot (worn|shown|visible|used|in (this|the) (video|clip|frame))\b/i.test(lines.filter((l) => !l.startsWith('The person says')).join('\n'))) out.push('It names something that is absent; the model would draw it.');
   if (/not an advert/i.test(prompt)) out.push('Remove "not an advert".');
+  const film = lines.filter((l) => !l.startsWith('The person says')).join('\n').match(FILM)?.[0];
+  if (film) out.push(`Remove "${film}": the look is a plain iPhone video.`);
   let at = 0, broken = false;
   for (const l of lines) {
     const m = l.match(/^([\d.]+)s to ([\d.]+)s:\s*(.*)$/);
@@ -260,27 +346,47 @@ export function lint(job, prompt) {
   }
   if (broken || at !== job.seconds) out.push(`The timed beats must run from 0 to ${job.seconds} s, once each.`);
   if (lines.at(-1) !== END) out.push('The end of the script is missing.');
-  const facts = `${job.product.description ?? ''} ${job.product.name ?? ''}`.toLowerCase();
-  const invented = lines.filter((l) => /^[\d.]+s to /.test(l)).join(' ').match(INVENTABLE)?.find((w) => !facts.includes(w.toLowerCase()));
+  const said = ownWords(job);
+  const facts = [said, ...TRANSLATED.filter(([, re]) => re.test(said)).map(([w]) => w)].join(' ').toLowerCase();
+  const invented = lines.filter((l) => /^[\d.]+s to /.test(l)).join(' ').match(INVENTABLE)?.find((w) => !facts.includes(w.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '')));
   if (invented) out.push(`"${invented}" is not in your description.`);
+  const type = TYPES[job.type];
+  const written = lines.filter((l) => !l.startsWith('The person says'));
+  if (type?.spoken && !lines.some((l) => l.startsWith('The person says'))) out.push('This video has someone speaking, but the script has no words for them.');
+  if (type && !type.spoken && written.some((l) => /^(BEHAVIOUR|FACE AND EXPRESSION|[\d.]+s to )/.test(l) && SPEAKS.test(l))) out.push('The video is silent but the script has someone speaking.');
+  const body = written.join('\n');
+  if ([...body.matchAll(/(?<![\d:])(9:16|3:4|1:1|16:9)(?![\d:])/g)].some((m) => m[1] !== clampAspect(job.aspect))) out.push(`The script names another frame shape than ${clampAspect(job.aspect)}.`);
+  if ([...body.matchAll(/\b(\d+)[- ]seconds?\s+(?:phone )?(?:clip|video)\b/gi)].some((m) => Number(m[1]) !== job.seconds)) out.push(`The script names another length than ${job.seconds} seconds.`);
+  const holding = lines.find((l) => l.startsWith('CAMERA:'))?.match(/\bheld in (?:the|her|his|their) (left|right) hand/i)?.[1].toLowerCase();
+  const job2 = holding && lines.find((l) => l.startsWith('HANDS:'))?.match(new RegExp(`${holding === 'left' ? 'Left' : 'Right'} hand: ([^.]*)`))?.[1];
+  if (job2 && !/\b(phone|camera)\b/i.test(job2)) out.push(`The ${holding} hand holds the phone, so it cannot also have a second job.`);
   return out;
 }
 
-/** What the user approved. Any change to it needs a new approval. */
-export const approvalKey = ({ prompt, refs, seconds, aspect }) =>
-  createHash('sha256').update(JSON.stringify([VIDEO_MODEL, RESOLUTION, clampAspect(aspect), seconds, prompt, refs.map((r) => r.file)])).digest('hex').slice(0, 20);
+/** What the user approved. Any change to it needs a new approval, and so does each new take: an approval pays once. */
+export const approvalKey = ({ prompt, refs, seconds, aspect, take = 0 }) =>
+  createHash('sha256').update(JSON.stringify([VIDEO_MODEL, RESOLUTION, clampAspect(aspect), seconds, prompt, refs.map((r) => r.file), ...(take ? [take] : [])])).digest('hex').slice(0, 20);
 
 // ---------- sheet prompts ----------
 // An image model draws what is named, so "no jewellery" puts jewellery in the picture.
-const ABSENT = /\b(no|without) (visible )?(jewell?ery|products?|people|person|accessor\w*|logos?|piercings?|watch(es)?|rings?|earrings?|necklaces?)\b/i;
+const ABSENT = /\b(no|without)\s+(?:(?:visible|other|any|more|extra)\s+)*(jewell?ery|products?|people|person|accessor\w*|logos?|piercings?|watch(es)?|rings?|earrings?|necklaces?)\b|\bnobody\b|\bno one\b/i;
 const BANNED = /\b(cinematic|stunning|beautiful|8k|studio light\w*|child|children|kids?|teen\w*)\b/i;
+const BANNED_ALL = new RegExp(`${BANNED.source}\\s*`, 'gi');
+/** The shop's words about a person: praise words are cut out, the rest of the clause is what they asked for. */
+export const softNote = (note) => String(note ?? '').split(/(?<=[.;,])(?!\d)/).filter((c) => !ABSENT.test(c)).join('').replace(BANNED_ALL, '').replace(/\s+/g, ' ').replace(/[\s.,;:]+$/, '').trim();
 const NOT_A_THING = /^(unisex|mini|small|large|handmade|hand|with|from|and|the|for|925|silver|gold|leather|cotton|wood(en)?|glass|ceramic|natural|amazigh|berber)$/;
+// Words of the room, colours and materials: a "table lamp" must not delete every table from the place.
+const ROOM_WORD = /^(kitchen|bathroom|bedroom|living|room|home|house|garden|wall|table|light|window|door|floor|shelf|chair|desk|sofa|bed|black|white|blue|red|green|brown|pink|beige|grey|gray|yellow|orange|purple|metal|steel|iron|brass|copper|clay|stone|marble|linen|wool|cuisine|salon|mur|noir|blanc|bleu|rouge|vert|des|avec|pour|bois)$/;
 /** The nouns that would put the product itself into a sheet, which must show only who and where. */
-export const productWords = (name) => [...new Set(String(name ?? '').toLowerCase().match(/\p{L}{3,}/gu) ?? [])].filter((w) => !NOT_A_THING.test(w));
+export function productWords(name) {
+  const things = [...new Set(String(name ?? '').toLowerCase().match(/\p{L}{3,}/gu) ?? [])].filter((w) => !NOT_A_THING.test(w));
+  const own = things.filter((w) => !ROOM_WORD.test(w));
+  return own.length ? own : things.slice(-1); // "coffee table" keeps a word; a plain "table" is still a table
+}
 const names = (words) => (words.length ? new RegExp(`(?<!\\p{L})(${words.join('|')})s?(?!\\p{L})`, 'iu') : /(?!)/);
 
 // The place sheet once drew a person in other clothes than the character's.
-const PEOPLE = /\b(person|people|woman|women|man|men|she|he|seated|chest|shoulders|hands?)\b/i;
+const PEOPLE = /(?<![\p{L}-])(person|people|woman|women|man(?!-made)|men|she|he|seated|chest(?!\s+(?:of drawers|height|level))|shoulders(?!\s+height)|hands?(?!-|\s+(?:towel|woven|painted|made|carved|basin|soap|cream))|girls?|boys?|someone|somebody|lady|model(?!\s+of))(?!\p{L})/iu;
 export function lintSheet(prompt, words = [], max = 1500, placeOnly = false) {
   const out = [];
   if (placeOnly && PEOPLE.test(prompt)) out.push('The place sheet shows the empty place: describe only the room and its objects.');
@@ -293,8 +399,14 @@ export function lintSheet(prompt, words = [], max = 1500, placeOnly = false) {
   return out;
 }
 /** Last resort after the retry: cut the offending clauses rather than pay to draw them. */
+/** The layout goes to the writer as the room: sentences about people or the camera are not the room. */
+export function roomOnly(layout, max = 1500) {
+  const kept = String(layout ?? '').split(/(?<=\.)\s+/).filter((s) => !PEOPLE.test(s) && !/\b(camera|wearing)\b/i.test(s)).join(' ').trim();
+  const cut = fit(kept, max);
+  return cut ? sentence(cut, max) : '';
+}
 export const cleanSheet = (prompt, words = [], max = 1500, placeOnly = false) => String(prompt ?? '').split(/(?<=\.)\s+/)
-  .map((s) => s.replace(/\.$/, '').split(/[,;:]\s*/).filter((c) => !ABSENT.test(c) && !BANNED.test(c) && !names(words).test(c) && !(placeOnly && PEOPLE.test(c))).join(', '))
+  .map((s) => s.replace(/\.$/, '').split(/[,;:](?!\d)\s*/).filter((c) => !ABSENT.test(c) && !BANNED.test(c) && !names(words).test(c) && !(placeOnly && PEOPLE.test(c))).join(', '))
   .filter(Boolean).map((s) => `${s}.`).join(' ').slice(0, max);
 
 // ---------- input checks ----------
@@ -308,17 +420,32 @@ export const MEDIA_PATH = /^\/media\/([a-f0-9]{12})\/([a-z]+-[a-f0-9]{8}\.(?:jpg
 
 // Words a shop may not promise in a spoken ad without proof. A floor under the guard agent, not a replacement.
 // "100%" sits outside the word group: there is no word boundary after a % sign.
-const RISKY = /\b(cures?|heals?|treats?|guaranteed?|clinically|doctor[- ]approved|lose weight|anti[- ]?ageing|anti[- ]?aging|best in the world|miracle)\b|(?<![\d.,])100\s?(?:[%٪]|percent\b)(\s*[\p{L}]+)?|\bremoves? (?:wrinkles|acne)\b|يعالج|يشفي|مضمون|guérit|soigne|garanti/giu;
+const RISKY = /\b(cures?|heals?|treats?(?=\s+(?:(?:your|the|all|dry|oily|damaged|severe|mild)\s+)*(?:acne|eczema|psoriasis|pain|disease|wrinkles|skin|hair|dandruff|arthritis|diabetes|infections?|anxiety|insomnia|scars?|migraines?|headaches?)\b)|guaranteed?|clinically|doctor[- ]approved|lose weight|anti[- ]?ageing|anti[- ]?aging|best in the world|miracle)\b|(?<![\d.,])100\s?(?:[%٪]|percent\b)(\s*[\p{L}]+)?|\bremoves? (?:wrinkles|acne)\b|يعالج|يشفي|مضمون|(?<!\p{L})[وف]?ك?[يتن](?:عالج|داوي|شفي|بري)(?:ك|و|ها|هم|ه|يك)?(?!\p{L})|(?<!\p{L})(?:guérit|guérissent|soigne|soignent|garanti(?:e|s|es)?)(?!\p{L})/giu;
 const squash = (s) => String(s ?? '').toLowerCase().replace(/\s*[%٪]\s*/g, '% ').replace(/\s+/g, ' ');
 /** `own` is the shop's text: "100% Creatine" may be said when the shop's product is called that. */
-export function riskyWords(text, own = '') {
+export function riskyWords(text, own = '', care = false) {
   const known = squash(own);
   for (const [found] of String(text ?? '').matchAll(RISKY)) {
+    // A care product may be called what the shop calls it. Cures and guarantees stay refused.
+    if (care && /^anti/i.test(found) && known.includes(squash(found).trim())) continue;
     if (!/^100/.test(found)) return found;
     const said = squash(found).trim();
     if (!/\p{L}/u.test(said) || !known.includes(said)) return found.trim();
   }
   return null;
 }
+// "The daily dose has changed" and "I'm tired of..." were both written for a product whose shop said neither.
+const NEWS = /\b(?:dose|dosage|price|formula|recipe)s?\b[^.?!]{0,20}\b(?:changed|dropped|improved|reduced|lowered|gone (?:up|down)|(?:is|are) (?:new|lower|cheaper))\b|\b(?:new|improved|updated|changed) (?:\w+ )?(?:formula|dose|dosage|price|recipe)\b|\bjust (?:launched|landed|came out)\b|(?<!\p{L})(?:dose|prix|formule|recette)(?!\p{L})[^.?!]{0,20}(?:changé|baissé|amélioré)|(?<!\p{L})(?:nouve(?:lle|au|l)|ancien(?:ne)?) (?:formule|dose|recette|prix)|(?:الجرعة|الدوزاج|الدوز|الثمن|التركيبة|الفورمولا)[^.؟?!]{0,20}(?<!\p{L})(?:تبدل|تبدلات|تبدلو|تغير|تغيرات|نقص|نقصات|طاح|جديد|جديدة)(?!\p{L})/iu;
+const PAST = /\bI(?:['’]m| am| was|['’]ve been)\s+(?:(?:so|really|just)\s+)?(?:tired|sick|fed up)\b|\bI(?:['’]ve| have)?\s+(?:(?:finally|already|never)\s+)?(?:tried|used to|switched|bought|ordered|struggled|suffered)\b|\bI(?:['’]ve| have) (?:been|used)\b|(?<!\p{L})j['’](?:ai (?:déjà |enfin )?(?:essayé|testé|acheté|utilisé|commandé)|en ai (?:marre|assez))(?!\p{L})|(?<!(?:واش|عمرك)\s+)(?<!\p{L})و?(?:جربت|جربتها|عييت|شريت|شريتها)(?!\p{L})/iu;
+/** What a spoken line made up about the product's news or the speaker's life, or null. `own` is the shop's text. */
+export function madeUp(line, own = '') {
+  if (PAST.test(line)) return 'A line gives the speaker a personal history. Speak to the viewer or about the product.';
+  if (NEWS.test(line) && !NEWS.test(own)) return 'A line announces a change or news the shop did not write. Say what the product is or does.';
+  return null;
+}
+/** Health, skin, hair, body and wellbeing products talk about their benefits: the ones the shop states. */
+export const isCare = (job) => job.product?.care === true || job.type === 'beauty_apply';
+/** The sentence the person says, as the finished prompt carries it. */
+export const spokenIn = (prompt) => /exactly these words and nothing else: "([^"]*)"/.exec(prompt)?.[1] ?? '';
 /** The shop's words about its own product. */
-export const ownWords = (job) => `${job.product.name ?? ''}. ${job.product.description ?? ''}`;
+export const ownWords = (job) => `${job.product.name ?? ''}. ${job.product.description ?? ''}${job.confirmed ? ` ${job.product.fact}` : ''}`;

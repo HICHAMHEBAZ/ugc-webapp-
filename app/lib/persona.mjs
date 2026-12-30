@@ -1,6 +1,7 @@
 // A new invented adult for every job, on a sheet laid out like the first presenter's: front, back, large face.
 // Code writes the prompt, not an agent, so the people really differ and every sheet has the same layout.
 import { randomInt } from 'node:crypto';
+import { PHOTO_LOOK } from './core.mjs';
 
 const COMMON = {
   skin: ['fair skin with freckles', 'light olive skin', 'warm medium skin', 'tan sun-touched skin', 'medium-brown skin', 'deep brown skin'],
@@ -47,37 +48,55 @@ const NAILS = { natural: 'short natural nails', polished: 'short neatly polished
 
 /** Keeps only known choices. */
 export const cleanChoices = (input) => Object.fromEntries(Object.entries(CHOICES)
-  .filter(([k, list]) => Object.hasOwn(list, String(input?.[k] ?? '')))
-  .map(([k]) => [k, String(input[k])]));
+  // Only text counts: a request body can hold an object that throws when turned into a string.
+  .filter(([k, list]) => typeof input?.[k] === 'string' && Object.hasOwn(list, input[k]))
+  .map(([k]) => [k, input[k]]));
 
 const word = (list) => new RegExp(`(^|[^\\p{L}])(${list})($|[^\\p{L}])`, 'iu');
-const SAYS_MAN = word('man|male|guy|boy|homme|garçon|رجل|راجل|ولد');
-const SAYS_WOMAN = word('woman|female|girl|lady|femme|fille|امرأة|مرا|بنت');
-const SAYS_CHILD = word("child|children|kids?|bab(?:y|ies)|toddlers?|infants?|newborns?|pre-?teens?|teens?|teen-?age(?:rs?|d)?|boys?|school-?(?:boys?|girls?)|(?:little|young|small) girls?|minors?|underage|enfants?|bébés?|ados?|adolescente?s?|gamine?s?|fillettes?|garçons?|petite? (?:fille|garçon)|jeune (?:fille|garçon)|طفل|طفلة|طفلين|أطفال|اطفال|دراري|رضيع|صبي|صبية|مراهق|مراهقة|مراهقين|(?:بنت|ولد|بنيتة|وليد) (?:صغير|صغيرة)|بنيتة|دري صغير");
+const AR = '(?:وال|بال|فال|لل|ال|و|ب|ل)?'; // Arabic writes "the" and "and" onto the word
+const SAYS_MAN = word(`man|male|guy|boy|gentleman|grandfather|beard(?:ed)?|homme|garçon|barbe|grand-père|${AR}(?:رجل|راجل|ولد|لحية)`);
+const SAYS_WOMAN = word(`woman|female|girl|lady|grandmother|hijab(?:i)?|femme|fille|dame|grand-mère|voilée|${AR}(?:امرأة|مرأة|مرا|بنت|محجبة)`);
+const COVERED = /hijab|\bveil|voile|حجاب|محجبة/i;
+const SAYS_CHILD = word("lycéen(?:ne)?s?|collégien(?:ne)?s?|écoli[eè]re?s?|high[- ]school(?:er)?s?|child|children|kids?|bab(?:y|ies)|toddlers?|infants?|newborns?|pre-?teens?|teens?|teen-?age(?:rs?|d)?|boys?|school-?(?:boys?|girls?)|(?:little|young|small) girls?|minors?|underage|enfants?|bébés?|ados?|adolescente?s?|gamine?s?|(?:\\d(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)[- ]graders?|fillettes?|garçons?|petite? (?:fille|garçon)|jeune (?:fille|garçon)|طفل|طفلة|طفلين|أطفال|اطفال|دراري|رضيع|صبي|صبية|مراهق|مراهقة|مراهقين|(?:بنت|ولد|بنيتة|وليد) (?:صغير|صغيرة)|بنيتة|دري صغير");
 // Words about who a product is for, or about an adult's own family, put no child in the picture.
-const NOT_IN_FRAME = /\b(?:for|pour)\s+(?:(?:your|the|les|vos|des)\s+)?(?:kids?|children|bab(?:y|ies)|enfants?|bébés?)\b|\b(?:mother|father|mum|mom|dad|parent|mère|père|maman|papa)\s+(?:of|de|d')\s*(?:\w+\s+)?(?:kids?|children|child|bab(?:y|ies)|enfants?)\b|(?:ل|لل)(?:أ|ا)?طفال/giu;
-const YOUNG_IN_WORDS = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)[- ]years?[- ]old\b|(?<!(?:depuis|pendant)\s)\b(?:deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|dix-sept|dix-huit|dix-neuf) ans\b/i;
+const NOT_IN_FRAME = /\bbaby[- ](?:blue|pink)\b|\bminor(?=\s+(?:scratch|flaw|defect|issue|detail))|\b(?:for|pour)\s+(?:(?:your|the|les|vos|des)\s+)?(?:kids?|children|bab(?:y|ies)|enfants?|bébés?)\b|\b(?:mother|father|mum|mom|dad|parent|mère|père|maman|papa)\s+(?:of|de|d')\s*(?:\w+\s+)?(?:kids?|children|child|bab(?:y|ies)|enfants?)\b|(?:ل|لل)(?:أ|ا)?طفال/giu;
+const YOUNG_IN_WORDS = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)[- ]years?[- ]old\b|\baged? (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\b|(?<!(?:depuis|pendant|il y a)\s)\b(?:deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|dix-sept|dix-huit|dix-neuf) ans\b/i;
 const latinDigits = (s) => String(s ?? '').replace(/[\u0660-\u0669]/g, (d) => d.charCodeAt(0) - 0x660);
 const MOSTLY_WOMEN = /earring|necklace|bracelet|jewel|lipstick|make-?up|mascara|serum|dress|handbag|boucles? d|collier|maquillage|\brobe\b|sac à main/i;
 const MOSTLY_MEN = /\bbeard\b|\bbarbe\b|for men\b|pour homme/i;
 const AT_EAR_OR_NECK = /earring|creole|\bstuds?\b|\bhoops?\b|necklace|pendant|choker|boucles? d|collier|pendentif|أقراط|حلق|قلادة/i;
-const AGE_SAID = /\b(?:aged?|âgée? de)\s*(\d{1,2})\b|(?<!\d)(\d{1,2})\s*[- ]?(?:years?[- ]old|years?\b(?!\s+(?:of|in)\b)|yo\b|ans\b(?!\s+d['e])|سنة|عام)/i;
+// How long a shop has been open, a warranty or an anniversary is nobody's age.
+const AGE_SAID = /\b(?:aged?|âgée? de)\s*:?\s*(\d{1,2})\b|(?<!\d)(\d{1,2})\s*[- ]?(?:(?:years?|yrs?)[- ]old\b|yr\b|y\/?o\b|سنة|عام)|(?<!\b(?:for|depuis|il y a|pendant|over|since|after)\s)(?<!\d)(\d{1,2})\s*[- ]?(?:years?\b(?!\s+(?:of|in|anniversary|warranty|guarantee|experience)\b)|ans\b(?!\s+(?:d['e]|garantie)))/i;
+// "a girl of 12", "her daughter, 9": an age with no word for years.
+const AGE_AFTER = /\b(?:girl|daughter|son|niece|nephew|fille|fils)(?:\s+(?:of|de)|,)\s+(\d{1,2})\b(?!\s*(?:cm|mm|m|g|kg|%|s|sec\w*|x)\b)/i;
+const BORN = /\b(?:born|née?)\s+(?:in|en)\s+(\d{4})\b/i;
+const ageIn = (m) => m && Number(m[1] ?? m[2] ?? m[3]);
 const DECADES = { twenties: '20s', thirties: '30s', forties: '40s', fifties: '50s', sixties: '50s', vingtaine: '20s', trentaine: '30s', quarantaine: '40s', cinquantaine: '50s' };
 // A random detail is left out when the shop's own words already settle it.
 const SAID = {
-  hair: /hair|cheveux|hijab|veil|voile|شعر|حجاب/i,
+  hair: /\bhair|cheveux|hijab|\bveil|voile|شعر|حجاب|محجبة/i,
   beard: /beard|barbe|shave|stubble|moustache|لحية/i,
-  clothes: /wear|dress|shirt|jacket|kaftan|caftan|gandoura|djellaba|hoodie|sweater|porte|habillé|لابس|قفطان|جلابة/i,
+  // "porte" is also a door, and wearing the product is not a choice of clothes.
+  clothes: /\bwear(?:s|ing)?\b(?!\s+(?:a |an |the )?(?:ring|necklace|bracelet|earrings?|pendant|product))|\bdress|shirt|jacket|kaftan|caftan|gandoura|djellaba|hoodie|sweater|\bporte (?:une? |des? |sa |son )(?:robe|chemise|caftan|djellaba|pull|veste|gandoura|t-shirt|costume|tenue)|habillé|لابس|قفطان|جلابة/i,
   skin: /\bskin\b|\bpeau\b|بشرة/i,
   eyes: /\beyes?\b|\byeux\b|عيني?ن/i,
-  build: /\bbuild\b|slim|curvy|plus[- ]size|athletic|\btall\b|\bshort and\b|mince|ronde|نحيف/i,
+  build: /\bbuild\b(?!ing)|slim|curvy|plus[- ]size|athletic|\btall\b|\bshort and\b|mince|ronde|نحيف/i,
 };
 
 /** Why the shop's words cannot be used, or ''. Only adults are ever drawn. */
 export function refuseNote(note) {
   const said = latinDigits(note).replace(NOT_IN_FRAME, ' ');
-  const age = AGE_SAID.exec(said);
-  return SAYS_CHILD.test(said) || YOUNG_IN_WORDS.test(said) || (age && Number(age[1] ?? age[2]) < 20) ? 'The presenter must be an adult, 20 or older. Change "Who is in it?".' : '';
+  const age = AGE_SAID.exec(said), after = AGE_AFTER.exec(said), born = BORN.exec(said);
+  return SAYS_CHILD.test(said) || YOUNG_IN_WORDS.test(said) || (age && ageIn(age) < 20) || (after && Number(after[1]) < 20) || (born && new Date().getFullYear() - Number(born[1]) < 20) ? 'The presenter must be an adult, 20 or older. Change "Who is in it?".' : '';
+}
+
+// "the kids' mug", "a children's book": whose product it is. "The baby's hand" is still a baby.
+const FOR_CHILDREN = /\b(?:kids?|child(?:ren)?|bab(?:y|ies)|toddlers?)(?:['’]s?|s['’])\s+(?!(?:own|little|small|tiny|hands?|fingers?|face|head|hair|arms?|legs?|feet|foot|skin|eyes?|mouth|lips|body)\b)/gi;
+/** Whether a picture or video prompt puts a child in the frame. Spoken words and the product's own name show nobody. */
+export function showsChild(prompt, productName = '') {
+  let seen = String(prompt ?? '').replace(/"[^"]*"/g, ' ').replace(FOR_CHILDREN, ' ');
+  if (productName) seen = seen.toLowerCase().split(productName.toLowerCase()).join(' ');
+  return Boolean(refuseNote(seen));
 }
 
 /** The choices as a sentence, for the sheet agent when a model photo is attached. */
@@ -92,17 +111,22 @@ export function choiceWords(choices, type) {
 }
 
 /** `pick` is replaceable so tests can repeat a choice. */
-export function newPerson({ who = 'person', type = '', note = '', product = '', choices = {}, pick = (list) => list[randomInt(list.length)], age } = {}) {
+export function newPerson({ who = 'person', type = '', note = '', wish: asked = '', product = '', choices = {}, pick = (list) => list[randomInt(list.length)], age } = {}) {
   const c = cleanChoices(choices);
   // What was chosen wins, then the shop's own words, then what the product suggests.
-  const sex = c.sex ?? (SAYS_WOMAN.test(note) ? 'woman' : SAYS_MAN.test(note) ? 'man' : MOSTLY_MEN.test(product) ? 'man' : MOSTLY_WOMEN.test(product) ? 'woman' : pick(['woman', 'man']));
+  const named = (text) => (SAYS_WOMAN.test(text) ? 'woman' : SAYS_MAN.test(text) ? 'man' : null);
+  const sex = c.sex ?? (c.head === 'hijab' ? 'woman' : named(note) ?? named(asked) ?? (MOSTLY_MEN.test(product) ? 'man' : MOSTLY_WOMEN.test(product) ? 'woman' : pick(['woman', 'man'])));
   const set = sex === 'woman' ? WOMAN : MAN;
   const said = AGE_SAID.exec(note), decade = AGES[c.age ?? DECADES[Object.keys(DECADES).find((d) => note.toLowerCase().includes(d))]];
-  const years = !c.age && said ? Math.min(80, Math.max(20, Number(said[1] ?? said[2])))
+  const years = !c.age && said ? Math.min(80, Math.max(20, ageIn(said)))
     : decade ? (age ?? (() => randomInt(...decade)))() : (age ?? (() => randomInt(20, 46)))();
   const skin = c.skin ? CHOICES.skin[c.skin] : SAID.skin.test(note) ? '' : pick(COMMON.skin);
-  const wish = note.trim() ? ` The shop asks for this, and it wins over any detail above except age: ${note.trim()}. The person is an adult of 20 or older.` : '';
-  const real = 'Real photograph, 85 mm lens, soft even light, seamless medium neutral grey backdrop. Natural skin with visible pores, fine hairs and small imperfections, real fabric weave and creases. No retouching, no plastic or painted look, no text, no labels, no borders, no watermark.';
+  const words = note.trim().replace(/[\s.,;:]+$/, '');
+  // A button the shop pressed is kept: words that say otherwise are passed on without claiming to win.
+  const against = (c.sex === 'man' && named(words) === 'woman') || (c.sex === 'woman' && named(words) === 'man')
+    || (c.head === 'hair' && COVERED.test(words)) || (c.head === 'hijab' && /\bhair|cheveux|شعر/i.test(words)) || (Boolean(c.outfit) && SAID.clothes.test(words));
+  const wish = !words ? '' : ` The shop ${against ? `also says: ${words}. Where this differs from a detail above, keep the detail above.` : `asks for this, and it wins over any detail above except age: ${words}.`} The person is an adult of 20 or older.`;
+  const real = `${PHOTO_LOOK} Plain light wall behind. Natural skin with visible pores, fine hairs and small imperfections, real fabric weave and creases. Unretouched photograph, clean plain backdrop to every edge.`;
 
   if (who === 'hands') {
     const description = `Hands of an adult ${sex} aged ${years}, ${[skin, NAILS[c.nails ?? 'natural']].filter(Boolean).join(', ')}, bare fingers and wrists.${wish}`;
@@ -110,14 +134,15 @@ export function newPerson({ who = 'person', type = '', note = '', product = '', 
   }
 
   // A head cover would hide an earring or a chain, so it is drawn for those only when the shop asks.
-  const covers = sex !== 'woman' || c.head === 'hair' ? [] : c.head === 'hijab' ? HIJABS : AT_EAR_OR_NECK.test(product) ? [] : HIJABS;
-  const hair = SAID.hair.test(note) && !c.head ? '' : pick(c.head === 'hijab' && sex === 'woman' ? HIJABS : [...set.hair, ...covers]);
+  const veiled = !c.head && COVERED.test(asked);
+  const covers = sex !== 'woman' || c.head === 'hair' ? [] : c.head === 'hijab' || veiled ? HIJABS : AT_EAR_OR_NECK.test(product) ? [] : HIJABS;
+  const hair = SAID.hair.test(note) && !c.head ? '' : pick((c.head === 'hijab' || veiled) && sex === 'woman' ? HIJABS : [...set.hair, ...covers]);
   const unless = (key, value) => (SAID[key].test(note) ? '' : value());
   const look = [pick(COMMON.face), unless('eyes', () => pick(COMMON.eyes)), pick(set.brows), skin, hair,
     sex === 'man' ? unless('beard', () => pick(set.beard)) : '', pick(COMMON.mark), unless('build', () => pick(COMMON.build))].filter(Boolean).join(', ');
   const clothes = type === 'clothing_tryon' ? TRY_ON_BASE
     : c.outfit ? pick(set.outfit[c.outfit]) : SAID.clothes.test(note) ? '' : pick(Object.values(set.outfit).flat());
-  const description = `Invented adult ${sex} aged ${years}: ${look}. ${clothes ? `Wears ${clothes}. ` : ''}Bare ears, neck, wrists and fingers. Resting face: calm, a hint of a smile.${wish}`;
+  const description = `Invented adult ${sex} aged ${years}: ${look}. ${clothes ? `Wears ${clothes}. ` : ''}${COVERED.test(`${hair} ${words}`) && c.head !== 'hair' ? 'Bare wrists and fingers.' : 'Bare ears, neck, wrists and fingers.'} Resting face: calm, a hint of a smile.${wish}`;
   return {
     description,
     prompt: `Photorealistic character reference sheet, one wide 16:9 image with three panels side by side of the same single person in the same clothes. Left panel, one quarter of the width: full-body front view, whole head and shoes in frame, standing relaxed, arms at the sides. Second panel, one quarter of the width: full-body back view, same pose. Right panel, half of the width: large head-and-shoulders portrait facing the camera, eyes to camera, slight closed-mouth smile. ${description} Not a celebrity or any real person. ${real}`,

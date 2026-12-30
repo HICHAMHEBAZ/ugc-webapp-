@@ -105,7 +105,7 @@ const shapeClass = (a) => `ar-${(a ?? '9:16').replace(':', 'x')}`;
 const slider = form.elements.seconds;
 function lengthLabel() {
   const s = Number(slider.value);
-  $('#seconds-out').textContent = `${s} seconds · ${config.demo === 'none' ? `video ${usd(config.prices.video[s])}` : 'free in demo'}`;
+  $('#seconds-out').textContent = `${s} seconds · ${config.resolution} · ${config.demo === 'none' ? `video ${usd(config.prices.video[s])}` : 'free in demo'}`;
 }
 slider.addEventListener('input', () => { lengthLabel(); countWords(); });
 
@@ -147,11 +147,14 @@ function showPicks() {
   $('#say-row').hidden = $('#say-count').hidden = !t?.spoken;
   countWords();
 }
-const words = (s) => s.split(/\s+/).filter(Boolean).length;
+// Counted as core.wordCount does. No lookbehind: older iPhones cannot read it.
+const words = (s) => s.replace(/(\p{L})[،,؛;؟?!…]+(?=\p{L})/gu, '$1 ').replace(/(\p{L}{2})\.+(?=\p{L}{2})/gu, '$1 ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 function countWords() {
-  const limit = Math.floor(Number(form.elements.seconds.value) * config.wordsPerSecond), n = words($('#f-say').value);
-  $('#say-count').textContent = `${n} of ${limit} words for ${form.elements.seconds.value} seconds${n > limit ? '. Too long: shorten it or make the video longer.' : ''}`;
-  $('#say-count').classList.toggle('bad', n > limit);
+  const talk = Number(form.elements.seconds.value) - 2 * config.silence, n = words($('#f-say').value);
+  const least = Math.floor(talk * config.minWordsPerSecond), most = Math.floor(talk * config.wordsPerSecond);
+  const wrong = !n ? '' : n > most ? 'Too long: shorten it or make the video longer.' : n < least ? 'Too short: add words or make the video shorter.' : '';
+  $('#say-count').textContent = `${least} to ${most} words fit ${form.elements.seconds.value} seconds.${n ? ` You have ${n}.` : ''} ${wrong}`.trim();
+  $('#say-count').classList.toggle('bad', Boolean(wrong));
 }
 $('#f-say').addEventListener('input', countWords);
 $('#f-reuse').addEventListener('change', () => { showPicks(); price(); });
@@ -200,8 +203,8 @@ form.addEventListener('submit', async (e) => {
   try {
     say('Saving…');
     ({ job } = await api('/api/jobs', {
-      type: typeId, seconds: Number(get('seconds')), aspect: get('aspect'), description: get('description'), direction: get('direction'),
-      product: { language: get('language') }, notes: { character: get('character'), environment: get('environment') }, photos,
+      type: typeId, seconds: Number(get('seconds')), aspect: get('aspect'), camera: get('camera'), description: get('description'), direction: get('direction'),
+      product: { language: get('language') }, notes: { character: $('#more-person').hidden ? '' : get('character'), environment: get('environment') }, photos,
       presenter: Object.fromEntries(['sex', 'age', 'skin', 'head', 'outfit', 'nails'].filter((k) => !$(`#set-${k}`).hidden).map((k) => [k, chosen(k)])),
       place: $('#set-place').hidden ? '' : chosen('place'), reuse: $('#f-reuse').checked, say: $('#say-row').hidden ? '' : get('say'),
     }));
@@ -236,10 +239,11 @@ function layout() {
   shown = now;
   document.body.dataset.phase = now;
 }
-// Hand edits to the script that were never saved are not thrown away without asking.
+// Edits to the script or the facts that were never saved are not thrown away without asking.
 function keepEdits() {
   const area = $('#prompt');
-  return !area || !job?.script.prompt || area.value === job.script.prompt || confirm('Your unsaved changes to the script will be lost. Carry on?');
+  const changed = (area && job?.script.prompt && area.value !== job.script.prompt) || [...document.querySelectorAll('.facts input')].some((i) => i.value !== i.defaultValue);
+  return !changed || confirm('Your unsaved changes will be lost. Carry on?');
 }
 function newVideo(force) {
   if (force !== true && !keepEdits()) return;
@@ -302,17 +306,22 @@ function sheetCard(kind, s) {
     el('figcaption', {}, el('span', {}, title),
       s.preset || s.status !== 'ready' || kind !== 'character' ? null : el('button', { type: 'button', disabled: Boolean(s.saved), textContent: s.saved ? 'Saved for your next videos' : 'Use this person again', onclick: () => { if (keepEdits()) act('keep', {}).then(loadKept); } }),
       s.preset ? null : el('button', { type: 'button', disabled: busy, textContent: `${s.file ? 'Redraw' : 'Try'} the ${kind === 'environment' ? 'place' : 'presenter'}${s.file ? '' : ' again'}${cost}`, onclick: () => { if (keepEdits()) act('sheet', { kind }); } })),
+    s.setting && !busy && job.direct?.setting && s.setting !== job.direct.setting ? el('p', { className: 'hint' }, 'The place picture was made for another idea.') : null,
+    s.file && s.error ? el('p', { className: 'hint' }, `No new picture was made, so this one is kept: ${s.error}`) : null,
     s.preset ? null : el('p', { className: 'hint' }, 'The script is written again for the new picture.'));
 }
 
-// The timed lines and the spoken sentence, taken from the script itself.
+/** What each @Image number stands for, in the order the files are sent: product photos, presenter, place. */
+function plainNames(text) {
+  const names = [...job.photos.product.map(() => 'your product'), ...(job.sheets.character?.file ? ['the presenter'] : []), ...(job.sheets.environment?.file ? ['the place'] : [])];
+  return text.replace(/(?:the product in )?@Image(\d+)/gi, (all, n) => names[n - 1] ?? all).replace(/your product(?:(?:,| and) your product)+/g, 'your product').replace(/^./, (c) => c.toUpperCase());
+}
+// The timed lines, taken from the script itself.
 function summary(prompt) {
   const beats = [...prompt.matchAll(/^(\d+(?:\.\d+)?s to \d+(?:\.\d+)?s):\s*(.+)$/gm)];
-  const spoken = /exactly these words and nothing else: "([^"]+)"/.exec(prompt)?.[1];
-  if (!beats.length && !spoken) return null;
+  if (!beats.length) return null;
   return el('div', { className: 'beats' }, el('h3', {}, 'What happens in the video'),
-    el('ol', {}, ...beats.map(([, when, what]) => el('li', { dir: 'auto' }, el('strong', {}, when), ` ${what}`))),
-    spoken ? el('p', { dir: 'auto' }, el('strong', {}, 'Spoken: '), `“${spoken}”`) : null);
+    el('ol', {}, ...beats.map(([, when, what]) => el('li', { dir: 'auto' }, el('strong', {}, when), ` ${plainNames(what.replace(/^SHOT \d+\. /, ''))}`))));
 }
 
 // The waiting screen. One node is kept while the job waits, so its animation never restarts.
@@ -329,11 +338,9 @@ function waitingScreen(j) {
   const key = `${j.id}/${kind}`;
   if (waiting?.dataset.key !== key) {
     if (!started.has(key)) started.set(key, Date.now());
-    // The product in a viewfinder of the shape that was chosen, with a strip of film running under it.
-    const art = el('div', { className: 'reel', ariaHidden: 'true' },
-      el('div', { className: `finder ${shapeClass(j.aspect)}` }, el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' }),
-        el('i', { className: 'glint' }), el('i', { className: 'corners' }), el('span', { className: 'rec' }, kind === 'video' ? 'Filming' : 'Writing')),
-      el('div', { className: 'strip' }, el('div', {}, ...Array.from({ length: 16 }, () => el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' })))));
+    // The product on a phone screen of the shape that was chosen.
+    const art = el('div', { className: `finder ${shapeClass(j.aspect)}`, ariaHidden: 'true' }, el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' }),
+      el('span', { className: 'rec' }, kind === 'video' ? 'Filming' : 'Writing'));
     waiting = el('div', { className: `wait ${kind}` }, art,
       el('p', { className: 'now-step' }), el('ol', { className: 'progress' }, ...steps.map((s) => el('li', {}, el('span', {}, s)))),
       el('p', { className: 'clock' }), el('p', { className: 'hint' }, kind === 'video' ? 'This can take a few minutes. You can leave this page open and come back.' : 'Usually a minute or two. Nothing is filmed until you approve the price.'));
@@ -349,20 +356,58 @@ setInterval(() => {
   $('.clock', waiting).textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }, 500);
 
-// What was chosen for this video and by whom. Jev answers typed questions; it never writes the script.
+// What was chosen for this video, by the shop or for it.
 function decisions() {
-  const demo = config.demo === 'all';
-  const by = (name) => (name === 'you' ? 'Chosen by you' : name === 'order' ? 'Next in the list' : `Chosen by ${demo && name !== 'Jev' ? 'the demo' : name}`);
+  const by = (name) => (name === 'you' ? 'Chosen by you' : 'Chosen for you');
   const d = job.direct, s = job.script;
   const busy = job.video.status === 'submitting' || job.video.status === 'rendering' || s.status === 'working';
   const row = (what, value, note, extra) => el('li', {}, el('span', {}, what), el('strong', { dir: 'auto' }, value), note ? el('em', {}, note) : null, extra ?? null);
+  const use = (action, index) => el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Use this', title: 'Writes the script again. No picture or video is paid for.', onclick: () => { if (keepEdits()) act(action, { index }); } });
   const rows = [row('Kind of video', currentType().label, by(job.brief.pickedBy ?? 'you'))];
   if (d?.status === 'ready') {
-    rows.push(row('Filming style', config.styles[d.pattern] ?? 'The usual steps for this kind', d.pattern ? by(d.patternBy ?? 'Jev') : null,
+    if (d.idea) rows.push(row('Idea', d.idea, by(d.ideaBy)));
+    if (s.status === 'ready') (d.concepts ?? []).forEach((c, i) => { if (c.idea !== d.idea) rows.push(row('Other idea', c.idea, null, use('idea', i))); });
+    if (s.status === 'ready' && job.filming) rows.push(row('Camera', job.filming === 'tripod' ? 'On a tripod' : 'Handheld', by(['tripod', 'handheld'].includes(job.camera) ? 'you' : null)));
+    rows.push(row('What happens', config.styles[d.pattern] ?? 'The usual steps for this kind', d.pattern ? by(d.patternBy) : null,
       el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Try another', title: 'Writes the script again. No picture or video is paid for.', onclick: () => { if (keepEdits()) act('style', {}); } })));
   }
-  if (s.status === 'ready') rows.push(row('Claim check', s.violations.length ? `${s.violations.length} to fix` : 'Passed', `Checked by ${s.checkedBy ?? 'Jev'}`));
+  const L = job.lines;
+  const spoken = s.status === 'ready' ? /exactly these words and nothing else: "([^"]+)"/.exec(s.prompt)?.[1] : null;
+  // Typed by the shop, or changed by hand in the script: the script says what is said.
+  if (spoken && (L?.chosen == null || L.options[L.chosen].line !== spoken)) rows.push(row('Spoken line', spoken, by(job.say || L?.chosen != null ? 'you' : null)));
+  if (s.status === 'ready' && L?.chosen != null) {
+    L.options.forEach((o, i) => {
+      if (o.problems.length) return;
+      const picked = i === L.chosen;
+      if (picked && o.line !== spoken) return;
+      rows.push(row(picked ? 'Spoken line' : 'Other line', o.line, picked ? by(L.by) : o.how,
+        picked ? null : use('line', i)));
+    });
+  }
+  if (s.status === 'ready') rows.push(row('Claim check', s.violations.length ? `${s.violations.length} to fix` : 'Passed'));
   return el('section', { className: 'decisions', ariaLabel: 'Decisions' }, el('h3', {}, 'Decisions'), el('ul', {}, ...rows));
+}
+
+// What was read from the shop's text. A wrong price or fact is corrected here, before anything is paid.
+function understood() {
+  const d = job.direct, s = job.script, p = job.product;
+  const busy = ['submitting', 'rendering'].includes(job.video.status) || !['ready', 'failed'].includes(s.status);
+  const gaps = d?.unresolved ?? [];
+  const field = (key, label, max, hint) => el('label', { className: 'field' }, label, hint ? el('small', {}, hint) : null, el('input', { name: key, defaultValue: p[key] ?? '', maxLength: max, disabled: busy, dir: 'auto' }));
+  const error = el('p', { className: 'error', role: 'alert' });
+  const box = el('details', { className: 'facts', open: true }, el('summary', {}, 'What we understood'),
+    gaps.length ? el('ul', {}, ...gaps.map((x) => el('li', {}, x))) : null,
+    field('name', 'Product', 160), field('fact', 'Main fact', 300),
+    el('div', { className: 'row' }, field('size', 'Size', 300), field('price', 'Price', 80, 'Said only if you give one.')),
+    field('language', 'Spoken language', 60), error,
+    el('button', { type: 'button', disabled: busy, textContent: 'Save and rewrite', onclick: () => {
+      const facts = Object.fromEntries([...box.querySelectorAll('input')].map((i) => [i.name, i.value.trim()]));
+      error.textContent = !facts.name ? 'Give the product a name.' : !facts.language ? 'Say which language is spoken.' : '';
+      const area = $('#prompt');
+      if (error.textContent || (area && area.value !== s.prompt && !confirm('Your unsaved changes to the script will be lost. Carry on?'))) return;
+      act('facts', facts);
+    } }), el('p', { className: 'hint' }, 'Writes the script again. No picture or video is paid for.'));
+  return box;
 }
 
 // Checks ticked and panels opened survive a redraw.
@@ -389,7 +434,7 @@ function draw() {
   }
   const picked = el('p', { className: 'chips' }, el('span', {}, `${job.seconds} s · ${job.aspect ?? '9:16'} · ${config.resolution}`), el('span', {}, job.product.language));
   const d = job.direct;
-  const unknown = d?.status === 'ready' && d.unresolved.length ? el('details', { className: 'note' }, el('summary', {}, `Not said in your text (${d.unresolved.length})`), el('ul', {}, ...d.unresolved.map((x) => el('li', {}, x)))) : null;
+  const unknown = d?.photoUnusable && d.unresolved.length ? el('details', { className: 'note' }, el('summary', {}, `Not said in your text (${d.unresolved.length})`), el('ul', {}, ...d.unresolved.map((x) => el('li', {}, x)))) : null;
   if (d?.photoUnusable) {
     $('#result').replaceChildren(el('p', { className: 'alert' }, 'The photo does not show the product. Add a clear photo of it and make the script again. No image was paid for.'), ...(unknown ? [unknown] : []));
     return;
@@ -402,6 +447,7 @@ function draw() {
   let approveBar = null;
 
   if (s.status === 'failed') alerts.push(el('p', { className: 'alert' }, `The script failed: ${s.error}`), el('button', { type: 'button', onclick: () => act('script', {}), textContent: 'Write it again' }));
+  if (s.status === 'ready' && s.error) alerts.push(el('p', { className: 'alert' }, `The new script failed, so the earlier one is kept: ${s.error}`));
   if (s.status === 'ready') {
     const area = el('textarea', { rows: 12, value: s.prompt, readOnly: inFlight, id: 'prompt', spellcheck: false, dir: 'auto' });
     const approve = el('button', { type: 'button', className: again ? '' : 'primary', disabled: inFlight || s.violations.length > 0 || v.status === 'unknown',
@@ -415,7 +461,8 @@ function draw() {
       approve.disabled = inFlight || changed || s.violations.length > 0 || v.status === 'unknown';
       why.textContent = changed ? 'Save your changes first.' : s.violations.length ? 'Fix the points above first.' : `${job.seconds} s · ${config.resolution} · ${job.aspect ?? '9:16'}`;
     });
-    if (s.violations.length) alerts.push(el('div', { className: 'alert' }, el('strong', {}, 'Fix these first:'), el('ul', {}, ...s.violations.map((x) => el('li', {}, x)))));
+    if (s.violations.length) alerts.push(el('div', { className: 'alert' }, el('strong', {}, 'Fix these first:'), el('ul', {}, ...s.violations.map((x) => el('li', {}, x))),
+      s.unchecked ? el('button', { type: 'button', textContent: 'Check it again', onclick: () => { if (keepEdits()) act('script', { prompt: s.prompt }); } }) : null));
     script.push(summary(s.prompt), el('details', { open: s.violations.length > 0 }, el('summary', {}, 'Edit the script'),
       el('label', { htmlFor: 'prompt', className: 'hint' }, 'You can edit it. Changes are checked again before you can pay.'), area,
       el('div', { className: 'actions' }, save, el('button', { type: 'button', className: 'link', disabled: inFlight, textContent: 'Write a new script', onclick: () => { if (keepEdits()) act('script', {}); } }))));
@@ -429,18 +476,30 @@ function draw() {
         el('button', { type: 'button', textContent: 'I checked, let me try again', onclick: () => act('resolve', { action: 'acknowledge' }) }))));
   }
 
-  const work = [picked, decisions(), ...script, pictures, unknown];
+  // Every take was paid for, so the older ones stay within reach.
+  const old = job.takes ?? [];
+  const takes = old.length ? el('details', { className: 'note' }, el('summary', {}, `Earlier takes (${old.length})`),
+    el('ul', {}, ...old.map((t, i) => el('li', {}, el('a', { href: `/media/${job.id}/${t.file}`, download: `${job.type}-take-${i + 1}.${t.file.split('.').pop()}` }, `Download take ${i + 1}`), ` · ${t.seconds} s`)))) : null;
+  const work = [picked, understood(), decisions(), ...script, pictures];
   let out;
   if (inFlight) {
-    out = [waitingScreen(job), el('details', {}, el('summary', {}, 'Script and pictures'), ...work.filter(Boolean))];
+    out = [waitingScreen(job), takes, el('details', {}, el('summary', {}, 'Script and pictures'), ...work.filter(Boolean))];
   } else if (working(job) && s.status !== 'ready') {
-    out = [...alerts, decisions(), waitingScreen(job)];
+    out = [...alerts, decisions(), waitingScreen(job), takes];
   } else if (v.status === 'done') {
     const src = `/media/${job.id}/${v.file}`;
     const media = !v.file.endsWith('.mp4') ? el('img', { src, alt: 'Demo placeholder, no video was generated', className: `phone ${shapeClass(job.aspect)}` })
       : video?.getAttribute('src') === src ? video : el('video', { src, controls: true, playsInline: true, className: `phone ${shapeClass(job.aspect)}` });
     const note = el('input', { placeholder: 'What is wrong? (optional)', maxLength: 500, value: job.feedback?.note ?? '', ariaLabel: 'What is wrong with this take', dir: 'auto' });
     const rate = (verdict) => el('button', { type: 'button', ariaPressed: String(job.feedback?.verdict === verdict), textContent: verdict === 'good' ? 'Good to post' : 'Not right', onclick: () => act('feedback', { verdict, note: note.value }) });
+    const rejected = job.feedback?.verdict === 'bad';
+    const redo = el('button', { type: 'button', className: rejected ? 'primary' : '', textContent: 'Rewrite with this note', title: 'Writes the script again. No picture or video is paid for.', onclick: async () => {
+      const words = note.value.trim();
+      if (!words) { note.focus(); say('Write what is wrong first.', true); return; }
+      if (!keepEdits()) return;
+      await act('feedback', { verdict: 'bad', note: words });
+      if (job.feedback?.note === words) await act('script', { note: words });
+    } });
     const check = (c) => {
       const id = `${job.id}/${v.file}/${c}`;
       return el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: ticked.has(id), onchange: (e) => ticked[e.target.checked ? 'add' : 'delete'](id) }), ` ${c}`);
@@ -448,10 +507,10 @@ function draw() {
     out = [el('div', { className: `take ${job.aspect === '16:9' ? 'wide' : ''}` }, media,
       el('div', {}, el('div', { className: 'checklist' }, el('h3', {}, 'Check before posting'), ...currentType().checks.map(check),
         el('p', { className: 'hint' }, 'Turn on the AI-generated label when you post it.')),
-      note, el('div', { className: 'actions' }, rate('good'), rate('bad'), el('a', { href: src, download: `${job.type}.${v.file.split('.').pop()}`, className: 'button primary' }, 'Download')))),
-      ...alerts, el('details', {}, el('summary', {}, 'Script and pictures'), ...work.filter(Boolean)), approveBar];
+      note, el('div', { className: 'actions' }, rate('good'), rate('bad'), redo, el('a', { href: src, download: `${job.type}.${v.file.split('.').pop()}`, className: rejected ? 'button' : 'button primary' }, 'Download')))),
+      ...alerts, takes, el('details', {}, el('summary', {}, 'Script and pictures'), ...work.filter(Boolean)), approveBar];
   } else {
-    out = [...alerts, ...work, approveBar];
+    out = [...alerts, takes, ...work, approveBar];
   }
   $('#result').replaceChildren(...out.filter(Boolean)); // a bare null would print as "null"
   for (const d of $('#result').querySelectorAll('details')) if (opened.has(d.firstElementChild.textContent) && !s.violations?.length) d.open = opened.get(d.firstElementChild.textContent);
@@ -499,7 +558,6 @@ Object.assign(slider, { min: config.seconds.min, max: config.seconds.max, value:
 $('#shapes').replaceChildren(...config.aspects.map((a, i) => el('label', { className: 'shape' },
   el('input', { type: 'radio', name: 'aspect', value: a, checked: i === 0 }),
   el('span', {}, el('i', { className: shapeClass(a), ariaHidden: 'true' }), el('strong', {}, a), el('small', {}, SHAPES[a] ?? '')))));
-$('#quality').textContent = config.resolution;
 $('#person-picks').replaceChildren(picks('sex'), picks('age'));
 $('#place-picks').replaceChildren(picks('place'));
 $('#more-picks').replaceChildren(...['skin', 'head', 'outfit', 'nails'].map(picks));

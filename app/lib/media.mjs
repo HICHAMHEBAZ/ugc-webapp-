@@ -37,7 +37,7 @@ export function openrouter(key, doFetch = fetch) {
     async sheet({ prompt, refs }) {
       const json = await call('/api/v1/images', { model: IMAGE_MODEL, prompt, aspect_ratio: '16:9', resolution: '1K', input_references: refs.map(ref) });
       const b64 = json.data?.[0]?.b64_json;
-      if (!b64) throw Object.assign(new Error('OpenRouter returned no image.'), { maybeBilled: true });
+      if (typeof b64 !== 'string' || !b64) throw Object.assign(new Error('OpenRouter returned no image.'), { maybeBilled: true });
       return { bytes: Buffer.from(b64, 'base64'), cost: json.usage?.cost };
     },
     async submit({ prompt, refs, seconds, aspect = '9:16' }) {

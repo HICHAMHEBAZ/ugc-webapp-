@@ -91,7 +91,7 @@ test('the prompt numbers every reference in send order, covers the whole clip an
       assert.equal(times[0][0], 0);
       assert.equal(times.at(-1)[1], seconds);
       times.slice(1).forEach((t, i) => assert.equal(t[0], times[i][1]));
-      if (!TYPES[type].spoken) assert.ok(prompt.includes('No speech.'));
+      if (!TYPES[type].spoken) assert.ok(prompt.includes('Only the sounds below are heard.'));
     }));
 });
 
@@ -217,8 +217,14 @@ test('a clear refusal costs nothing', async () => {
 });
 
 test('the cap stops a video before anything is sent', async () => {
-  const { studio, sent, clean } = setup({ cap: 0.5 });
+  const low = setup({ cap: 0.5 });
+  assert.throws(() => low.studio.create(brief), { status: 402 }, 'not even a picture is drawn');
+  low.clean();
+  // Enough at the start; one more picture and it no longer is.
+  const { studio, sent, clean } = setup({ cap: 0.69 });
   const job = await ready(studio);
+  await studio.makeSheet(job.id, 'character').done;
+  await studio.writeScript(job.id).done;
   assert.throws(() => studio.generate(job.id, job.script.key), { status: 402 });
   assert.equal(sent.length, 0);
   assert.equal(job.video.status, 'idle');
