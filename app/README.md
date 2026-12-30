@@ -42,6 +42,8 @@ Every video gets a new invented adult (`lib/persona.mjs`), drawn as one sheet: f
       -> you read, edit, approve the price
       -> Muse Video 2 (720p, its only resolution), product photos + sheets as references
 
+A video of 9 or 10 seconds is written as 3 shots with hard cuts (shot 1 sets the scene, shot 2 is the close view, shot 3 is the result), still as one Muse request at the same price per second. Shorter videos are one continuous shot.
+
 The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they cannot spend or touch files.
 
 | File | What it holds |

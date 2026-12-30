@@ -2,7 +2,7 @@
 // files) and a JSON schema. The orchestrator is plain code in studio.mjs.
 import { CHARTERS, MODEL, compile } from './charters.mjs';
 import { PROMPT_MASTER } from './writer-rules.mjs';
-import { references, referenceMap, frame, framing, CAMERA_MOVES } from './core.mjs';
+import { references, referenceMap, frame, framing, CAMERA_MOVES, isMultiShot, SHOTS } from './core.mjs';
 import { TYPES } from './types.mjs';
 import { BANK } from './bank.mjs';
 import { isDarija, DARIJA_WRITER } from './darija.mjs';
@@ -100,7 +100,7 @@ export function createAgents(key, doFetch = fetch) {
       return ask({
         worker: 'orchestrator',
         text: [
-          `Format: ${type.label} (${type.bestFor}). Frame: ${frame(job.aspect)}. Length: ${job.seconds} seconds. ${type.spoken ? 'One short spoken line.' : 'No speech.'}`,
+          `Format: ${type.label} (${type.bestFor}). Frame: ${frame(job.aspect)}. Length: ${job.seconds} seconds${isMultiShot(job.seconds) ? `, filmed as ${SHOTS} shots joined by hard cuts: the idea is one short story told across them` : ''}. ${type.spoken ? 'One short spoken line.' : 'No speech.'}`,
           `In frame: ${{ person: 'one adult, with the face or head partly visible', hands: 'two hands, no face', none: 'no people' }[type.who]}.`,
           `The usual action for this format: ${type.shots({ ...type.defaults, line: job.say || '(a line the writer chooses)' }).map((s) => s[2]).join(' | ')}`,
           `Workers: character (draws who appears), environment (draws the place), writer (writes the video prompt).`,
@@ -140,14 +140,18 @@ export function createAgents(key, doFetch = fetch) {
     write({ job, images, lessons = [], problems = [] }) {
       const type = TYPES[job.type];
       const d = type.defaults;
+      const multi = isMultiShot(job.seconds);
+      const shots = multi
+        ? `exactly ${SHOTS} beats, one SHOT each, joined by hard cuts, in English. Shot 1 sets the scene, shot 2 is the closest view of the product in use, shot 3 is the result. Start each beat with its framing (wide, medium or close-up) and where the phone is, then one action finished inside the shot. Neighbouring shots differ clearly in distance or angle; a shot may move to another spot of the same room on the environment sheet. Product, cast, clothes and light never change. Any spoken line runs across the cuts. Never write the word SHOT or a number for it: code adds it.`
+        : `${job.seconds <= 5 ? 'exactly 2 beats, holding ONE main action for the whole clip,' : '2 or 3 beats'} in English.`;
       const spoken = type.spoken
         ? `spoken_line: at most ${Math.floor(job.seconds * 1.6)} words in the shop's language and dialect, from the shop's one fact. No "I tried", no invented customer, no number or benefit the shop did not give.`
         : 'spoken_line must be empty.';
       return ask({
         worker: 'writer', added: job.direct?.rules?.writer,
-        extra: `The clip lasts ${job.seconds} seconds, framed ${frame(job.aspect)}; compose for that shape. ${spoken}${type.spoken && isDarija(job.product.language) ? `\n${DARIJA_WRITER}\n` : ''} Write ${job.seconds <= 5 ? 'exactly 2 beats, holding ONE main action for the whole clip,' : '2 or 3 beats'} in English.
+        extra: `The clip lasts ${job.seconds} seconds, framed ${frame(job.aspect)}; compose for that shape. ${spoken}${type.spoken && isDarija(job.product.language) ? `\n${DARIJA_WRITER}\n` : ''} Write ${shots}
 Be concrete, and say each thing once. Aim for these lengths in characters: scene 400, layout 450, light 300, camera 250, behaviour 400, expression 300, movement 450, each beat 350, realism 250, sound 150.${framing(job) ? `\nFRAMING (code adds this line; every field must fit it): ${framing(job)} Describe only what this frame shows.${framing(job).includes('from the chin') ? ' No eyes, brows or gaze: in expression write only the mouth, jaw and neck.' : ''}` : ''}
-camera: where the phone is, its height, distance and what the frame holds. No movement words. camera_move: the one movement of the clip; never mention camera movement in any other field.
+camera: where the phone is, its height, distance and what the frame holds. No movement words.${multi ? ' With several shots, camera holds only what is true in all of them; each beat gives its own framing.' : ''} camera_move: the one movement of ${multi ? 'each shot' : 'the clip'}; never mention camera movement in any other field.
 left_hand and right_hand: the one job of that hand, starting with a verb, without timing, or empty if that hand is not in the picture. There are only these two hands.
 layout: the room from the environment sheet, each object's size and position in cm. light: natural daylight, its side, height, softness and what it does on skin, cloth, metal and wall. behaviour: posture, weight, shoulders, breathing, blinking, gaze, small natural imperfections. expression: eyes, brows, mouth, second by second. movement: how the product hangs, swings, settles and catches light, with gravity and contact. realism: phone capture, skin texture, hair strands, fabric creases, exposure, grain.\n\n${PROMPT_MASTER}\n\nMistakes made before. NEVER repeat them:\n${lessons.map((l) => `- ${l}`).join('\n') || '- none'}`,
         text: [
@@ -166,7 +170,7 @@ layout: the room from the environment sheet, each object's size and position in 
           job.direction ? `The shop asks: ${job.direction}` : '',
         ].filter(Boolean).join('\n'),
         images,
-        schema: obj({ scene: str, layout: str, light: str, camera: str, camera_move: { type: 'string', enum: Object.keys(CAMERA_MOVES) }, left_hand: str, right_hand: str, behaviour: str, expression: str, movement: str, realism: str, beats: list(2, 3), spoken_line: str, sound: str, not_in_video: list(0, 4) }),
+        schema: obj({ scene: str, layout: str, light: str, camera: str, camera_move: { type: 'string', enum: Object.keys(CAMERA_MOVES) }, left_hand: str, right_hand: str, behaviour: str, expression: str, movement: str, realism: str, beats: list(multi ? SHOTS : 2, SHOTS), spoken_line: str, sound: str, not_in_video: list(0, 4) }),
       });
     },
 

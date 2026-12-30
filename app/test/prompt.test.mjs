@@ -132,3 +132,18 @@ test('a rewrite that fails keeps the draft already written', async () => {
   assert.equal(script.status, 'ready', script.error);
   assert.match(script.prompt, /PRODUCT/);
 });
+
+test('over 8 seconds the script is several shots with hard cuts, otherwise one clip', () => {
+  const beats = ['Wide view, the chin lifts.', 'Close-up, the shoulders turn.', 'Medium view, a small nod.'];
+  for (const seconds of [4, 8, 9, 10]) {
+    for (const camera_move of ['still', 'push_in', 'handheld']) {
+      const j = job({ seconds }), prompt = core.assemblePrompt({ job: j, plan: plan({ beats, camera_move }) });
+      const multi = seconds > 8;
+      assert.equal(/3 shots joined by hard cuts/.test(prompt), multi);
+      assert.equal(/one continuous casual phone clip/.test(prompt), !multi);
+      assert.equal(/^CONTINUITY: /m.test(prompt), multi);
+      assert.equal((prompt.match(/^[\d.]+s to [\d.]+s: SHOT \d\. /gm) ?? []).length, multi ? 3 : 0);
+      assert.deepEqual(core.lint(j, prompt), []);
+    }
+  }
+});
