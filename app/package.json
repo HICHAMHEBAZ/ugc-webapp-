@@ -8,6 +8,7 @@
     "key": "node add-key.mjs",
     "codes": "node add-key.mjs --codes",
     "share-keys": "node share-keys.mjs",
+    "lock-secrets": "node lock-secrets.mjs",
     "test": "node --test"
   },
   "devDependencies": {

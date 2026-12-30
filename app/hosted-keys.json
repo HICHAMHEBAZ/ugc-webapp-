@@ -1,47 +1,5 @@
 [
  {
-  "name": "My shop",
-  "hash": "2121ca05a65de3c5db8a875eeee335b1e150ecff19a997b75340722ee6ed6696"
- },
- {
-  "name": "Admin",
-  "hash": "fcbff71c536af48ec3f56c02b9db59b4265f1664eef19f75dba52b66e5ea79fa"
- },
- {
-  "name": "Code 1",
-  "hash": "6e2e4ba1dadd43219f370f54d3c7c90573ef81e470adc9db15ed33efa64782ca",
-  "videos": 1,
-  "used": 0
- },
- {
-  "name": "Code 2",
-  "hash": "610cfa4ab3b90c1e639e4b787e4c82f173bfd54ce8d3b8d6b9f96d9ccc8d9e27",
-  "videos": 1,
-  "used": 0
- },
- {
-  "name": "Code 3",
-  "hash": "2f1b22fc20bbe3b276da10ea2b7fd946e1da4bfbb98ee1b8b0ede04524c0ef22",
-  "videos": 1,
-  "used": 0
- },
- {
-  "name": "Code 4",
-  "hash": "e7819ddc8f9a304570989c854defe0008ee42df9fa5ddf76055d8371ae0b28f8",
-  "videos": 1,
-  "used": 0
- },
- {
-  "name": "Code 5",
-  "hash": "2683429e3be6c336bfd4483aa775a8e9159448ab8e185fc43d672ac013292c21",
-  "videos": 1,
-  "used": 0
- },
- {
-  "name": "Me",
-  "hash": "2264f9b4fb8cb68aa913ddd29a8765a7af2edec85c62a22606c6673631fa66d1"
- },
- {
   "name": "Admin 2",
   "hash": "d89988c594c4cdea02fdfbe1a8cd9442e1c2fc360ab4ee8c4a936b45cd986c25"
  }

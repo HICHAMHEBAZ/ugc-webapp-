@@ -11,6 +11,7 @@ import { openrouter, demoMedia } from './lib/media.mjs';
 import { createAgents, demoAgents } from './lib/agents.mjs';
 import { createJev } from './lib/jev.mjs';
 import { createAccess, parseKeys } from './lib/access.mjs';
+import { open } from './lib/vault.mjs';
 import { randomBytes } from 'node:crypto';
 import { TYPES } from './lib/types.mjs';
 import { newPerson, CHOICES } from './lib/persona.mjs';
@@ -35,7 +36,7 @@ const PUBLIC = {
 const TYPE_OF = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4' };
 
 // With `access`, "/" is the public landing page and the studio, its data and its media need a key.
-export function createApp({ studio, demo, preset = false, access = null, contact = '', hosted = false }) {
+export function createApp({ studio, demo, preset = false, access = null, contact = '', hosted = false, unlock = null }) {
   const config = {
     demo, preset, choices: CHOICES, seconds: SECONDS, aspects: ASPECTS, resolution: RESOLUTION,
     styles: Object.fromEntries(BANK.map((e) => [e.id, e.title])),
@@ -135,6 +136,8 @@ export function createApp({ studio, demo, preset = false, access = null, contact
       if (access) {
         if (pathname === '/api/enter') {
           const { name, cookie } = access.enter(input.key);
+          // Locked secrets are opened by the first admin sign-in; the cookie is only handed out once that worked.
+          await unlock?.(input.key);
           return send(res, 200, { name }, { 'Set-Cookie': cookie });
         }
         if (pathname === '/api/leave') return send(res, 200, {}, { 'Set-Cookie': access.leave(req) });
@@ -184,25 +187,46 @@ export function createApp({ studio, demo, preset = false, access = null, contact
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const demoAll = process.argv.includes('--demo');
-  const key = demoAll ? '' : process.env.OPENROUTER_API_KEY;
-  const media = key ? openrouter(key) : demoMedia;
   const dir = process.env.UGC_DATA ?? join(root, demoAll ? 'data-demo' : 'data');
   // The root package.json (what a host runs) passes --hosted. Cloud Run sets K_SERVICE; HOSTED=1 does the same.
   const hosted = Boolean(process.argv.includes('--hosted') || process.env.HOSTED || process.env.K_SERVICE);
-  // With a database, the data folder is filled from it before anything reads it.
-  const cloud = cloudFrom(process.env, dir);
-  if (cloud) console.log(`Database: ${await cloud.restore()} files restored.`);
+  // With no OPENROUTER_API_KEY set, a copy from git waits for the admin key to open secrets.locked.json.
+  const vault = join(root, 'secrets.locked.json');
+  const sealed = !demoAll && !process.env.OPENROUTER_API_KEY && existsSync(vault) ? readFileSync(vault, 'utf8') : null;
+  const studio = {};
+  let cloud = null, access = null;
+  async function start(env) {
+    const key = demoAll ? '' : env.OPENROUTER_API_KEY;
+    // With a database, the data folder is filled from it before anything reads it.
+    const db = cloudFrom(env, dir);
+    if (db) console.log(`Database: ${await db.restore()} files restored.`);
+    Object.assign(studio, createStudio({
+      dir,
+      durable: db?.sync,
+      agents: key ? createAgents(key) : demoAgents,
+      media: key ? openrouter(key) : demoMedia,
+      persona: newPerson,
+      jev: key ? createJev(key) : null,
+      cap: parseCap(env.MAX_SPEND_USD),
+    }));
+    cloud = db;
+  }
+  let opening = null;
+  const unlock = sealed && ((typed) => opening ??= (async () => {
+    const secrets = open(sealed, typed);
+    if (!secrets) throw Object.assign(new Error('Sign in with the admin key first: it unlocks the studio.'), { status: 503 });
+    // A secret set on the host wins over the locked one.
+    await start({ ...secrets, ...Object.fromEntries(Object.entries(process.env).filter(([, v]) => v)) });
+    studio.useCodes?.(access);
+  })().catch((e) => {
+    opening = null;
+    if (e.status) throw e;
+    console.error('unlock', e.message, e.cause?.code ?? e.cause?.message ?? '');
+    throw Object.assign(new Error('Could not reach the database. Try again in a minute.'), { status: 503 });
+  }));
+  if (!sealed) await start(process.env);
   const keep = () => cloud?.sync().catch((e) => console.error('database', e.message));
-  const studio = createStudio({
-    dir,
-    durable: cloud?.sync,
-    agents: key ? createAgents(key) : demoAgents,
-    media,
-    persona: newPerson,
-    jev: key ? createJev(key) : null,
-    cap: parseCap(process.env.MAX_SPEND_USD),
-  });
-  const demo = key ? 'none' : 'all';
+  const demo = sealed || (!demoAll && process.env.OPENROUTER_API_KEY) ? 'none' : 'all';
   // AI Studio expects port 3000; Cloud Run says which one in PORT.
   const port = Number(process.env.PORT) || (hosted ? 3000 : 4321);
   // Demo mode gets a throwaway key so it can be tried without setting one up.
@@ -210,10 +234,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // A copy taken from git has no keys.json: it uses the fingerprints in hosted-keys.json. The ACCESS_KEYS secret overrides them.
   const file = join(root, 'keys.json'), shared = join(root, 'hosted-keys.json');
   const listed = parseKeys(process.env.ACCESS_KEYS || (!existsSync(file) && existsSync(shared) ? readFileSync(shared, 'utf8') : ''));
-  const access = createAccess({ file, listed, usedFile: join(dir, 'code-use.json'), hosted, extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
+  access = createAccess({ file, listed, usedFile: join(dir, 'code-use.json'), hosted, extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
   const address = hosted ? '0.0.0.0' : '127.0.0.1';
-  const app = createApp({ studio, demo, access, hosted, contact: process.env.CONTACT ?? '' });
-  if (cloud) {
+  const app = createApp({ studio, demo, access, hosted, unlock, contact: process.env.CONTACT ?? '' });
+  if (cloud || sealed) {
     // After each answer, and on a timer for work that finishes between requests.
     app.prependListener('request', (req, res) => res.on('finish', keep));
     setInterval(keep, 5000).unref();
