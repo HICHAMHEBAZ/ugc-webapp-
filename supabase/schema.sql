@@ -64,6 +64,33 @@ begin
     from private.studio_pieces s order by s.path, s.i offset greatest(p_offset, 0) limit least(greatest(p_limit, 1), 20);
 end $$;
 
+-- The hosted app's secrets (OPENROUTER_API_KEY, MAX_SPEND_USD, CONTACT), so the host only needs DB_SECRET.
+create table private.studio_config (name text primary key check (name ~ '^[A-Z_]+$'), value text not null);
+alter table private.studio_config enable row level security;
+
+create function public.studio_config(secret text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.check_secret(secret);
+  return coalesce((select jsonb_object_agg(c.name, c.value) from private.studio_config c), '{}'::jsonb);
+end $$;
+
+create function public.studio_config_set(secret text, p_values jsonb) returns int
+language plpgsql security definer set search_path = '' as $$
+declare written int;
+begin
+  perform private.check_secret(secret);
+  insert into private.studio_config (name, value) select e.key, e.value from jsonb_each_text(p_values) e
+  on conflict (name) do update set value = excluded.value;
+  get diagnostics written = row_count;
+  return written;
+end $$;
+
+revoke all on function public.studio_config(text) from public, authenticated;
+revoke all on function public.studio_config_set(text, jsonb) from public, authenticated;
+grant execute on function public.studio_config(text) to anon;
+grant execute on function public.studio_config_set(text, jsonb) to anon;
+
 revoke all on function private.check_secret(text) from public, anon, authenticated;
 revoke all on function public.studio_put(text, text, int, int, text, text, text, timestamptz) from public, authenticated;
 revoke all on function public.studio_get(text, text, int) from public, authenticated;

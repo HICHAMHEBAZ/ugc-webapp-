@@ -10,6 +10,9 @@ export const CHUNK = 900_000;
 /** Pieces per page when the copy is read back. */
 const PAGE = 5;
 const LEDGER = 'spend.json';
+// This project's address and publishable key. Both are safe in public: every function asks for DB_SECRET.
+export const SUPABASE_URL = 'https://csbdexiahaelzzaawruk.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_eQ_AYheKC-046qKHV7Ie6Q_N2a8wjuf';
 
 export function createCloud({ url, key, secret, dir, fetchFn = fetch }) {
   const base = `${url.replace(/\/+$/, '')}/rest/v1/rpc`;
@@ -104,13 +107,15 @@ export function createCloud({ url, key, secret, dir, fetchFn = fetch }) {
     return seen.size;
   }
 
-  return { sync, restore };
+  /** The hosted app's secrets, kept in the database so only DB_SECRET is typed into the host. */
+  const config = () => call('studio_config', {});
+  const setConfig = (values) => call('studio_config_set', { p_values: values });
+
+  return { sync, restore, config, setConfig };
 }
 
 /** Null when the app has no database: it then keeps everything on its own disk, as on a laptop. */
-export function cloudFrom(env, dir) {
-  const url = env.SUPABASE_URL, key = env.SUPABASE_KEY, secret = env.DB_SECRET;
-  if (!url && !key && !secret) return null;
-  if (!url || !key || !secret) throw new Error('The database needs all three: SUPABASE_URL, SUPABASE_KEY and DB_SECRET.');
-  return createCloud({ url, key, secret, dir });
+export function cloudFrom(env, dir, fetchFn) {
+  if (!env.DB_SECRET) return null;
+  return createCloud({ url: env.SUPABASE_URL || SUPABASE_URL, key: env.SUPABASE_KEY || SUPABASE_KEY, secret: env.DB_SECRET, dir, fetchFn });
 }
