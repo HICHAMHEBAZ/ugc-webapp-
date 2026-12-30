@@ -12,5 +12,6 @@ Checked in demo mode at 1440, 375 and 320 px. No paid call. Screen reader, keybo
 | 5 | The check list gave no progress | fixed: "1 of 4 checked" |
 | 6 | The floating Pause button covered the footer text | fixed: it hides while the footer is on screen |
 
-Left alone: the landing page layout, which follows design/reference. Its emoji pills, watermarks and sparks go against
-Impeccable's defaults and stay because the reference asks for them.
+Landing page, restyled afterwards: design/reference is no longer the target (user, 30 December 2026). Logic and layering kept;
+emoji, sparks, doodles, gradient text and gradient backgrounds removed, cards 16px with one elevation each, prices as short
+lists. Checked at 1440, 375 and 320px. The Impeccable detector was not run.
