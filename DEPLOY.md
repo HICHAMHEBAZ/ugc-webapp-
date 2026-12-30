@@ -1,17 +1,24 @@
 # Publishing through Google AI Studio
 
-AI Studio runs the app on Cloud Run. The disk there is emptied on every restart, so the app copies its data to Firestore.
+AI Studio runs the app on Cloud Run. The disk there is emptied on every restart, so the app copies its data to a Supabase database.
 
 ## Once
 
 1. AI Studio, Build mode: "+" then "Import from GitHub", choose this repository. It starts with `npm start`.
-2. Ask the assistant there to add a Firestore database. It writes `firebase-applet-config.json`. Keep that file, and do not let it change the app's code.
-3. Firebase console, Authentication: turn on Email/Password, then add the user `studio-server@ugc-studio.app` with a long password of your own.
-4. Firebase console, Firestore, Rules: paste `firestore.rules` from this folder and publish the rules.
-5. AI Studio, Settings, Secrets: add `DB_EMAIL` (the address above), `DB_PASSWORD`, `OPENROUTER_API_KEY`, `MAX_SPEND_USD`, and `CONTACT` if wanted. Leave `ACCESS_KEYS` out: it would replace the keys in `app/hosted-keys.json`.
-6. Publish.
+2. AI Studio, Settings, Secrets: add `SUPABASE_URL`, `SUPABASE_KEY` (the publishable key), `DB_SECRET`, `OPENROUTER_API_KEY`, `MAX_SPEND_USD`, and `CONTACT` if wanted. Leave `ACCESS_KEYS` out: it would replace the keys in `app/hosted-keys.json`.
+3. Publish.
 
-After publishing, the logs should say `Database: N files restored.` If they say the sign-in failed, the password or step 3 is wrong.
+After publishing, the logs should say `Database: N files restored.` (0 the first time). `wrong database secret` means `DB_SECRET` does not match the database.
+
+## The database
+
+`supabase/schema.sql` makes it. In a new project: run that file in the SQL editor, make a long random `DB_SECRET`, and store its fingerprint:
+
+```sql
+insert into private.studio_secret (hash) values (sha256(convert_to('your DB_SECRET', 'UTF8')));
+```
+
+To change the secret later: delete the row, insert the new one, and update the AI Studio secret.
 
 ## Updating a published app
 
@@ -25,10 +32,10 @@ Google's Starter Tier pages (read 30 December 2026) give these reasons:
 - 10 apps are already published. Unpublish one first; its address is then free for anyone to claim.
 - A custom domain, or a Google service outside the free tier.
 
-The app itself only calls Firebase sign-in and Firestore, both part of the free tier.
+The app itself calls no paid Google service: its database is on Supabase.
 
 ## Limits to know
 
 - One instance only. The free Starter tier already allows just one. On a paid project set "max instances" to 1, or two copies will overwrite each other's spending record.
-- Free Firestore holds about 1 GiB. A video takes a few MB, so a few hundred videos fit.
+- A free Supabase database holds 500 MB. A video takes a few MB, so about a hundred videos fit. A free project is also paused after a week without use; restore it from the Supabase dashboard before showing the app.
 - Cloud Run can pause a service between requests. A video still rendering is picked up again when someone opens the page.

@@ -190,7 +190,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // The root package.json (what a host runs) passes --hosted. Cloud Run sets K_SERVICE; HOSTED=1 does the same.
   const hosted = Boolean(process.argv.includes('--hosted') || process.env.HOSTED || process.env.K_SERVICE);
   // With a database, the data folder is filled from it before anything reads it.
-  const cloud = cloudFrom(process.env, join(root, '..', 'firebase-applet-config.json'), dir);
+  const cloud = cloudFrom(process.env, dir);
   if (cloud) console.log(`Database: ${await cloud.restore()} files restored.`);
   const keep = () => cloud?.sync().catch((e) => console.error('database', e.message));
   const studio = createStudio({

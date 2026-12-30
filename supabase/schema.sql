@@ -1,0 +1,73 @@
+-- The app's copy of its data folder. Nothing here is reachable except through the three functions below,
+-- and each of them refuses a caller who does not send the app's secret (only its SHA-256 is kept).
+-- The warnings Supabase shows for "security definer function callable by anon" are meant: the secret is the lock.
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+
+create table private.studio_secret (hash bytea primary key);
+create table private.studio_pieces (
+  path text not null,
+  i int not null check (i >= 0),
+  n int not null check (n >= 1),
+  v text not null,
+  data bytea not null,
+  updated_at timestamptz not null default clock_timestamp(),
+  primary key (path, i)
+);
+alter table private.studio_secret enable row level security;
+alter table private.studio_pieces enable row level security;
+
+create function private.check_secret(secret text) returns void
+language plpgsql set search_path = '' as $$
+begin
+  if not exists (select 1 from private.studio_secret s where s.hash = sha256(convert_to(coalesce(secret, ''), 'UTF8'))) then
+    raise exception 'wrong database secret' using errcode = '28000';
+  end if;
+end $$;
+
+-- guard 'none': always write. 'new': only if the piece does not exist. 'same': only if unchanged since `p_expect`.
+create function public.studio_put(secret text, p_path text, p_i int, p_n int, p_v text, p_data text, p_guard text default 'none', p_expect timestamptz default null)
+returns timestamptz language plpgsql security definer set search_path = '' as $$
+declare written timestamptz;
+begin
+  perform private.check_secret(secret);
+  if p_guard = 'new' then
+    insert into private.studio_pieces (path, i, n, v, data) values (p_path, p_i, p_n, p_v, decode(p_data, 'base64'))
+    on conflict (path, i) do nothing returning updated_at into written;
+  elsif p_guard = 'same' then
+    update private.studio_pieces set n = p_n, v = p_v, data = decode(p_data, 'base64'), updated_at = clock_timestamp()
+    where path = p_path and i = p_i and updated_at = p_expect returning updated_at into written;
+  elsif p_guard = 'none' then
+    insert into private.studio_pieces (path, i, n, v, data) values (p_path, p_i, p_n, p_v, decode(p_data, 'base64'))
+    on conflict (path, i) do update set n = excluded.n, v = excluded.v, data = excluded.data, updated_at = clock_timestamp()
+    returning updated_at into written;
+  end if;
+  if written is null then
+    raise exception 'the record was changed by another copy of the app' using errcode = '40001';
+  end if;
+  return written;
+end $$;
+
+create function public.studio_get(secret text, p_path text, p_i int)
+returns table (v text, updated_at timestamptz) language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.check_secret(secret);
+  return query select s.v, s.updated_at from private.studio_pieces s where s.path = p_path and s.i = p_i;
+end $$;
+
+create function public.studio_list(secret text, p_offset int default 0, p_limit int default 5)
+returns table (path text, i int, n int, v text, data text, updated_at timestamptz)
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.check_secret(secret);
+  return query select s.path, s.i, s.n, s.v, encode(s.data, 'base64'), s.updated_at
+    from private.studio_pieces s order by s.path, s.i offset greatest(p_offset, 0) limit least(greatest(p_limit, 1), 20);
+end $$;
+
+revoke all on function private.check_secret(text) from public, anon, authenticated;
+revoke all on function public.studio_put(text, text, int, int, text, text, text, timestamptz) from public, authenticated;
+revoke all on function public.studio_get(text, text, int) from public, authenticated;
+revoke all on function public.studio_list(text, int, int) from public, authenticated;
+grant execute on function public.studio_put(text, text, int, int, text, text, text, timestamptz) to anon;
+grant execute on function public.studio_get(text, text, int) to anon;
+grant execute on function public.studio_list(text, int, int) to anon;

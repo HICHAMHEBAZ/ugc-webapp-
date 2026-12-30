@@ -9,7 +9,7 @@ import { refuseNote } from '../lib/persona.mjs';
 import { parseCap, assemblePrompt, MAX_PROMPT, riskyWords } from '../lib/core.mjs';
 import { isDarija, checkDarija } from '../lib/darija.mjs';
 import { createStudio } from '../lib/studio.mjs';
-import { createCloud } from '../lib/cloud.mjs';
+import { cloudAt, fakeSupabase } from './support/fake-db.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
 
@@ -74,35 +74,20 @@ test('a damaged job file does not stop the others', async () => {
 });
 
 test('two copies of the app cannot both write the spending record', async () => {
-  const docs = new Map();
-  let clock = 0;
-  const json = (body, status = 200) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
-  const fetchFn = async (url, init = {}) => {
-    const u = new URL(url);
-    if (u.host.startsWith('identity')) return json({ idToken: 't', expiresIn: '3600' });
-    if (init.method !== 'PATCH') return json({ documents: [...docs.values()] });
-    const id = u.pathname.split('/').pop(), now = docs.get(id);
-    const since = u.searchParams.get('currentDocument.updateTime');
-    if ((since && now?.updateTime !== since) || (u.searchParams.get('currentDocument.exists') === 'false' && now)) return json({ error: 'precondition' }, 400);
-    const doc = { ...JSON.parse(init.body), updateTime: String(++clock) };
-    docs.set(id, doc);
-    return json(doc);
-  };
-  const make = (dir) => createCloud({ apiKey: 'k', projectId: 'p', email: 'e', password: 'x', dir, fetchFn });
+  const db = fakeSupabase();
   const one = fresh(), two = fresh();
   writeFileSync(join(one, 'spend.json'), '[]');
-  await make(one).sync();
-  const a = make(one), b = make(two);
+  await cloudAt(one, db).sync();
+  const a = cloudAt(one, db), b = cloudAt(two, db);
   await a.restore(); await b.restore();
   writeFileSync(join(one, 'spend.json'), '[1]');
   writeFileSync(join(two, 'spend.json'), '[2]');
   await a.sync();
-  await assert.rejects(b.sync(), /precondition/);
+  await assert.rejects(b.sync(), /another copy/);
 
   // A record that cannot be read back whole must not turn into "nothing spent".
-  const doc = [...docs.values()][0];
-  doc.fields.v.stringValue = 'wrong';
-  await assert.rejects(make(fresh()).restore(), /spending record/);
+  [...db.docs.values()][0].v = 'wrong';
+  await assert.rejects(cloudAt(fresh(), db).restore(), /spending record/);
 });
 
 test('Darija: everyday words pass, the short names count, and saving again does not clear a flag', async () => {

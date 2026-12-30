@@ -9,7 +9,7 @@ import * as core from '../lib/core.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { createApp } from '../server.mjs';
 import { addKey, createAccess } from '../lib/access.mjs';
-import { createCloud } from '../lib/cloud.mjs';
+import { cloudAt, fakeSupabase } from './support/fake-db.mjs';
 import { createAgents, demoAgents } from '../lib/agents.mjs';
 import { refuseNote, showsChild } from '../lib/persona.mjs';
 import { openrouter } from '../lib/media.mjs';
@@ -106,23 +106,11 @@ test('P6 an answer that arrived and may be billed is never counted as free', asy
 
 test('P7 the database accepts payments again after a lost answer', async () => {
   await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 4 }), async (writes) => {
-    const docs = new Map(); let t = 0, lose = false;
-    const reply = (b, status = 200) => ({ ok: status < 300, status, json: async () => b, text: async () => JSON.stringify(b) });
-    const fetchFn = async (url, i = {}) => {
-      const u = new URL(url);
-      if (u.host.startsWith('identity')) return reply({ idToken: 't', expiresIn: '3600' });
-      const k = u.pathname.split('/').pop(), cur = docs.get(k);
-      if ((i.method ?? 'GET') === 'GET') return cur ? reply(cur) : reply({}, 404);
-      const want = u.searchParams.get('currentDocument.updateTime');
-      if ((want && cur?.updateTime !== want) || (u.searchParams.get('currentDocument.exists') === 'false' && cur)) return reply({ error: 'precondition' }, 400);
-      docs.set(k, { ...JSON.parse(i.body ?? '{}'), updateTime: String(++t) });
-      if (lose) { lose = false; throw new Error('socket hang up'); }
-      return reply(docs.get(k));
-    };
-    const dir = temp(), cloud = createCloud({ apiKey: 'k', projectId: 'p', email: 'e', password: 'x', dir, fetchFn });
+    const db = fakeSupabase(), dir = temp(), cloud = cloudAt(dir, db);
     for (let n = 0; n < writes; n++) { writeFileSync(join(dir, 'spend.json'), JSON.stringify(Array(n).fill(0))); await cloud.sync(); }
-    writeFileSync(join(dir, 'spend.json'), '["paid"]'); lose = true;
+    writeFileSync(join(dir, 'spend.json'), '["paid"]'); db.state.loseAnswer = true;
     await cloud.sync().catch(() => {});
+    writeFileSync(join(dir, 'spend.json'), '["paid","again"]');
     await cloud.sync();
   }), { numRuns: 4 });
 });
