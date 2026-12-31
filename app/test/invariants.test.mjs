@@ -1,6 +1,6 @@
 import { fit } from '../lib/core.mjs';
 import { YELLI } from '../presets/yelli-girl.mjs';
-import { CHARTERS, compile, narrow, MAX_ADDED } from '../lib/charters.mjs';
+import { CHARTERS, compile } from '../lib/charters.mjs';
 import { runDag } from '../lib/orchestrator.mjs';
 import { lintSheet, cleanSheet, productWords } from '../lib/core.mjs';
 import { demoMedia } from '../lib/media.mjs';
@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as core from '../lib/core.mjs';
 import { TYPES } from '../lib/types.mjs';
+import { presetsFor } from '../lib/presets.mjs';
 import { openrouter } from '../lib/media.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
@@ -307,14 +308,14 @@ test('Jev: only an explicit low answer passes a rule', async () => {
 
 test('beats never carry two timestamps or doubled punctuation', async () => {
   const job = { type: 'jewelry', seconds: 8, product: { name: 'ring', language: 'English' }, sheets: {}, photos: { product: [] } };
-  const plan = { product_lock: 'silver', scene: 's', camera: 'c', beats: ['0.0-2.7 s: it turns.', '2.7s to 8s: it rests'], spoken_line: '', sound: 'quiet..' };
+  const plan = { product_lock: 'silver', scene: 's', camera: 'c', beats: ['0.0-2.7 s: it turns.', '2.7s to 8s: it rests'], spoken_line: 'Look at this one.', sound: 'quiet..' };
   const out = assemblePrompt({ job, plan });
-  assert.ok(out.includes('0s to 4s: it turns.'), out);
+  assert.ok(out.includes('0s to 4s: SHOT 1. it turns.'), out);
   assert.ok(!/\.\.|: \d+(\.\d+)?-\d/.test(out), out);
 });
 
 const lintJob = { type: 'jewelry', seconds: 8, product: { description: 'silver hoop', name: 'silver hoop', size: 'hoop 1.5 cm; chain 50 cm', language: 'English' }, photos: { product: ['p.jpg'] }, sheets: { character: { file: 'c.png' }, environment: { file: 'e.png' } } };
-const plan = { scene: 'a workbench by a window', camera: 'phone on a tripod', beats: ['The head turns.', 'A fingertip rises.'], spoken_line: '', sound: 'a soft rustle', not_in_video: ['chain'] };
+const plan = { scene: 'a workbench by a window', camera: 'phone on a tripod', beats: ['The head turns.', 'A fingertip rises.'], spoken_line: 'Look at this one.', sound: 'a soft rustle', not_in_video: ['chain'] };
 const good = assemblePrompt({ job: lintJob, plan });
 // Every defect a run of this app has produced, as a way to damage a good script.
 const DEFECTS = {
@@ -402,17 +403,6 @@ test('lessons stay bounded and unique whatever the learner returns', async () =>
     assert.ok(out.length <= MAX_LESSONS);
     assert.ok(out.every((l) => l.rule && l.rule.length <= MAX_LESSON));
     assert.equal(new Set(out.map((l) => l.id)).size, out.length);
-  }));
-});
-
-test('whatever the orchestrator agent asks, every fixed rule stays and its additions are bounded', async () => {
-  const junk = fc.oneof(fc.string({ maxLength: 400 }), fc.constant(null), fc.integer());
-  const added = fc.oneof(fc.record({ do: fc.array(junk, { maxLength: 9 }), dont: fc.array(junk, { maxLength: 9 }) }), fc.constant(undefined), junk);
-  await fc.assert(fc.property(fc.constantFrom(...Object.keys(CHARTERS)), added, (name, extra) => {
-    const out = compile(name, extra);
-    assert.ok(out.startsWith(compile(name)), 'the fixed charter comes first, unchanged');
-    const n = narrow(extra);
-    assert.ok(n.do.length <= MAX_ADDED && n.dont.length <= MAX_ADDED && [...n.do, ...n.dont].every((r) => r.length <= 160));
   }));
 });
 
@@ -545,7 +535,10 @@ test('another filming style is a different pattern, a new script, and no video',
   await studio.run(job.id);
   const seen = [job.direct.pattern];
   for (let i = 0; i < 3; i++) { await studio.restyle(job.id).done; seen.push(job.direct.pattern); assert.equal(job.script.status, 'ready'); }
-  assert.equal(new Set(seen.slice(1)).size, 3);
+  const ways = presetsFor(job).length;
+  assert.ok(ways >= 2);
+  assert.equal(new Set(seen).size, Math.min(4, ways), 'every way is shown before one comes back');
+  for (let i = 1; i < seen.length; i++) assert.notEqual(seen[i], seen[i - 1]);
   assert.equal(sent.length, 0);
   clean();
 });

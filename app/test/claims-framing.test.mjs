@@ -23,7 +23,7 @@ const talking = (care) => ({ type: 'talking_creator', seconds: 10, aspect: '9:16
 async function asked(care) {
   let sent = '';
   const agents = createAgents('k', async (url, init) => { sent += init.body; throw new Error('stop'); });
-  await assert.rejects(async () => agents.write({ job: talking(care), images: [] }));
+  await assert.rejects(async () => agents.lines({ job: talking(care) }));
   return sent;
 }
 

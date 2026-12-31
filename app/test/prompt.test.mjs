@@ -17,7 +17,7 @@ const job = (over = {}) => ({
 });
 const plan = (over = {}) => ({
   scene: 'By a window.', camera: 'Phone on a tripod 45 cm from the collar.',
-  beats: ['The shoulders turn.', 'The chin lifts.'], spoken_line: '', sound: 'a soft rustle', ...over,
+  beats: ['The shoulders turn.', 'The chin lifts.'], spoken_line: 'Look at this one.', sound: 'a soft rustle', ...over,
 });
 const line = (prompt, key) => prompt.split('\n').find((l) => l.startsWith(`${key}: `)) ?? '';
 
@@ -32,16 +32,21 @@ test('every part of the size is kept whole, or left out whole', async () => {
   for (const p of size.replace(/\.$/, '').split('; ')) assert.ok(long.includes(p), `half a part: ${p}`);
 });
 
-test('the sound line says each thing once, whatever the writer repeats', async () => {
+test('the sound lines say each thing once, whatever the writer repeats', async () => {
   const bit = fc.constantFrom('quiet room', 'Room tone of a still bathroom:', 'Quiet kitchen room tone', 'no speech', 'No speech.', 'no music', 'No voice, no music.', 'with', 'with no voice', 'a soft knock on wood', 'Cloth rustles', ',', '.', 'and');
   await fc.assert(fc.property(fc.array(bit, { maxLength: 8 }), (bits) => {
-    const out = line(core.assemblePrompt({ job: job(), plan: plan({ sound: bits.join(' ') }) }), 'SOUND');
-    assert.equal(out.match(/quiet room/gi).length, 1, out);
-    assert.equal(out.match(/no music/gi).length, 1, out);
-    assert.ok(!/speech|voice|room tone/i.test(out), out);
-    assert.ok(!/[,;:]\s*[.,;:]|\.\./.test(out), out);
-    assert.ok(!/quiet room, [A-Z]/.test(out), out);
-    assert.ok(!/\b(with|and)\. No music/.test(out), out);
+    const prompt = core.assemblePrompt({ job: job({ scenes: { ambient: bits.join(' '), shots: [] } }), plan: plan({ sound: bits.join(' ') }) });
+    // The code's own words about how loud the sounds are, after what the writer gave.
+    const given = (key) => line(prompt, key).replace(/, low under the voice from the first frame to the last( and across the cuts)?/, '').replace(' Each sound lands exactly when the action is seen, close and dry, quieter than the voice.', '');
+    for (const out of [given('AMBIENT'), given('SFX')]) {
+      assert.ok(out, prompt);
+      assert.ok(!/speech|voice|room tone/i.test(out), out);
+      assert.ok(!/[,;:]\s*[.,;:]|\.\./.test(out), out);
+      assert.ok(!/\b(with|and)\./.test(out), out);
+    }
+    assert.equal(line(prompt, 'AMBIENT').match(/quiet room/gi).length, 1);
+    assert.equal(line(prompt, 'AMBIENT').match(/no music/gi).length, 1);
+    assert.ok(!/quiet room/i.test(line(prompt, 'SFX')));
   }));
 });
 
@@ -118,12 +123,13 @@ async function scripted(write) {
   return made.script;
 }
 
-test('missing detail asks for a rewrite but never blocks the script', async () => {
+test('missing detail asks for a rewrite, and what the video model would have to guess blocks filming', async () => {
   let calls = 0;
   const script = await scripted(async ({ job: j }) => { calls++; return demoAgents.write({ job: j }); });
-  assert.equal(calls, 3);
+  assert.equal(calls, 2, 'the same plan again ends the rewriting');
   assert.equal(script.status, 'ready');
-  assert.deepEqual(script.violations, []);
+  assert.ok(script.violations.length);
+  assert.ok(script.violations.every((v) => /would guess it|half silent/.test(v)), script.violations.join());
 });
 
 test('a rewrite that fails keeps the draft already written', async () => {
@@ -138,7 +144,7 @@ test('over 8 seconds the script is several shots with hard cuts, otherwise one c
   for (const seconds of [4, 8, 9, 10]) {
     for (const filming of ['tripod', 'handheld']) {
       const j = job({ seconds, filming }), prompt = core.assemblePrompt({ job: j, plan: plan({ beats }) });
-      const multi = seconds > 8;
+      const multi = seconds >= 6;
       assert.equal(/3 shots joined by hard cuts/.test(prompt), multi);
       assert.equal(/one continuous casual phone clip/.test(prompt), !multi);
       assert.equal(/^CONTINUITY: /m.test(prompt), multi);

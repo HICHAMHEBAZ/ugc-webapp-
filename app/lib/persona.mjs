@@ -1,10 +1,14 @@
-// A new invented adult for every job, on a sheet laid out like the first presenter's: front, back, large face.
+// A new invented adult for every job, on a sheet of three views: front from the shoulders down, back, large face.
+// The face is on the sheet once, large, so the video model has one face to copy and not a small second one.
 // Code writes the prompt, not an agent, so the people really differ and every sheet has the same layout.
 import { randomInt } from 'node:crypto';
 import { PHOTO_LOOK } from './core.mjs';
 
+/** Where everyone who is drawn comes from. The shop's words choose the rest. */
+export const ORIGIN = 'Mediterranean North African';
+
 const COMMON = {
-  skin: ['fair skin with freckles', 'light olive skin', 'warm medium skin', 'tan sun-touched skin', 'medium-brown skin', 'deep brown skin'],
+  skin: ['light olive skin', 'light beige skin with a few freckles', 'olive skin', 'warm golden skin', 'tan sun-touched skin', 'warm light-brown skin'],
   eyes: ['dark brown eyes', 'light brown eyes', 'hazel eyes', 'green-brown eyes', 'deep-set black-brown eyes'],
   face: ['oval face, straight nose', 'round face with full cheeks', 'square jaw, broad nose', 'long face with high cheekbones', 'heart-shaped face with a small chin', 'strong nose with a slight bump, wide mouth'],
   mark: ['a small mole on one cheek', 'slightly uneven front teeth', 'a few blemishes on the forehead', 'soft under-eye shadows', 'a beauty mark above the lip', 'one dimple deeper than the other'],
@@ -125,11 +129,11 @@ export function newPerson({ who = 'person', type = '', note = '', wish: asked = 
   // A button the shop pressed is kept: words that say otherwise are passed on without claiming to win.
   const against = (c.sex === 'man' && named(words) === 'woman') || (c.sex === 'woman' && named(words) === 'man')
     || (c.head === 'hair' && COVERED.test(words)) || (c.head === 'hijab' && /\bhair|cheveux|شعر/i.test(words)) || (Boolean(c.outfit) && SAID.clothes.test(words));
-  const wish = !words ? '' : ` The shop ${against ? `also says: ${words}. Where this differs from a detail above, keep the detail above.` : `asks for this, and it wins over any detail above except age: ${words}.`} The person is an adult of 20 or older.`;
+  const wish = !words ? '' : ` The shop ${against ? `also says: ${words}. Where this differs from a detail above, keep the detail above.` : `asks for this, and it wins over any detail above except age and origin: ${words}.`} The person is an adult of 20 or older.`;
   const real = `${PHOTO_LOOK} Plain light wall behind. Natural skin with visible pores, fine hairs and small imperfections, real fabric weave and creases. Unretouched photograph, clean plain backdrop to every edge.`;
 
   if (who === 'hands') {
-    const description = `Hands of an adult ${sex} aged ${years}, ${[skin, NAILS[c.nails ?? 'natural']].filter(Boolean).join(', ')}, bare fingers and wrists.${wish}`;
+    const description = `Hands of a ${ORIGIN} adult ${sex} aged ${years}, ${[skin, NAILS[c.nails ?? 'natural']].filter(Boolean).join(', ')}, bare fingers and wrists.${wish}`;
     return { description, prompt: `Photorealistic hand reference sheet, one wide image with three equal panels side by side showing the same two hands: top view, a relaxed holding grip, side view. ${description} Exactly two hands with five fingers each in every panel. ${real}` };
   }
 
@@ -142,9 +146,9 @@ export function newPerson({ who = 'person', type = '', note = '', wish: asked = 
     sex === 'man' ? unless('beard', () => pick(set.beard)) : '', pick(COMMON.mark), unless('build', () => pick(COMMON.build))].filter(Boolean).join(', ');
   const clothes = type === 'clothing_tryon' ? TRY_ON_BASE
     : c.outfit ? pick(set.outfit[c.outfit]) : SAID.clothes.test(note) ? '' : pick(Object.values(set.outfit).flat());
-  const description = `Invented adult ${sex} aged ${years}: ${look}. ${clothes ? `Wears ${clothes}. ` : ''}${COVERED.test(`${hair} ${words}`) && c.head !== 'hair' ? 'Bare wrists and fingers.' : 'Bare ears, neck, wrists and fingers.'} Resting face: calm, a hint of a smile.${wish}`;
+  const description = `Invented ${ORIGIN} adult ${sex} aged ${years}: ${look}. ${clothes ? `Wears ${clothes}. ` : ''}${COVERED.test(`${hair} ${words}`) && c.head !== 'hair' ? 'Bare wrists and fingers.' : 'Bare ears, neck, wrists and fingers.'} Resting face: calm, a hint of a smile.${wish}`;
   return {
     description,
-    prompt: `Photorealistic character reference sheet, one wide 16:9 image with three panels side by side of the same single person in the same clothes. Left panel, one quarter of the width: full-body front view, whole head and shoes in frame, standing relaxed, arms at the sides. Second panel, one quarter of the width: full-body back view, same pose. Right panel, half of the width: large head-and-shoulders portrait facing the camera, eyes to camera, slight closed-mouth smile. ${description} Not a celebrity or any real person. ${real}`,
+    prompt: `Photorealistic character reference sheet, one wide 16:9 image with three panels side by side of the same single person in the same clothes. Left panel, one quarter of the width: front view of the outfit, framed from the collar down to the shoes like a clothing photo, the top edge of the panel cropping the picture at the base of the neck, standing relaxed, arms at the sides. Second panel, one quarter of the width: full-body back view from the hair to the shoes, same pose. Right panel, half of the width: large close-up from the shoulders up, facing the camera, eyes to camera, slight closed-mouth smile; the only place where the face is seen. ${description} Not a celebrity or any real person. ${real}`,
   };
 }

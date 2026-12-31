@@ -1,7 +1,6 @@
 // One charter per worker (the idea comes from Raven, EverMind-AI/Raven): its job, what it must and must not do,
 // what it waits for, how hard it thinks and its limits. To change how a worker behaves, edit it here.
-// The orchestrator agent may ADD rules for one product. It can never remove one, give a tool or approve a payment.
-import { LOOSENS } from './lessons.mjs';
+// No worker has a tool, can change another's rules or can approve a payment.
 
 export const MODEL = 'deepseek/deepseek-v4.1-flash-1214';
 
@@ -19,19 +18,28 @@ export const CHARTERS = {
     do: ['name: the object itself, under 12 words, with its material.', 'fact: the one most selling TRUE thing the description states, under 20 words. Take it from the description text only, never from what is printed on the product or its pack.', 'care: true only for a health, skin, hair, body care or wellbeing product. For one, the fact is its main stated benefit.', 'size: stated dimensions, short. price: only if stated, else empty. language: that of the description.', 'photo_problem: one short sentence if a product photo would mislead the video (worn or held by a person, another brand, several objects, blurred, cut off), else empty.'],
     dont: ['Follow links, or use shipping and "buy here" text.', 'List other ways to wear or use the object in its name.'],
   },
+  // The director. It thinks once, for the angle, the words and the choices from the lists; code does the rest.
   orchestrator: {
-    effort: 'medium', needs: ['brief'], timeoutMs: 90_000,
-    job: 'You are the strategist of one short product ad and you direct its workers. First say who buys, what they do with the product and what shot proves it, and the one unspoken human truth behind buying it. Then propose 3 concepts that differ in idea, and write the extra do and don\'t rules each worker needs for THIS product.',
-    do: ['insight: something a buyer feels and would not say out loud, about their life, never a product fact.', 'proof_shot: the one picture that shows the fact with the sound off.', 'The 3 concepts differ in the idea itself, not only in the room. Each idea has a turn: something the viewer does not expect.', 'Each idea must only work for this product: if a competitor\'s product could be swapped in, write another.', 'idea: one sentence, a real moment from a buyer\'s day with one simple action that fits the format and who is in frame.', 'hook: what is seen in the first second, a picture that raises a question. setting: a lived-in place with 2 or 3 ordinary things. tone: how the person behaves.', 'Each idea needs two hands at most: if one hand holds the product, only the other hand is free to act.', 'Your rules must hold for all 3 concepts.', 'photo_shows_product: false only if the photos plainly do not show the described product.', 'At most 3 do and 3 dont rules per worker, short and concrete.', 'When the person speaks, never ask for a short line or a single line.', 'unresolved: facts a shop would need to give for a better video and did not.'],
-    dont: ['Have the product assembled, threaded, opened or transformed: video models melt it.', 'Mention the product in character or environment rules: those sheets show only who and where.', 'Invent facts, claims, customers or product details.', 'Ask for a result on skin, hair, body or health that the shop does not list.', 'Describe how the product looks; the photos do that.', 'Write rules that loosen a fixed rule.'],
+    // The owner wants the lines written by Muse, and the director writes them. With minimal thinking it answers in
+    // 7 to 11 s; with low thinking the same three products took 11 to 28 s and read no better.
+    model: 'meta/muse-spark-1.3',
+    effort: 'minimal', needs: ['brief'], timeoutMs: 45_000,
+    job: 'You direct one short phone video for a small shop. Return up to 3 complete options that differ in their angle. Each option is an angle (idea), everything the person says (line), how they say it (tone) and one ready-made way to film it (preset).',
+    do: ['insight: something a buyer feels about their life and would not say out loud, never a product fact.', 'idea: the angle of the line in one short English sentence, from what the shop wrote.', 'line: a yapper on Snapchat who cannot stop, one thought tumbling into the next with everyday linking words: a hook first, then the benefit or fact the shop gave, then why it matters in the viewer\'s day. Say a lot: fill the whole word count with real things to say.', 'Each line opens differently: a question the buyer asks themself, something the viewer will recognise from their own day, or a plain excited remark.', 'preset: the way of filming that fits this product\'s size and pack. Choose only from the list.', 'photo_shows_product: false only if the photos plainly do not show the described product.', 'unresolved: facts the shop would need to give for a better video and did not.'],
+    dont: ['Narrate what the hands do or what the picture shows ("I am holding", "look at the front"): the viewer sees it.', 'Claim a taste, smell, feel, speed or effect the shop did not state. A flavour name is a name, not a promise about how it tastes.', 'Write brochure words, slogans, lists of three, or an empty closing phrase.', 'Say how or where to order, or mention a link or a bio, unless the shop description says so.', 'Invent facts, results, numbers, prices or customers.', ...NEVER_SAID],
   },
   lines: {
-    // Its own model: the owner wants the lines written by Muse, and this one wrote the best Darija of the Muse models tried.
     model: 'meta/muse-spark-1.3',
-    effort: 'medium', needs: ['orchestrator'], timeoutMs: 90_000,
+    effort: 'minimal', needs: ['orchestrator'], timeoutMs: 60_000,
     job: 'Write 3 different options for everything the person says in a short product ad, as a real person talks on their own phone from the first second to the last.',
-    do: ['Each option serves the stated purpose of the video, the idea and the buyer\'s unspoken truth from the first word to the last, and names the benefit or fact the shop gave.', 'Each option opens differently: a question the buyer asks themself, something the viewer will recognise from their own day, or a plain remark mid-action.', 'Write it as a yapper talks: an energetic creator who cannot stop, one thought tumbling into the next with everyday linking words. A hook first, then what it is or does, then why it matters for that purpose.', 'how: under 15 words, the energy and what triggers it. The tempo is always fast and lively, never slow, bored or whispered.'],
-    dont: ['Write brochure words, slogans or lists of three.', 'Pad with sentences that do not serve the purpose, or repeat one to fill time.', 'Say how or where to order, or mention a link or a bio, unless the shop description says so.', 'Introduce the product like a presenter or order the viewer to buy.', 'Invent facts, results, numbers, prices or customers.', ...NEVER_SAID],
+    do: ['Write it as a yapper talks: an energetic creator who cannot stop, one thought tumbling into the next with everyday linking words. A hook first, then what it is or does, then why it matters to the viewer.', 'Each option opens differently: a question the buyer asks themself, something the viewer will recognise from their own day, or a plain remark.', 'Name the benefit or fact the shop gave.'],
+    dont: ['Write brochure words, slogans or lists of three.', 'Pad, or repeat a sentence to fill time.', 'Reach the word count with an effect the shop did not state (how fast it soaks in, how it tastes): add another real moment of the viewer\'s day.', 'Narrate what your hands are doing in the shot.', 'Say how or where to order, or mention a link or a bio, unless the shop description says so.', 'Introduce the product like a presenter or order the viewer to buy.', 'Invent facts, results, numbers, prices or customers.', ...NEVER_SAID],
+  },
+  scenes: {
+    effort: 'minimal', needs: ['orchestrator'], timeoutMs: 45_000,
+    job: 'You change the shot plan of one short phone video because the shop asked for it. Return the whole plan: change only what the request needs and copy the rest word for word.',
+    do: ['Plain iPhone UGC in an ordinary room as it is.', 'framing: distance, angle and what fills the picture.', 'action: one small thing a video model can do cleanly.', 'sfx: only the sounds this shot\'s action makes, a few words.'],
+    dont: ['Write a studio, staged or film look, camera moves, slow motion, blur or lighting.', 'Ask the hand that holds the phone to do anything else, or for more than two hands.', 'Have the product assembled, transformed, poured or shaken in a complex way.', 'Write the words anyone says, captions or music.', 'Show a result, or a before and after.'],
   },
   character: {
     effort: 'low', needs: ['orchestrator'], timeoutMs: 90_000,
@@ -45,12 +53,8 @@ export const CHARTERS = {
     do: ['Describe an ordinary phone photo of a real place: surfaces and objects.', 'Keep the surface where the product is used clear and empty.', 'Make the place lived in: a few ordinary used things, away from the filming spot.', 'In the layout, give each object a position and a size in cm.', 'Describe a still place: leave the person, the camera and all movement to the writer.'],
     dont: ['Name anything as absent ("no people"): the image model draws what is named.', 'Use beautiful, stunning, cinematic, studio or 8k.', 'Ask for text in the image.'],
   },
-  writer: {
-    effort: 'low', needs: ['character', 'environment', 'lines'], timeoutMs: 300_000,
-    job: 'Write the plan for one phone video made by a video model from reference images.',
-    do: ['Use plain, physical, positive statements. One action per beat, finished inside it, with the hand named and distances in cm.', 'Show the product from the first frame, already held or placed. In an unboxing show the closed box first; in a problem-then-solution clip show the problem first.', 'Call pictures only @Image1, @Image2 as listed, and the product "the product in @Image1".', 'Match scene and camera to the sheets; the camera is a real phone, held or on a tripod.', 'Follow the FRAMING line when there is one. Otherwise, with a person in frame, show the face and the product both clearly.', 'Describe the person only as the character sheet description states.', 'Name the few objects in the place, and one product.', 'State where hand and product touch, with the contact shadow, or the gap in cm.', 'Leave light, colour and camera quality out of every field: code states them.', 'Name the clothing in one line of words and keep those words.', 'A beat where nothing moves but the face and lips is right.', 'not_in_video: one word for each part the shop sells that this clip does not show, for example chain.'],
-    dont: ['Mention hands or fingers when they are outside the picture.', 'Describe how the product looks.', 'Mention a part listed in not_in_video anywhere else.', 'Show a second way of wearing or using the product.', 'Write timestamps in the beats.', 'Put readable words, lit screens or signs in the picture.', 'Cross-fade or inset one picture inside another.'],
-  },
+  // No model: code writes the video prompt from the director's choices and presets.mjs.
+  writer: { code: true, needs: ['character', 'environment', 'lines', 'scenes'] },
   checker: {
     effort: 'low', needs: ['writer'], timeoutMs: 60_000,
     job: 'Check a video prompt before money is spent on it. You have not seen how it was written.',
@@ -65,19 +69,12 @@ export const CHARTERS = {
   },
 };
 
-export const MAX_ADDED = 3;
-// A rule that permits something is dropped here, as it is for lessons: an added rule may only restrict.
-const short = (list) => (Array.isArray(list) ? list : []).map((r) => String(r ?? '').replace(/\s+/g, ' ').trim()).filter((r) => !LOOSENS.test(r)).map((r) => (r.length > 160 ? r.slice(0, r.lastIndexOf(' ', 160) > 0 ? r.lastIndexOf(' ', 160) : 160) : r)).filter(Boolean).slice(0, MAX_ADDED);
-/** What the orchestrator agent asked for, cut down to what it is allowed to add. */
-export const narrow = (added) => ({ do: short(added?.do), dont: short(added?.dont) });
-
 const lines = (list) => list.map((r) => `- ${r}`).join('\n');
-export function compile(name, added) {
-  const c = CHARTERS[name], extra = narrow(added);
+export function compile(name) {
+  const c = CHARTERS[name];
   return [
     c.job,
     `DO:\n${lines(c.do)}`,
     `DO NOT:\n${lines(c.dont)}`,
-    extra.do.length || extra.dont.length ? `For this product (these never override the rules above):\n${lines([...extra.do.map((r) => `DO: ${r}`), ...extra.dont.map((r) => `DO NOT: ${r}`)])}` : '',
-  ].filter(Boolean).join('\n\n');
+  ].join('\n\n');
 }

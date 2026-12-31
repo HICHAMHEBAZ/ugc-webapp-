@@ -1,5 +1,6 @@
 // The video types a shop can pick. Each gives the writer agent a skeleton (defaults and beats) and gives
 // the user a photo checklist (needs) and a take checklist (checks). who: none | hands | person.
+// Every video is spoken: on camera by a person, otherwise by a voice off camera.
 export const TYPES = {
   hands_only: {
     label: 'Hands-only demo',
@@ -7,6 +8,7 @@ export const TYPES = {
     needs: ['front photo of the product', 'one photo showing it in a hand or next to a coin, for size'],
     who: 'hands',
     seconds: 10,
+    spoken: true,
     defaults: { camera: 'phone held by the person filming, 35 cm above a table', setting: 'a wooden kitchen table', use: 'turns it once, then does the one thing it is for', sfx: 'the product touching wood, fingers on the material', hands: "one woman's two hands, short natural nails, no rings" },
     shots: (v) => [
       [0, 3, `The right hand, already moving, brings the product in from the right edge and sets it 10 cm in front of the left hand. It stops label-to-camera.`],
@@ -22,6 +24,7 @@ export const TYPES = {
     needs: ['garment front, flat or on a hanger', 'garment BACK', 'close photo of the fabric'],
     who: 'person',
     seconds: 10,
+    spoken: true,
     defaults: { camera: 'phone on a tripod at 110 cm height, 220 cm from the person, picture locked', setting: 'a bedroom with a full-length mirror and an open wardrobe', person: 'a woman in her twenties, average build, dark hair tied back', wears: 'the product garment, with plain neutral shoes', sfx: 'fabric moving', micDistance: '2 m' },
     shots: (v) => [
       [0, 3, `The person stands still facing the lens, the whole garment in the picture. The hem and sleeves hang with the fabric's real weight.`],
@@ -37,6 +40,7 @@ export const TYPES = {
     needs: ['sharp front photo on a plain background', 'photo of it worn, or next to a ruler', 'clasp or back detail'],
     who: 'person',
     seconds: 8,
+    spoken: true,
     defaults: { placement: 'where it is normally worn', camera: 'phone on a tripod, main camera, 25 cm from the jewellery, picture locked', setting: 'a dressing table', person: 'a woman in her thirties, natural makeup', wears: 'a plain dark top that contrasts with the metal', sfx: 'a very small metallic touch, cloth', micDistance: '25 cm' },
     shots: (v) => [
       [0, 3, `The piece is already worn (${v.placement}). The person turns that part of the body slowly by a few degrees and back, to show the metal and stones.`],
@@ -52,6 +56,7 @@ export const TYPES = {
     needs: ['photo of the closed package', 'photo of the open package with the product inside', 'front photo of the product'],
     who: 'hands',
     seconds: 10,
+    spoken: true,
     defaults: { camera: 'phone held by the person filming, 40 cm above a bed', setting: 'a made bed with a plain cover', sfx: 'cardboard, tissue paper, the product lifting out', hands: "one person's two hands, natural nails", packaging: 'a plain closed box with its lid on' },
     shots: (v) => [
       [0, 3, `Both hands, already touching the box, lift the lid 10 cm and set it aside on the right.`],
@@ -67,6 +72,7 @@ export const TYPES = {
     needs: ['front photo of the bottle or tube', 'photo of the texture on skin', 'the exact usage instruction'],
     who: 'person',
     seconds: 10,
+    spoken: true,
     defaults: { camera: 'phone front camera held in the left hand at arm\'s length, 45 cm', setting: 'a bathroom with a shelf and towels', person: 'a woman in her twenties, visible pores and small skin marks', wears: 'a plain towel-cotton top', use: 'puts a small amount on the back of the hand and spreads it in two slow circles', sfx: 'the cap, a soft skin sound', micDistance: '45 cm' },
     shots: (v) => [
       [0, 3, `The right hand brings the product up from below, passes close to the lens and stops beside the cheek, label to camera.`],
@@ -82,6 +88,7 @@ export const TYPES = {
     needs: ['photo of the pack', 'photo of the food out of the pack', 'true ingredient list'],
     who: 'person',
     seconds: 10,
+    spoken: true,
     defaults: { camera: 'phone on a tripod at table height, 60 cm from the person, picture locked', setting: 'a kitchen table with bread and a glass of tea', person: 'a man in his thirties, short beard', wears: 'a plain sweater, waist below the table edge', use: 'spreads a spoonful on a piece of bread', sfx: 'the jar lid, the spoon, one crisp bite', micDistance: '60 cm' },
     shots: (v) => [
       [0, 3, `The right hand, already moving, slides the pack 15 cm toward the lens. The left hand rests on the table.`],
@@ -113,6 +120,7 @@ export const TYPES = {
     needs: ['front photo of the product', 'photo of it in use', 'the one annoyance it removes'],
     who: 'hands',
     seconds: 10,
+    spoken: true,
     defaults: { camera: 'phone held by the person filming, 45 cm from the work surface', setting: 'a used kitchen counter', hands: "one person's two hands", problem: 'a tangle of loose cables on the counter', use: 'uses the product on it until it is tidy', sfx: 'the real sounds of the mess and of the product working' },
     shots: (v) => [
       [0, 3, `The problem, happening: ${v.hands} struggle with ${v.problem} for a moment. The product is outside the frame.`],
@@ -128,6 +136,7 @@ export const TYPES = {
     needs: ['front, side and back or sole photos', 'inside photo for bags', 'real dimensions'],
     who: 'person',
     seconds: 10,
+    spoken: true,
     defaults: { placement: 'the normal way for this item', camera: 'phone on a tripod at 90 cm height, 180 cm from the person, picture locked', setting: 'an apartment entrance with a coat hook and a mirror', person: 'a person in their twenties', wears: 'plain jeans and a plain top', sfx: 'the material creaking softly, a zip or strap touch', micDistance: '1.5 m' },
     shots: (v) => [
       [0, 3, `The person stands still with the product already in place (${v.placement}), its side to the lens, hanging or resting with its real weight.`],
@@ -143,6 +152,7 @@ export const TYPES = {
     needs: ['front photo of the product', 'close photo of its surface'],
     who: 'none',
     seconds: 8,
+    spoken: true,
     defaults: { camera: 'phone on a tripod, main camera, 20 cm from the product, picture locked', setting: 'a stone slab', event: 'a few drops of water land beside it and one runs across the stone', sfx: 'close, detailed: each touch and drop', micDistance: '10 cm' },
     shots: (v) => [
       [0, 3, `The product is still; one fingertip-sized drop of water rests beside it.`],

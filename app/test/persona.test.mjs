@@ -40,3 +40,12 @@ test('the studio draws a new person for each job, and again on redraw', async ()
   assert.equal(job.sheets.character.status, 'ready');
   assert.deepEqual(prompts.map((p) => p.refs.length), [0, 0]);
 });
+
+test('the sheet shows the front from the collar down, the back, and one large face; everyone is Mediterranean North African', () => {
+  for (const note of ['', 'a woman, forties', 'un homme']) {
+    const { prompt } = newPerson({ note });
+    assert.match(prompt, /Mediterranean North African adult/);
+    assert.match(prompt, /from the collar down to the shoes.*full-body back view.*close-up from the shoulders up/);
+  }
+  assert.match(newPerson({ who: 'hands' }).prompt, /Mediterranean North African adult/);
+});

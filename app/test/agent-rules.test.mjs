@@ -7,13 +7,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as core from '../lib/core.mjs';
 import { TYPES } from '../lib/types.mjs';
-import { CHARTERS, narrow } from '../lib/charters.mjs';
-import { LOOSENS } from '../lib/lessons.mjs';
-import { PROMPT_MASTER } from '../lib/writer-rules.mjs';
 import { newPerson } from '../lib/persona.mjs';
 import { createAgents, demoAgents, calmFrame } from '../lib/agents.mjs';
 import { createJev } from '../lib/jev.mjs';
 import { demoMedia } from '../lib/media.mjs';
+import { TONES, presetsFor } from '../lib/presets.mjs';
+import { PLACES } from '../lib/places.mjs';
 import { createStudio } from '../lib/studio.mjs';
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]);
@@ -36,11 +35,28 @@ const studioWith = ({ agents, jev = null, dir = temp() } = {}) => createStudio({
 const order = (o = {}) => ({ type: 'talking_creator', description: 'A clay cup.', seconds: 10, product: { name: 'cup' }, photos: { product: [photo] }, ...o });
 const GOOD = `The cup on your desk keeps the tea warm ${words(18, 'w')}`;
 
-test('the strategist and the writer are given the same calm frame', async () => {
+test('an agent that changes the shots is told what one calm phone clip can hold', async () => {
   await fc.assert(fc.asyncProperty(fc.constantFrom(...Object.keys(TYPES)), fc.integer({ min: 4, max: 10 }), async (type, seconds) => {
-    const job = jobOf({ type, seconds }), calm = calmFrame(TYPES[type]);
-    assert.ok((await sent((a) => a.direct({ job, images: [] }))).text.includes(calm));
-    assert.ok((await sent((a) => a.write({ job, images: [] }))).system.includes(`CALM FRAME, this wins over the pattern and the format beats: ${calm}`));
+    const { system, schema } = await sent((a) => a.scenes({ job: jobOf({ type, seconds }), note: 'show the base' }));
+    assert.ok(system.includes(calmFrame(TYPES[type])));
+    assert.equal(schema.properties.shots.minItems, core.isMultiShot(seconds) ? core.SHOTS : 1);
+  }));
+});
+
+test('the video prompt is written by code: no model call, and the same choices give the same plan', async () => {
+  const agents = createAgents('test-key', async () => { throw new Error('no call expected'); });
+  await fc.assert(fc.asyncProperty(fc.constantFrom(...Object.keys(TYPES)), fc.integer({ min: 4, max: 10 }), async (type, seconds) => {
+    const job = jobOf({ type, seconds });
+    assert.deepEqual(await agents.write({ job }), await agents.write({ job }));
+  }));
+});
+
+test('the director chooses from lists: every tone, preset and place it may name exists', async () => {
+  await fc.assert(fc.asyncProperty(fc.constantFrom(...Object.keys(TYPES)), async (type) => {
+    const job = jobOf({ type }), { schema } = await sent((a) => a.direct({ job, images: [] })), option = schema.properties.options.items.properties;
+    assert.deepEqual(option.preset.enum, presetsFor(job).map((p) => p.id));
+    assert.deepEqual(option.tone.enum, Object.keys(TONES));
+    assert.deepEqual(schema.properties.place.enum, [...Object.keys(PLACES), 'other']);
   }));
 });
 
@@ -51,23 +67,16 @@ test('no format beat asks a person for what the calm frame forbids', async () =>
   }));
 });
 
-test('the back of a garment is asked for only with a cut and a second photo', async () => {
-  await fc.assert(fc.asyncProperty(fc.integer({ min: 4, max: 10 }), fc.integer({ min: 1, max: 3 }), async (seconds, n) => {
-    const job = jobOf({ type: 'clothing_tryon', seconds, photos: { product: Array(n).fill('a.png'), character: [], environment: [] } });
-    assert.equal(/back photo/.test((await sent((a) => a.write({ job, images: [] }))).text), core.isMultiShot(seconds) && n > 1);
-  }));
-});
-
 test('a sentence the shop typed is copied, never written again', async () => {
-  await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 20 }), fc.constantFrom('English', 'Darija'), async (n, language) => {
-    const say = words(n), { system } = await sent((a) => a.write({ job: jobOf({ say, product: { language } }), images: [] }));
-    assert.ok(system.includes(`copy this line exactly, it is already chosen: "${say}"`));
-    assert.doesNotMatch(system, /spoken_line: \d+ to \d+ words|MOROCCAN DARIJA/);
+  await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 20 }), async (n) => {
+    const say = words(n), job = jobOf({ say, line: { line: 'Another line' } }), plan = await createAgents('test-key').write({ job });
+    assert.equal(plan.spoken_line, say);
+    assert.equal(core.spokenIn(core.assemblePrompt({ job, plan })), say);
   }));
 });
 
 test('learned rules are never announced as mistakes to avoid', async () => {
-  await fc.assert(fc.asyncProperty(fc.constantFrom('direct', 'lines', 'write'), async (worker) => {
+  await fc.assert(fc.asyncProperty(fc.constantFrom('direct', 'lines', 'scenes'), async (worker) => {
     const { system, text } = await sent((a) => a[worker]({ job: jobOf(), images: [], lessons: ['Keep the cup on the table.'] }));
     assert.match(system + text, /Follow every one:\n- Keep the cup on the table\./);
     assert.doesNotMatch(system + text, /NEVER repeat them/);
@@ -78,7 +87,7 @@ test('the line writer is not told both to order and not to order, nor to admit t
   const { system, model } = await sent((a) => a.lines({ job: jobOf() }));
   assert.equal(model, 'meta/muse-spark-1.3');
   assert.doesNotMatch(system, /or how to order|small admission/);
-  for (const worker of ['lines', 'write']) {
+  for (const worker of ['lines', 'direct']) {
     const out = (await sent((a) => a[worker]({ job: jobOf(), images: [] }))).system;
     assert.match(out, /Announce news or a change/);
     assert.match(out, /Give the speaker a personal history/);
@@ -105,21 +114,19 @@ test('invented news and an invented past are refused; the same news from the sho
 
 test('each refused line comes back with its own reason, and only a short one is told to say more', async () => {
   await fc.assert(fc.asyncProperty(fc.array(fc.integer({ min: 1, max: 40 }), { minLength: 1, maxLength: 3 }), async (sizes) => {
-    const least = core.spokenMin(10), most = core.spokenLimit(10);
+    const least = core.spokenMin(10), most = core.spokenLimit(10), floor = core.spokenFloor(10);
     const asked = [], options = sizes.map((n, i) => ({ line: words(n, `w${'abc'[i]}`), how: '' }));
     const studio = studioWith({ agents: { lines: async (x) => { asked.push(x.problems); return { options: structuredClone(options) }; } } });
     await studio.run(studio.create(order()).id);
-    if (sizes.some((n) => n >= least && n <= most)) return assert.equal(asked.length, 1);
+    if (sizes.some((n) => n >= floor && n <= most)) return assert.equal(asked.length, 1);
     assert.equal(asked[1].length, sizes.length);
     sizes.forEach((n, i) => {
       assert.ok(asked[1][i].startsWith(`"${options[i].line}" (${n} words): `), asked[1][i]);
-      assert.equal(/Say more/.test(asked[1][i]), n < least);
+      assert.equal(/Say more/.test(asked[1][i]), n < floor);
       assert.equal(/Cut it/.test(asked[1][i]), n > most);
     });
   }), { numRuns: 25 });
 });
-
-test('the prompt craft rules do not ask for camera movement', () => assert.doesNotMatch(PROMPT_MASTER, /camera movement/));
 
 test('a part listed as not shown but written elsewhere is a note for the rewrite, never a block', async () => {
   const field = fc.constantFrom('scene', 'movement', 'left_hand', 'right_hand', 'beats');
@@ -140,7 +147,7 @@ test('a part listed as not shown but written elsewhere is a note for the rewrite
 test('the claim check reads everything the shop stated, for the lines and for the script', async () => {
   await fc.assert(fc.asyncProperty(fc.constantFrom('', 'Say delivery is free this week'), fc.constantFrom('', '90 dirhams'), fc.constantFrom('', '12 cm'), async (direction, price, size) => {
     const read = [];
-    const jev = { pickPattern: async () => null, guard: async (facts) => { read.push(facts); return []; } };
+    const jev = { guard: async (facts) => { read.push(facts); return []; } };
     const studio = studioWith({ jev, agents: { lines: async () => ({ options: [{ line: GOOD, how: '' }] }) } });
     await studio.run(studio.create(order({ direction, product: { name: 'cup', price, size } })).id);
     assert.ok(read.length >= 2);
@@ -168,9 +175,9 @@ test('code never names what is absent when it describes the cast, and keeps the 
 
 test('a refused idea is taught to the strategist only, and nobody waits for it', async () => {
   const taught = [];
-  const idea = (text) => ({ idea: text, hook: 'A cup stands there', setting: 'a table', tone: 'calm' });
+  const idea = (text) => ({ idea: text, line: GOOD, tone: 'excited', preset: 'talk-bring-up' });
   const studio = studioWith({ agents: {
-    direct: async () => ({ photo_shows_product: true, purpose: {}, insight: 'x', concepts: [idea('A cup that cures the morning'), idea('A cup beside the tea')], unresolved: [] }),
+    direct: async () => ({ photo_shows_product: true, insight: 'x', options: [idea('A cup that cures the morning'), idea('A cup beside the tea')], unresolved: [] }),
     learn: async ({ failures }) => { taught.push(...failures); return { rules: ['Show the cup in use.'] }; },
   } });
   const job = studio.create(order());
@@ -200,31 +207,11 @@ test('a line of a video the shop liked steers that shop only, in that language o
 });
 
 test('liked lines reach the writers with the warning not to copy their facts, a dozen at most', async () => {
-  await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 12 }), fc.constantFrom('English', 'Darija'), fc.constantFrom('lines', 'write'), async (n, language, worker) => {
+  await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 12 }), fc.constantFrom('English', 'Darija'), fc.constantFrom('lines', 'direct'), async (n, language, worker) => {
     const approved = Array.from({ length: n }, (_, i) => `liked line ${i}.`);
     const { system } = await sent((a) => a[worker]({ job: jobOf({ product: { language } }), images: [], approved }));
     assert.equal(system.includes('never copy their facts'), n > 0 || (language === 'Darija' && /approved\. Match/.test(system)));
     if (n) assert.ok(system.includes(`"liked line ${n - 1}."`));
     assert.ok((system.match(/^ {2}"/gm) ?? []).length <= 12);
   }));
-});
-
-test('presenter rules are asked for only when an agent will read them', async () => {
-  await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 2 }), async (n) => {
-    const { schema, text } = await sent((a) => a.direct({ job: jobOf({ photos: { product: ['a'], character: Array(n).fill('m'), environment: [] } }), images: [] }));
-    assert.equal('character' in schema.properties, n > 0);
-    assert.equal(schema.required.includes('character'), n > 0);
-    assert.equal(/character \(draws/.test(text), n > 0);
-  }));
-});
-
-test('an added rule that permits something is dropped, and a restriction is kept', async () => {
-  const loose = fc.constantFrom('You may show a second person', 'It is fine to add a price', 'Feel free to invent a detail', `${'long '.repeat(40)} health claims are allowed`);
-  const strict = fc.constantFrom('Keep the cup on the table', 'You may not show the base', 'You can only show one side');
-  await fc.assert(fc.property(fc.array(fc.oneof(loose, strict), { maxLength: 8 }), (list) => {
-    const kept = narrow({ do: list, dont: list });
-    assert.deepEqual(kept.do, list.filter((r) => !LOOSENS.test(r)).slice(0, 3));
-    assert.deepEqual(kept.dont, kept.do);
-  }));
-  assert.ok(CHARTERS.writer.do.some((r) => /unboxing show the closed box first/.test(r)));
 });

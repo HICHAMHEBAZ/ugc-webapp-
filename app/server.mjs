@@ -14,7 +14,7 @@ import { createAccess, parseKeys } from './lib/access.mjs';
 import { randomBytes } from 'node:crypto';
 import { TYPES } from './lib/types.mjs';
 import { newPerson, CHOICES } from './lib/persona.mjs';
-import { BANK } from './lib/bank.mjs';
+import { PRESET_TITLES } from './lib/presets.mjs';
 import { MEDIA_PATH, SECONDS, ASPECTS, RESOLUTION, videoPrice, sheetPrice, parseCap, SILENCE, WORDS_PER_SECOND, MIN_WORDS_PER_SECOND } from './lib/core.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -39,7 +39,7 @@ const TYPE_OF = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 
 export function createApp({ studio, demo, preset = false, access = null, contact = '', hosted = false }) {
   const config = {
     demo, preset, choices: CHOICES, seconds: SECONDS, aspects: ASPECTS, resolution: RESOLUTION,
-    styles: Object.fromEntries(BANK.map((e) => [e.id, e.title])),
+    styles: PRESET_TITLES,
     prices: { video: Array.from({ length: SECONDS.max + 1 }, (_, s) => videoPrice(s)), sheet: [0, 1, 2, 3].map(sheetPrice) },
     types: Object.entries(TYPES).map(([id, t]) => ({ id, label: t.label, bestFor: t.bestFor, needs: t.needs, who: t.who, seconds: Math.min(t.seconds, SECONDS.max), spoken: Boolean(t.spoken), checks: t.checks })),
     wordsPerSecond: WORDS_PER_SECOND, minWordsPerSecond: MIN_WORDS_PER_SECOND, silence: SILENCE,

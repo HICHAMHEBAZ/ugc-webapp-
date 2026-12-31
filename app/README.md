@@ -51,7 +51,8 @@ The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they
 | `lib/core.mjs` | rules: prices, spend ledger, video states, prompt assembly |
 | `lib/types.mjs` | the video types |
 | `lib/agents.mjs` | the DeepSeek agents and their briefs |
-| `lib/bank.mjs` | the prompt bank: filming patterns per video type, one picked per job by Jev |
+| `lib/presets.mjs` | 34 ready-made ways to film, by video type, and 5 ways to say the line; the director picks one of each |
+| `lib/places.mjs` | the ready-made places: what is in them, their picture prompt and their measured layout |
 | `lib/jev.mjs` | Jev typed decisions (picks and checks, never writes) |
 | `lib/media.mjs` | Seedream and Muse calls |
 | `server.mjs`, `public/` | the web app |
@@ -78,7 +79,6 @@ The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they
 - The product's look comes only from your photos, named `@Image1`, `@Image2` in the prompt. Muse's docs show no naming syntax, so whether it follows the tags is untested.
 - `core.lint` holds one rule per defect seen in earlier runs. It runs when a script is written or edited, and again just before payment. `test/invariants.test.mjs` damages good scripts at random and checks none can be paid for.
 - When an agent script is refused, it is rewritten once with the reasons, and DeepSeek turns the mistake into a short rule kept in `data/lessons.json` (20 at most). A "bad" rating with a note does the same. Lessons only steer the writer: they cannot change the checks or the code.
-- The writer follows rules taken from Prompt Master (`lib/writer-rules.mjs`, MIT, copy in `vendor/prompt-master/`).
 
 ## The skeleton: an orchestrator and its workers
 

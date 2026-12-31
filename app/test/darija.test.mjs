@@ -4,7 +4,7 @@ import * as fc from 'fast-check';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FORMAL, checkDarija, isDarija, DARIJA_WRITER, spell } from '../lib/darija.mjs';
+import { FORMAL, checkDarija, isDarija, DARIJA_WRITER, spell, breathe, tidyEnd, careWords } from '../lib/darija.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
@@ -58,7 +58,7 @@ test('a formal line is rewritten before anyone sees it', async () => {
 
 test('a line that stays formal blocks filming until a person fixes it', async () => {
   const { script, seen } = await scriptWith(['هذا هو المنتج']);
-  assert.equal(seen.length, 3);
+  assert.equal(seen.length, 2, 'the same answer twice is not asked for a third time');
   assert.ok(script.violations.some((p) => p.includes('formal')));
 });
 
@@ -90,4 +90,20 @@ test('words of other dialects are caught, the model sentences pass', () => {
 
 test('ث and ذ are written as said, a formal word is left to be flagged', () => {
   assert.equal(spell('أتاي مثلج بلا ما يثقل، مثلا هذا'), 'أتاي متلج بلا ما يتقل، مثلا هذا');
+});
+
+test('a line without one mark gets its breaths, a punctuated line is left alone', () => {
+  assert.equal(breathe('شنو كيدير هاد السيروم شوف كيرطب البشرة وزيد عليها راه خفيف'), 'شنو كيدير هاد السيروم؟ شوف كيرطب البشرة، وزيد عليها راه خفيف');
+  for (const line of ['هاد الكاس راه خفيف، شوف كيفاش كيبان', 'هاد الكاس زوين']) assert.equal(breathe(line), line);
+});
+
+test('a loose word at the end is dropped, half a sentence joins the one before it, a good ending stays', () => {
+  assert.equal(tidyEnd('كيوحد اللون، وراه خفيف، عرفتي؟'), 'كيوحد اللون، وراه خفيف.');
+  assert.equal(tidyEnd('كيدخل دغيا فالصباح والليل! قبل الكريم ديالك'), 'كيدخل دغيا فالصباح والليل، قبل الكريم ديالك');
+  for (const line of ['شوف هاد الكاس! راه كيبقى سخون.', 'ديرو قبل ما تخرج لخدمتك.', 'واش بغيتي تجربو؟']) assert.equal(tidyEnd(line), line);
+});
+
+test('formal care words are sent back with the everyday one', () => {
+  for (const w of ['كيعطي الإشراق للبشرة', 'كينقص مظهر التجاعيد']) assert.equal(careWords(w).length, 1, w);
+  assert.deepEqual(careWords('كينور الوجه وكيخلي التجاعيد الصغار يبانو قل'), []);
 });

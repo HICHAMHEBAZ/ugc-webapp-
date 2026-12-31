@@ -36,14 +36,12 @@ async function drive(input, { sheet, direct, persona = newPerson } = {}) {
 function messages() {
   const calls = [];
   const agents = createAgents('k', async (url, o) => {
-    const b = JSON.parse(o.body), worker = b.response_format.json_schema.name;
+    const b = JSON.parse(o.body), worker = b.response_format.json_schema.name, { schema } = b.response_format.json_schema;
     calls.push({ worker, system: b.messages[0].content, user: last(b.messages[1].content).text });
     const answer = {
-      orchestrator: { photo_shows_product: true, purpose: { who: 'w', action: 'a', proof_shot: 'p' }, insight: 'n', concepts: [{ idea: 'i', hook: 'h', setting: 's', tone: 't' }], character: {}, environment: {}, writer: {}, unresolved: [] },
+      orchestrator: { photo_shows_product: true, insight: 'n', options: [{ idea: 'i', line: 'l', tone: 'excited', preset: schema.properties.options?.items.properties.preset.enum[0] }], use: 'lifts it', place: 'kitchen', place_words: '', unresolved: [] },
       character: { prompt: 'p' },
     }[worker];
-    const schema = b.response_format.json_schema.schema;
-    for (const k of ['character', 'environment', 'writer']) if (schema.properties[k] && worker === 'orchestrator') answer[k] = { do: [], dont: [] };
     return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify(answer) } }] }) };
   });
   return { agents, calls };
@@ -208,16 +206,19 @@ test('a hands-only sheet is not announced as giving a face', () => {
   assert.doesNotMatch(said, /face/, said);
 });
 
-test('a framing rule for the video does not reach the three-panel sheet', async () => {
-  const rule = 'Frame the adult from the chin to the upper chest.';
-  const { sheets } = await drive({ photos: { product: [png], character: [png] } }, { direct: { concepts: [], character: { do: [rule], dont: [] }, unresolved: [] } });
-  const sheet = sheets.find((s) => s.kind === 'character');
-  assert.ok(!sheet.added.do.includes(rule), JSON.stringify(sheet.added));
-});
-
 test('the sheet agent is not asked to write a word it is told never to use', async () => {
   const { agents, calls } = messages();
   await agents.sheet({ kind: 'character', who: 'person', typeId: 'jewelry', product: { name: 'ring' }, images: [], note: '' });
   const { system } = calls[0];
   if (/Use [^\n]*\bstudio\b/.test(system)) assert.doesNotMatch(system, /grey studio backdrop/);
+});
+
+test('the place picture is asked for as plain photos, with nothing that comes back drawn as a title or an arrow', async () => {
+  const { newPlace, PLACES } = await import('../lib/places.mjs');
+  for (const place of Object.keys(PLACES)) for (const type of ['talking_creator', 'hands_only']) assert.doesNotMatch(newPlace({ place, type }).prompt, /reference|panel|filming|\d+ ?(cm|m)\b|label|\btext\b/i, place);
+});
+
+test('everyone is drawn Mediterranean North African', async () => {
+  const { job } = await drive({ product: { name: 'necklace', language: 'Moroccan Darija' } });
+  assert.match(job.sheets.character.prompt, /^Invented Mediterranean North African adult/);
 });

@@ -70,7 +70,7 @@ test('a damaged job file does not stop the others', async () => {
     const b = studioIn({}, dir).create(mug);
     writeFileSync(join(dir, 'jobs', a.id, 'job.json'), `{${junk}`);
     assert.equal(studioIn({}, dir).get(b.id).id, b.id);
-  }), { numRuns: 10 });
+  }), { numRuns: 10, examples: [["}"]] });
 });
 
 test('two copies of the app cannot both write the spending record', async () => {

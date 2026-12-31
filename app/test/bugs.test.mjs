@@ -24,7 +24,7 @@ const fakeMedia = (o = {}) => ({
 });
 const studioWith = ({ agents, media, ...o } = {}) => createStudio({ dir: temp(), agents: { ...demoAgents, ...agents }, media: fakeMedia(media), pollMs: 1, maxPolls: 3, cap: 100, ...o });
 const order = (o = {}) => ({ type: 'talking_creator', description: 'silver ring', seconds: 10, product: { name: 'ring' }, photos: { product: [photo] }, ...o });
-const A = 'My nose shines by noon every day, this one cuts it', B = 'You know that shiny look by noon, this one fixes it';
+const A = 'My nose shines by noon every day, this one cuts it, and it stays right by the sink so you just grab it on your way out', B = 'You know that shiny look by noon, this one fixes it, and it stays right by the sink so you just grab it on your way out';
 async function serve(studio, { videos = 1 } = {}) {
   const file = join(temp(), 'keys.json');
   writeFileSync(file, JSON.stringify([{ name: 'C', hash: '0'.repeat(64), videos, used: 0 }]));
@@ -381,7 +381,7 @@ test('P26 a rewrite takes over only when it is better', async () => {
 test('P27 the lines are written while the pictures are drawn, once, and are ready for the writer', async () => {
   await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 30 }), fc.integer({ min: 0, max: 30 }), async (slowLines, slowPicture) => {
     let lines = 0, pictures = 0, together = false;
-    const studio = studioWith({ agents: { lines: async () => { lines++; together ||= pictures < 2; await pause(slowLines); return { options: [{ line: `My nose shines by noon, this one cuts it. ${B}`, how: '' }] }; } },
+    const studio = studioWith({ agents: { lines: async () => { lines++; together ||= pictures < 2; await pause(slowLines); return { options: [{ line: 'My nose shines by noon, this one cuts it, and it stays right by the sink so you just grab it.', how: '' }] }; } },
       media: { sheet: async () => { await pause(slowPicture); pictures++; return { bytes: png, cost: 0.02 }; } } });
     const job = studio.create(order({ seconds: 8 }));
     await studio.run(job.id);

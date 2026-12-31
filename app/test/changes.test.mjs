@@ -14,14 +14,14 @@ import { demoMedia } from '../lib/media.mjs';
 
 const photo = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]).toString('base64')}`;
 const temp = () => mkdtempSync(join(tmpdir(), 'changes-'));
-const IDEAS = ['A cup beside the tea', 'A cup on the desk', 'A cup by the bread'].map((idea, i) => ({ idea, hook: `hook ${i}`, setting: `a table number ${i}`, tone: 'calm' }));
-const LINES = ['My tea stays warm in this cup all morning long', 'This cup keeps the tea warm while I work all day'];
+const LINES = ['My tea stays warm in this cup all morning long, I swear, every day', 'This cup keeps the tea warm while I work all day, look at it', 'You see this cup right here, my bread and tea every single morning'];
+const IDEAS = ['A cup beside the tea', 'A cup on the desk', 'A cup by the bread'].map((idea, i) => ({ idea, line: LINES[i], tone: ['excited', 'teasing', 'confiding'][i], preset: 'x' }));
 
 function rig({ down = () => false, jev } = {}) {
   const seen = { writer: [], lines: 0 };
   const agents = {
     ...demoAgents,
-    direct: async () => ({ photo_shows_product: true, insight: 'n', concepts: structuredClone(IDEAS), unresolved: ['Colour not said.'] }),
+    direct: async () => ({ photo_shows_product: true, insight: 'n', options: structuredClone(IDEAS), unresolved: ['Colour not said.'] }),
     lines: async () => { seen.lines++; return { options: LINES.map((line) => ({ line, how: 'lively' })) }; },
     write: async (a) => { seen.writer.push(structuredClone({ problems: a.problems, previous: a.previous, product: a.job.product, idea: a.job.direct.idea })); if (down()) throw new Error('down'); return demoAgents.write(a); },
   };
@@ -37,14 +37,15 @@ const make = async (r, o = {}) => {
 const choices = (job) => structuredClone({ direct: job.direct, lines: job.lines, product: job.product, confirmed: job.confirmed, filming: job.filming });
 const money = (r) => r.studio.money().spent;
 
-test('another idea brings its own setting and new words, and draws nothing', async () => {
+test('another idea brings its own words and tone, asks for no new lines, and draws nothing', async () => {
   await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 2 }), async (i) => {
     const r = rig(), job = await make(r), files = JSON.stringify(job.sheets), asked = r.seen.lines, before = money(r);
     await r.studio.useIdea(job.id, i).done;
-    const { idea, hook, setting, tone, ideaBy } = job.direct;
-    assert.deepEqual({ idea, hook, setting, tone, ideaBy }, { ...IDEAS[i], ideaBy: 'you' });
+    const { idea, tone, ideaBy } = job.direct;
+    assert.deepEqual({ idea, tone, ideaBy }, { idea: IDEAS[i].idea, tone: IDEAS[i].tone, ideaBy: 'you' });
+    assert.ok(job.script.prompt.includes(LINES[i]), 'the words of that idea are said');
     assert.equal(r.seen.writer.at(-1).idea, IDEAS[i].idea);
-    assert.equal(r.seen.lines, asked + 1);
+    assert.equal(r.seen.lines, asked);
     assert.equal(JSON.stringify(job.sheets), files);
     assert.equal(money(r), before);
   }), { numRuns: 6 });
@@ -152,7 +153,7 @@ test('the page can ask for each change, and a code pays each with one of its tri
       const talk = s - 2 * config.silence;
       assert.deepEqual([Math.floor(talk * config.minWordsPerSecond), Math.floor(talk * config.wordsPerSecond)], [core.spokenMin(s), core.spokenLimit(s)]);
     }
-    assert.deepEqual([core.spokenMin(10), core.spokenLimit(10)], [25, 27]);
+    assert.deepEqual([core.spokenMin(10), core.spokenLimit(10)], [30, 33]);
     const job = r.studio.create({ type: 'talking_creator', seconds: 5, description: 'A clay cup', product: { name: 'clay cup' }, photos: { product: [photo] } }, 'C');
     await r.studio.run(job.id);
     const post = async (action, body) => {

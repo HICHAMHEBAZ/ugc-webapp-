@@ -6,8 +6,8 @@ export const VIDEO_MODEL = 'meta/muse-video-2';
 export const IMAGE_MODEL = 'bytedance-seed/seedream-5-5';
 export const SECONDS = { min: 4, max: 10 };
 export const DEFAULT_SECONDS = 4; // shortest clip Muse Video 2 makes: the cheapest take while testing
-/** A clip longer than 8 s is filmed as 3 shots with hard cuts, still in one paid generation. */
-export const isMultiShot = (seconds) => seconds > 8;
+/** A clip of 6 s or more is filmed as 3 shots with hard cuts (hook, close-up insert, close), still in one paid generation. */
+export const isMultiShot = (seconds) => seconds >= 6;
 export const SHOTS = 3;
 export const RESOLUTION = '720p'; // the only resolution Muse Video 2 lists
 /** Frame shapes offered, all listed by Muse Video 2. The first is the default. */
@@ -20,17 +20,34 @@ export const MAX_PROMPT = 10000;
 
 const cents = (n) => Math.round(n * 1000) / 1000;
 /** A short silence opens and closes the clip; a fast, chatty talker fills everything between. */
-export const SILENCE = 0.5;
+export const SILENCE = 0.3;
 export const speechWindow = (seconds) => [SILENCE, seconds - SILENCE];
-// Measured on the study's reference videos: a median of 27 words in 10 seconds, in every language here, Darija included.
-export const WORDS_PER_SECOND = 3.1;
-export const MIN_WORDS_PER_SECOND = 2.8;
+// The study's reference videos have a median of 27 words in 10 seconds. The owner wants a faster yapper than that:
+// 30 to 33 words, which is quick but still sayable in Darija (about two syllables a word, seven a second).
+export const WORDS_PER_SECOND = 3.6;
+export const MIN_WORDS_PER_SECOND = 3.2;
+// The writers are asked for the minimum above; a line under this floor leaves the clip half silent and is never filmed.
+export const FLOOR_WORDS_PER_SECOND = 2.7;
 const talking = (seconds) => seconds - 2 * SILENCE;
 export const spokenLimit = (seconds) => Math.floor(talking(seconds) * WORDS_PER_SECOND);
 export const spokenMin = (seconds) => Math.floor(talking(seconds) * MIN_WORDS_PER_SECOND);
-const delivery = (seconds) => {
-  const [from, to] = speechWindow(seconds);
-  return `Silent for the first ${from}s, then talks from ${from}s to ${to}s like a chatty creator: fast, lively, one sentence running into the next with no long pauses. Silent from ${to}s to the end.`;
+export const spokenFloor = (seconds) => Math.floor(talking(seconds) * FLOOR_WORDS_PER_SECOND);
+/** Whose voice it is, so an off-camera voice is not left to the model. The shop's choice wins, then the drawn sheet. */
+function voiceOf(job) {
+  const seen = job.choices?.sex ?? /\b(woman|man)\b/i.exec(job.sheets?.character?.prompt ?? '')?.[1]?.toLowerCase();
+  return `One single adult voice${seen ? `, a ${seen}'s` : TYPES[job.type].who === 'person' ? ' that fits the person in the picture' : ''}, the same from the first word to the last.`;
+}
+const delivery = (job, seconds, line, shots) => {
+  const language = job.product.language ?? '';
+  const [from, to] = speechWindow(seconds), words = wordCount(line);
+  return [
+    voiceOf(job),
+    `TEMPO: the first word lands at ${from}s and the last one ends at ${to}s: ${words} words in ${cents(to - from)} seconds, like a yapper on Snapchat, very fast and casual, one sentence tumbling into the next.`,
+    shots > 1 ? `About ${Math.round(words / shots)} words fall in each shot and the voice runs straight across the cuts.` : '',
+    'The only gaps are quick audible breaths between two thoughts. The pitch jumps up on the key words and drops at the end of a thought, short words run together the way people really talk, and a smile is heard in the voice.',
+    /moroc|maroc|dar[ie]?d?ji?a|مغرب|دارجة/i.test(language) ? 'Accent: a young Moroccan from Casablanca talking to a friend, everyday street Darija, never the accent of the news or of another Arab country.' : 'Accent: the everyday accent of a native speaker talking to a friend, never an announcer.',
+    "Recorded by the phone's own microphone at arm's length, with the sound of the room in it.",
+  ].filter(Boolean).join(' ');
 };
 /** Longest spoken text kept, in characters. */
 export const MAX_SPOKEN = 300;
@@ -85,12 +102,12 @@ export function references(job) {
 const ROLE = {
   hands: 'the character sheet: whose hands appear (skin and nails)',
   product: 'THE PRODUCT',
-  character: 'the character sheet: who appears (face, hair, hands, clothes)',
+  character: 'the character sheet: who appears (face and hair from the large close-up, clothes from the other two views)',
   environment: 'the environment sheet: the place',
 };
 const tag = (i) => `@Image${i + 1}`;
 export function referenceMap(refs, type) {
-  const map = refs.map((r, i) => `${tag(i)} is ${r.role === 'product' && i > 0 ? 'the same product from another side or for size' : r.role === 'character' && TYPES[type]?.who === 'hands' ? ROLE.hands : r.role === 'character' && type === 'clothing_tryon' ? 'the character sheet: who appears (face and hair)' : ROLE[r.role]}.`).join(' ');
+  const map = refs.map((r, i) => `${tag(i)} is ${r.role === 'product' && i > 0 ? 'the same product from another side or for size' : r.role === 'character' && TYPES[type]?.who === 'hands' ? ROLE.hands : r.role === 'character' && type === 'clothing_tryon' ? 'the character sheet: who appears (face and hair from the large close-up)' : ROLE[r.role]}.`).join(' ');
   return refs.some((r) => r.role !== 'product') ? `${map} NEVER show a sheet itself or its panel layout.` : map;
 }
 
@@ -122,6 +139,8 @@ const WHO = {
   hands: 'CAST: only two hands and forearms, matching the character sheet. Exactly two hands, five fingers each, each entering from a named side.',
   none: 'CAST: the product is the only subject, alone in the place.',
 };
+// Whoever films their own hand holds the phone with the other one.
+const ONE_HAND = 'CAST: only one right hand and forearm, matching the character sheet, five fingers, entering from the right side. The left hand of the same person holds the phone.';
 
 // ---------- detail without conflicts ----------
 const wholeWord = (w) => new RegExp(`(?<!\\p{L})${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?(?!\\p{L})`, 'iu');
@@ -147,16 +166,16 @@ function sizeLine(size, hidden) {
 }
 
 /** The code states the room, the speech and the music once; the writer's copies of them are removed. */
-function soundLine(sound) {
+export function soundLine(sound, none = 'soft handling sounds') {
   const said = clip(sound, Infinity)
-    .replace(/\bquiet[\w -]{0,14}?room(\s+tone)?\b|\broom tone( of [^:,.;]*)?/gi, ' ')
+    .replace(/\bquiet[\w -]{0,24}?room(\s+tone)?\b|(\b(distant|faint|soft|low|gentle|subtle)\s+)?\broom tone( of [^:,.;]*)?/gi, ' ')
     .replace(/\bno (speech|voice|music)\b/gi, ' ')
     .split(/[.;,:]/)
     .map((c) => c.replace(/\s+/g, ' ').replace(/^\s*((and|with)\b\s*)+|(\s*\b(and|with))+\s*$/gi, '').trim())
     .filter((c) => c && !/\b(speech|voice|music|room tone)\b/i.test(c))
     .map((c) => c[0].toLowerCase() + c.slice(1))
     .join(', ');
-  return fit(said || 'soft handling sounds', 300).replace(/[\s.,;:]*$/, '');
+  return fit(said || none, 300).replace(/[\s.,;:]*$/, '');
 }
 
 // An unambiguous object first, then worn parts: "ring with a chain band" is a ring, "pendant earrings" are earrings.
@@ -194,23 +213,24 @@ export function framing(job) {
 /** The two ways these videos are filmed. The shop picks one, or the format does; code writes the sentence, never an agent. */
 export const CAMERA = {
   tripod: 'Tripod: the phone stays still from the first frame to the last.',
-  handheld: 'Handheld: the phone has the tiny natural shake of a hand and the framing stays constant.',
+  handheld: 'Handheld: the phone has the tiny natural shake of a hand, bobs a little with the breath and the words, and the framing holds within each shot.',
 };
-/** The shop's choice, else what the camera text of the pattern or format says. */
-export const cameraMode = (wanted, text = '') => (Object.hasOwn(CAMERA, wanted) ? wanted : /tripod|mount|propped|locked/i.test(text) ? 'tripod' : 'handheld');
+// Both hands or the whole body are needed here, so people put the phone on a ring-light stand. The rest is a phone in a hand.
+const ON_STAND = new Set(['beauty_apply', 'clothing_tryon', 'bags_shoes', 'jewelry', 'unboxing', 'asmr_hero']);
+/** The shop's choice always wins. Without one the type decides. */
+export const cameraMode = (wanted, type) => (Object.hasOwn(CAMERA, wanted) ? wanted : ON_STAND.has(type) ? 'tripod' : 'handheld');
 /** A format's usual camera text, said for the chosen way of filming, so the two never disagree. */
-export const cameraText = (text, mode) => (cameraMode('', text) === mode ? text
+export const cameraText = (text, mode) => ((/tripod|mount|propped|locked/i.test(text) ? 'tripod' : 'handheld') === mode ? text
   : mode === 'handheld' ? text.replace(/on a tripod/i, 'handheld').replace(/,? ?picture locked/i, '')
     : text.replace(/(front camera )?held (by the person filming|in the left hand at arm's length)/i, 'on a tripod'));
-// The look is one fixed sentence too: everything sharp, everyday colours, ring light. "Ring light" stays out of the
-// sheets, where an image model would draw the lamp.
-const look = (who, outdoors) => {
-  const lit = who === 'person' ? 'the face and the product' : 'the product';
-  return `LOOK: raw iPhone video, sharp from the front to the back wall, true everyday colours. ${outdoors ? `Even open daylight on ${lit}.` : `A ring light right behind the phone lights ${lit} evenly in neutral white.`}`;
+// The look is one fixed sentence too: a story someone posts from their phone, never a produced advert.
+const look = (who, outdoors, mode) => {
+  const lit = who === 'person' ? 'the face and the product' : 'the product', stand = mode === 'tripod' && !outdoors;
+  return `LOOK: a casual Snapchat story shot on an iPhone${stand ? ' on a ring-light stand at home' : ''}, raw and unpolished, phone auto exposure, true everyday colours, ${who === 'person' ? 'natural skin with pores, small marks and a little shine, a few loose hairs, ' : ''}sharp from the front to the back wall. ${outdoors ? `Open daylight on ${lit}.` : stand ? `Soft even white ring light straight from the front on ${lit}, ${who === 'person' ? 'one small round reflection in each eye, ' : ''}ordinary room light behind.` : `Ordinary daylight and room light on ${lit}.`}`;
 };
 /** The same look for reference pictures. */
 export const PHOTO_LOOK = 'Raw iPhone photo, sharp from front to back, true everyday colours, bright even neutral-white light from the front.';
-const FILM = /\b(cinematic|film (grain|look)|bokeh|shallow (depth|focus)|depth of field|blurred background|golden hour|colou?r grad\w*|rim light|back-?lit|raking light|anamorphic|slow[- ]motion|\d+ ?mm lens|(focus|rack) pull|glints?)\b/i;
+export const FILM = /\b(cinematic|film (grain|look)|bokeh|shallow (depth|focus)|depth of field|blurred background|golden hour|colou?r grad\w*|rim light|back-?lit|raking light|anamorphic|slow[- ]motion|\d+ ?mm lens|(focus|rack) pull|glints?)\b/i;
 
 // A frying pan is not a camera move: "pan" counts only where it can only be the camera.
 const MOVES = /\b(push(es|ing)?|drift(s|ing)?|panning|(camera|phone|lens|it) pans|pan (across|toward|towards)|(slow|slight|gentle|quick) pan|zoom(s|ing)?|orbit(s|ing)?|dolly|tilts|tilting|circles|circling|rises|rising|(moves?|moving) (\d+\s*cm )?(closer|in\b|back|forward|up\b|down\b))/i;
@@ -277,13 +297,22 @@ function build(job, plan, share) {
   const hands = type.who === 'none' ? '' : [['left', plan.left_hand], ['right', plan.right_hand]]
     .map(([side, does]) => [side, clauses(does, 320).replace(/^the (left|right) hand\s+/i, '').replace(/\s*\b(for|through(out)?) the (whole|entire)? ?clip\b|\s*\bthroughout\b/gi, '').replace(/[\s.,;:]*$/, '')]).filter(([, does]) => does)
     .map(([side, does]) => `${side === 'left' ? 'Left' : 'Right'} hand: ${does}.`).join(' ');
-  const camera = [plan.camera ? sentence(plan.camera, 750 * share) : '', CAMERA[job.filming ?? cameraMode(job.camera, type.defaults.camera)]].filter(Boolean).join(' ');
+  const mode = job.filming ?? cameraMode(job.camera, job.type);
+  const camera = [plan.camera ? sentence(plan.camera, 750 * share) : '', CAMERA[mode]].filter(Boolean).join(' ');
+  // The scene planner's sounds, shot by shot; without a plan, the writer's one sound field.
+  const planned = job.scenes?.shots ?? plan.shots ?? [];
+  const sfx = multi && planned.length === beats.length && planned.every((x) => soundLine(x.sfx, ''))
+    ? planned.map((x, i) => `Shot ${i + 1}: ${soundLine(x.sfx, '')}.`).join(' ')
+    : `${soundLine(planned.map((x) => x.sfx).filter(Boolean).join(', ') || plan.sound)}.`;
+  const ambient = soundLine(job.scenes?.ambient || plan.ambient, '');
+  const speaker = type.who === 'person' ? 'The person says' : `Off camera, ${type.who === 'hands' ? 'the person whose hands these are' : 'the person holding the phone'} says`;
+  const mouth = type.who !== 'person' ? 'No face or mouth is in the picture.' : multi ? 'Lips match every word whenever the face is in the picture; over the close-up the same voice carries straight on.' : 'Lips match every word.';
   return [
     `${frame(job.aspect)} phone video, ${seconds} seconds, ${multi ? `${beats.length} shots joined by hard cuts, casual phone footage` : 'one continuous casual phone clip'}, unpolished.`,
     referenceMap(refs, job.type),
     `PRODUCT (highest priority): the exact object in ${product}. It MUST look like ${product} in every frame: shape, colour, material, motifs, engraving and lettering come ONLY from ${product}. NEVER redesign it or add to it.${size ? ` Real size: ${sentence(size, 200)}` : ''}`,
     // Naming hands puts hands in the picture, so a person's hands are only counted when the shot uses them.
-    [job.type === 'clothing_tryon' ? TRY_ON : WHO[type.who],
+    [job.type === 'clothing_tryon' ? TRY_ON : type.who === 'hands' && mode === 'handheld' && plan.pattern ? ONE_HAND : WHO[type.who],
       type.who === 'person' && /\b(hands?|fingers?|fingertips?|thumbs?)\b/i.test(`${plan.scene} ${beats.join(' ')}`) ? 'At most two hands are in the picture, five fingers each.' : ''].filter(Boolean).join(' '),
     // One close-up for every shot would contradict the cuts, so with several shots it belongs to the closest one.
     ...(framing(job) ? [`FRAMING: ${multi ? 'Shot 2 only. ' : ''}${framing(job)}`] : []),
@@ -292,18 +321,20 @@ function build(job, plan, share) {
     `SCENE: ${sentence(plan.scene, 850 * share)}`,
     // Detailed sections. A short plan (demo, older jobs) leaves them out.
     ...(plan.layout ? [`ROOM LAYOUT AND MEASUREMENTS: ${sentence(plan.layout, 1150 * share)}`] : []),
-    look(type.who, outdoors),
+    look(type.who, outdoors, mode),
     `CAMERA: ${camera}`,
     ...[['BEHAVIOUR', type.who === 'none' ? '' : plan.behaviour, 1050], ['FACE AND EXPRESSION', type.who === 'person' ? plan.expression : '', 1050], ['PRODUCT MOVEMENT', plan.movement, 1050]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max * share)}`),
     ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${multi ? `SHOT ${i + 1}. ` : ''}${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750 * share)}`),
-    line ? `The person says, in ${clip(job.product.language, 60)}, exactly these words and nothing else: "${line}" Lips match. ${delivery(seconds)}` : 'Only the sounds below are heard.',
-    `SOUND: phone microphone, ${outdoors ? '' : 'quiet room, '}${soundLine(plan.sound)}. No music.`,
+    `AMBIENT: phone microphone, ${outdoors ? 'open air' : 'quiet room'}${ambient ? `, ${ambient}, low under the voice from the first frame to the last${multi ? ' and across the cuts' : ''}` : ''}. No music.`,
+    `SFX: ${sfx} Each sound lands exactly when the action is seen, close and dry, quieter than the voice.`,
+    line ? `VOICE: ${speaker}, in ${clip(job.product.language, 60)}, exactly these words and nothing else: "${line}" ${mouth} ${delivery(job, seconds, line, multi ? beats.length : 1)}` : 'VOICE: none.',
     END,
   ].join('\n');
 }
 
 const END = 'No subtitles, no on-screen text, no stickers, no watermark.';
-const SPEAKS = /\b(?:she|he|they|person)\s+(?:\w+ly\s+)?(?:says?|speaks?|talks?)\b|\b(?:keeps?|is|starts?) (?:talking|speaking)\b|\blips (?:form|shape) (?:the )?words\b/i;
+/** The line that carries the spoken words. Older scripts start with "The person says". */
+const isVoice = (l) => /^(VOICE:|The person says)/.test(l);
 // The shop may name the material in French or Arabic while the script is in English.
 const TRANSLATED = [['gold', /\ben or\b|d['’]or\b|\bor (?:\d|jaune|blanc|rose)|plaqu[ée] or|ذهب/i], ['pearl', /\bperles?\b|لؤلؤ/i], ['diamond', /diamants?|ألماس/i], ['crystal', /cristal|كريستال/i], ['emerald', /émeraude|زمرد/i]];
 // "Golden light" and "a pearl-sized dab" name no material.
@@ -333,9 +364,9 @@ export function lint(job, prompt) {
   if (used.some((n) => n < 1 || n > refs.length)) out.push('The script names an @Image that is not attached.');
   if (refs.some((_, i) => !used.includes(i + 1))) out.push(`Every attached image must be named: @Image1 to @Image${refs.length}.`);
   if (/reference image/i.test(prompt)) out.push('Call pictures @Image1, @Image2, not "reference image".');
-  if (/\bnot (worn|shown|visible|used|in (this|the) (video|clip|frame))\b/i.test(lines.filter((l) => !l.startsWith('The person says')).join('\n'))) out.push('It names something that is absent; the model would draw it.');
+  if (/\bnot (worn|shown|visible|used|in (this|the) (video|clip|frame))\b/i.test(lines.filter((l) => !isVoice(l)).join('\n'))) out.push('It names something that is absent; the model would draw it.');
   if (/not an advert/i.test(prompt)) out.push('Remove "not an advert".');
-  const film = lines.filter((l) => !l.startsWith('The person says')).join('\n').match(FILM)?.[0];
+  const film = lines.filter((l) => !isVoice(l)).join('\n').match(FILM)?.[0];
   if (film) out.push(`Remove "${film}": the look is a plain iPhone video.`);
   let at = 0, broken = false;
   for (const l of lines) {
@@ -351,15 +382,33 @@ export function lint(job, prompt) {
   const invented = lines.filter((l) => /^[\d.]+s to /.test(l)).join(' ').match(INVENTABLE)?.find((w) => !facts.includes(w.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '')));
   if (invented) out.push(`"${invented}" is not in your description.`);
   const type = TYPES[job.type];
-  const written = lines.filter((l) => !l.startsWith('The person says'));
-  if (type?.spoken && !lines.some((l) => l.startsWith('The person says'))) out.push('This video has someone speaking, but the script has no words for them.');
-  if (type && !type.spoken && written.some((l) => /^(BEHAVIOUR|FACE AND EXPRESSION|[\d.]+s to )/.test(l) && SPEAKS.test(l))) out.push('The video is silent but the script has someone speaking.');
+  const written = lines.filter((l) => !isVoice(l));
+  if (type?.spoken && !spokenIn(prompt)) out.push('Every video has someone speaking, but the script has no words to say.');
   const body = written.join('\n');
   if ([...body.matchAll(/(?<![\d:])(9:16|3:4|1:1|16:9)(?![\d:])/g)].some((m) => m[1] !== clampAspect(job.aspect))) out.push(`The script names another frame shape than ${clampAspect(job.aspect)}.`);
   if ([...body.matchAll(/\b(\d+)[- ]seconds?\s+(?:phone )?(?:clip|video)\b/gi)].some((m) => Number(m[1]) !== job.seconds)) out.push(`The script names another length than ${job.seconds} seconds.`);
   const holding = lines.find((l) => l.startsWith('CAMERA:'))?.match(/\bheld in (?:the|her|his|their) (left|right) hand/i)?.[1].toLowerCase();
   const job2 = holding && lines.find((l) => l.startsWith('HANDS:'))?.match(new RegExp(`${holding === 'left' ? 'Left' : 'Right'} hand: ([^.]*)`))?.[1];
   if (job2 && !/\b(phone|camera)\b/i.test(job2)) out.push(`The ${holding} hand holds the phone, so it cannot also have a second job.`);
+  return out;
+}
+
+/**
+ * What the video model would have to guess. Each part of a real phone video must be written for every type: how fast
+ * and in what voice it is said, the face, the body, the room's own sound and the sound of each action.
+ */
+export function unreal(job, prompt) {
+  const type = TYPES[job.type], out = [], lines = String(prompt).split('\n');
+  const part = (name) => lines.find((l) => l.startsWith(`${name}:`))?.slice(name.length + 1).trim() ?? '';
+  const need = (ok, what) => { if (!ok) out.push(`The script does not say ${what}, so the video model would guess it.`); };
+  if (type.spoken) need(/TEMPO:.*Accent:/.test(lines.find(isVoice) ?? ''), 'how fast and with what accent the words are said');
+  if (type.who === 'person') need(part('FACE AND EXPRESSION').length >= 200, 'what the face does');
+  if (type.who !== 'none') need(part('BEHAVIOUR').length >= 200, `how the ${type.who === 'person' ? 'person moves' : 'hands move'}`);
+  need(part('PRODUCT MOVEMENT').length >= 100, 'how the product moves');
+  need(/iPhone/.test(part('LOOK')) && part('CAMERA').length >= 60, 'how it is filmed');
+  need(/(quiet room|open air),? (?!No music)\p{L}/u.test(part('AMBIENT')), 'what the room sounds like');
+  const shots = lines.filter((l) => /^[\d.]+s to [\d.]+s: SHOT \d/.test(l)).length;
+  need(part('SFX').length >= 60 && (shots < 2 || (part('SFX').match(/Shot \d:/g) ?? []).length >= shots), 'the sound of each action');
   return out;
 }
 

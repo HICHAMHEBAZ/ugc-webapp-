@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as core from '../lib/core.mjs';
 import { TYPES } from '../lib/types.mjs';
+import { presetPlan } from '../lib/presets.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { createAgents, demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
@@ -24,7 +25,7 @@ const job = (over = {}, product = {}) => {
 };
 const plan = (over = {}) => ({
   scene: 'A small kitchen with a wooden table.', camera: 'Phone on a tripod 45 cm from the table.',
-  beats: ['The right hand sets the jar down.', 'The right hand rests on the table.'], spoken_line: '', sound: 'a soft knock', ...over,
+  beats: ['The right hand sets the jar down.', 'The right hand rests on the table.'], spoken_line: 'Look at this one.', sound: 'a soft knock', ...over,
 });
 const assemble = (over = {}, jobOver = {}, product = {}) => core.assemblePrompt({ job: job(jobOver, product), plan: plan(over) });
 const lineOf = (prompt, start) => prompt.split('\n').find((l) => l.startsWith(start)) ?? '';
@@ -116,7 +117,7 @@ test('with cuts, the close-up shot still cannot ask for the whole body', () => {
 
 test('a camera told to stay still cannot also move closer or rise', async () => {
   await passes(['The camera moves 10 cm closer to the jar.', 'The phone slowly rises 20 cm.', 'The camera circles the jar.'], (beat) => {
-    assert.ok(gate({ beats: [beat, 'The right hand rests.'] }).some((v) => /camera/i.test(v)), beat);
+    assert.ok(gate({ beats: [beat, 'The right hand rests.'] }, { filming: 'tripod' }).some((v) => /camera/i.test(v)), beat);
   });
 });
 
@@ -125,10 +126,11 @@ test('a hand that holds the phone has no second job', () => {
   assert.ok(out.some((v) => /hand/i.test(v)), 'phone and jar are both in the left hand, and nothing says so');
 });
 
-test('a silent video never describes someone speaking', async () => {
-  await passes(['She says "look at this" to the lens.', 'She keeps talking while lifting the jar.', 'Her lips form the words.'], (beat) => {
-    assert.ok(gate({ beats: [beat, 'The right hand rests.'] }).length > 0, beat);
-  });
+test('a video with nothing to say is refused, whatever its type', () => {
+  for (const type of Object.keys(TYPES)) {
+    assert.ok(gate({ spoken_line: '' }, { type }).some((v) => /no words to say/.test(v)), type);
+    assert.ok(!gate({ spoken_line: 'Look at this one.' }, { type }).some((v) => /no words to say/.test(v)), type);
+  }
 });
 
 test('a written frame shape or length that differs from the chosen one is refused', () => {
@@ -141,7 +143,7 @@ test('a written frame shape or length that differs from the chosen one is refuse
 test('a spoken line within the word limit is never cut', async () => {
   const word = fc.constantFrom('authentique', 'cosmétique', 'soigneusement', 'artisanalement', 'exceptionnellement', 'huile', 'argan', 'disponible');
   await fc.assert(fc.property(fc.array(word, { minLength: 12, maxLength: 16 }), (words) => {
-    const said = lineOf(assemble({ spoken_line: words.join(' ') }, { type: 'talking_creator', seconds: 10 }), 'The person says').match(/"(.*)"/)?.[1] ?? '';
+    const said = lineOf(assemble({ spoken_line: words.join(' ') }, { type: 'talking_creator', seconds: 10 }), 'VOICE').match(/"(.*)"/)?.[1] ?? '';
     assert.equal(said.trim(), words.join(' '), `${words.join(' ').length} characters, ${words.length} words`);
   }));
 });
@@ -171,9 +173,11 @@ test('the writer is not asked for a person\'s behaviour in a video without peopl
 test('a rewrite asked only for more detail never replaces a clean draft with a blocked one', async () => {
   let calls = 0;
   const script = await scripted(async ({ job: j }) => {
-    const draft = await demoAgents.write({ job: j });
+    // Complete for the video model; only the room is described thinly.
+    const draft = { ...presetPlan(j), layout: 'A table.', spoken_line: 'Look at this one, it is right here, I wear it daily.' };
     return calls++ ? { ...draft, beats: ['The gold chain swings.', 'The chin lifts.'] } : draft;
   });
+  assert.ok(calls > 1, 'a rewrite was asked for');
   assert.deepEqual(script.violations, [], 'the first draft was clean, only thin');
 });
 
@@ -196,7 +200,7 @@ test('a part left out of the video removes only that part of the size', () => {
 
 test('an outdoor sound is not placed in a quiet room', () => {
   // The bank's "friend follows two steps" pattern is filmed in open shade with this sound.
-  assert.doesNotMatch(lineOf(assemble({ scene: 'Open shade on a street.', sound: 'footsteps and street air' }, { type: 'clothing_tryon' }), 'SOUND'), /quiet room/);
+  assert.doesNotMatch(lineOf(assemble({ scene: 'Open shade on a street.', sound: 'footsteps and street air' }, { type: 'clothing_tryon' }), 'AMBIENT'), /quiet room/);
 });
 
 test('a long hand instruction is not left ending on half a clause', () => {
@@ -226,7 +230,7 @@ test('every type, length and shape assembles a script that passes its own gate',
         const j = job({ type, seconds, aspect }, { name: 'argan oil', description: 'argan oil', size: '50 ml' });
         const prompt = core.assemblePrompt({ job: j, plan: plan({
           scene: fill('scene'), layout: fill('layout'), camera: fill('frame'),
-          beats: t.shots({ ...t.defaults, line: 'Argan oil.', language: 'English' }).map((s, i) => `${s[2]} ${fill(`beat${i}`)}`).slice(0, seconds > 8 ? 3 : 2),
+          beats: t.shots({ ...t.defaults, line: 'Argan oil.', language: 'English' }).map((s, i) => `${s[2]} ${fill(`beat${i}`)}`).slice(0, seconds >= 6 ? 3 : 2),
           behaviour: fill('pose'), expression: fill('face'), movement: fill('move'), spoken_line: 'Argan oil.',
         }) });
         assert.ok(prompt.length <= core.MAX_PROMPT, `${type} ${seconds} ${aspect}: ${prompt.length}`);

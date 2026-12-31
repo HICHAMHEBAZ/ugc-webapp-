@@ -1,4 +1,4 @@
-// The stage from the brief to the writer's request: orchestrator concepts, Jev's choices, "Try another", lessons.
+// The stage from the brief to the script: the director's options, Jev's checks, "Try another", lessons.
 // The real studio, agents and Jev run; only the network is faked, so what is asserted is what would have been sent.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,22 +10,16 @@ import { createStudio } from '../lib/studio.mjs';
 import { createAgents } from '../lib/agents.mjs';
 import { createJev } from '../lib/jev.mjs';
 import { demoMedia } from '../lib/media.mjs';
-import { candidatesFor, BANK } from '../lib/bank.mjs';
+import { presetsFor } from '../lib/presets.mjs';
 import * as lessons from '../lib/lessons.mjs';
 
 const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]).toString('base64')}`;
-const rules = (more = {}) => ({ do: [], dont: [], ...more });
-const concept = (idea, more = {}) => ({ idea, hook: 'The product arrives', setting: 'a kitchen table', tone: 'calm', ...more });
-const KITCHEN = concept('She sets it on the kitchen table and turns it to the light', { hook: 'A hand sets it down', setting: 'a kitchen table with a tea glass' });
-const BALCONY = concept('She leans on the balcony rail and lifts it to the sky', { hook: 'Wind in the hair', setting: 'a narrow balcony with plants' });
-const plan = (beats) => ({
-  scene: 'A plain room', layout: 'A table 120 cm long', camera: 'Phone on a tripod',
-  left_hand: '', right_hand: '', behaviour: 'Calm', expression: 'Lips closed', movement: 'It moves 2 cm',
-  beats: Array.from({ length: beats }, (_, i) => `The person moves ${i + 1} cm`), spoken_line: 'Look here', sound: 'cloth', not_in_video: [],
-});
-
+const SAID = 'You see this necklace right here, I wear it every single day with everything, look how it sits, honestly I just never take it off.';
+const concept = (idea, more = {}) => ({ idea, line: SAID, tone: 'excited', ...more });
+const KITCHEN = concept('She sets it on the kitchen table and turns it to the light');
+const BALCONY = concept('She leans on the balcony rail and lifts it to the sky', { line: SAID.replace('You see', 'Look at'), tone: 'confiding' });
 /** A studio with the real agents and Jev behind a fake network. `sent` keeps every request body. */
-function rig({ concepts = [KITCHEN], writerRules = rules(), pattern, noul = () => 0.01, violations, learnt = () => [], writerFails = () => false, useJev = true } = {}) {
+function rig({ concepts = [KITCHEN], noul = () => 0.01, violations, learnt = () => [], checkFails = () => false, useJev = true } = {}) {
   const sent = [];
   const reply = (body) => ({ ok: true, status: 200, json: async () => body });
   const fake = async (url, init) => {
@@ -33,23 +27,21 @@ function rig({ concepts = [KITCHEN], writerRules = rules(), pattern, noul = () =
     if (url.endsWith('/decisions')) {
       const [name] = Object.keys(body.questions);
       sent.push({ worker: `jev:${name}`, state: body.state, offered: Object.keys(body.questions[name].criteria ?? {}) });
-      if (name === 'pattern') {
-        const offered = Object.keys(body.questions.pattern.criteria);
-        return reply({ answers: { pattern: { choice: offered.includes(pattern) ? pattern : offered[0] } } });
-      }
-      if (name === 'concept') return reply({ answers: { concept: { choice: 'c1' } } });
+      if (checkFails()) return { ok: false, status: 500, json: async () => ({ error: { message: 'down' } }) };
+      if (body.questions[name].criteria) return reply({ answers: { [name]: { choice: Object.keys(body.questions[name].criteria)[0] } } });
       return reply({ answers: Object.fromEntries(Object.keys(body.questions).map((k) => [k, { noul: noul(k) }])) });
     }
-    const worker = body.response_format.json_schema.name;
+    const { name: worker, schema } = body.response_format.json_schema;
     const text = body.messages[1].content.at(-1).text;
     sent.push({ worker, text, system: body.messages[0].content });
-    if (worker === 'writer' && writerFails()) return { ok: false, status: 500, json: async () => ({ error: { message: 'down' } }) };
+    if (worker === 'checker' && checkFails()) return { ok: false, status: 500, json: async () => ({ error: { message: 'down' } }) };
     const answer = {
-      orchestrator: () => ({ photo_shows_product: true, purpose: { who: 'w', action: 'a', proof_shot: 'p' }, insight: 'n', concepts: structuredClone(concepts), character: rules(), environment: rules(), writer: writerRules, unresolved: [] }),
+      orchestrator: () => ({ photo_shows_product: true, insight: 'n', options: concepts.map((c) => ({ preset: schema.properties.options.items.properties.preset.enum[0], ...c })), use: 'lifts it to the light', place: 'kitchen', place_words: '', wish_changes_shots: false, unresolved: [] }),
       character: () => ({ prompt: 'An invented adult, natural skin, plain top.' }),
       environment: () => ({ prompt: 'A plain room with a wooden table by a window.', layout: 'Room 300 cm by 300 cm.' }),
-      writer: () => plan(body.response_format.json_schema.schema.properties.beats.maxItems >= 3 && /exactly 3 beats/.test(body.messages[0].content) ? 3 : 2),
+      lines: () => ({ options: [{ line: SAID, tone: 'excited' }] }),
       checker: () => ({ violations: violations ?? [] }),
+      scenes: () => ({ ambient: 'a quiet street far away', about_words: false, about_pictures: true, shots: Array.from({ length: schema.properties.shots.minItems }, () => ({ framing: 'close', action: 'holds it', sfx: 'a soft tap' })) }),
       learner: () => ({ rules: learnt() }),
     }[worker]();
     return reply({ choices: [{ message: { content: JSON.stringify(answer) } }] });
@@ -115,80 +107,31 @@ test('when every concept is refused the shop is told, not left with an empty ide
   assert.ok(job.direct.idea || job.direct.unresolved.some((u) => /idea|concept/i.test(u)), JSON.stringify(job.direct.unresolved));
 });
 
-// ---------- patterns against frame, length and shots ----------
-const WRONG_FOR = {
-  necklace: ['gem-wrist-rotate', 'gem-folded-ring', 'gem-hair-tuck', 'gem-profile-look'],
-  ring: ['gem-hand-to-collar', 'gem-hair-tuck', 'gem-profile-look'],
-  earrings: ['gem-wrist-rotate', 'gem-folded-ring', 'gem-hand-to-collar'],
-  bracelet: ['gem-folded-ring', 'gem-hair-tuck', 'gem-profile-look', 'gem-hand-to-collar'],
-};
-test('no filming style for another part of the body is offered for a piece of jewellery', async () => {
-  await fc.assert(fc.asyncProperty(fc.constantFrom(...Object.keys(WRONG_FOR)), async (piece) => {
-    const r = rig();
-    await make(r, { description: `Silver ${piece}`, product: { name: piece } });
-    const { offered } = r.last('jev:pattern');
-    assert.deepEqual(offered.filter((id) => WRONG_FOR[piece].includes(id)), []);
-    assert.ok(offered.length >= 2, 'there is still a choice');
-  }), { numRuns: 8 });
-});
-
-test('with cuts, the writer is never told by the chosen style not to cut', async () => {
-  const all = BANK.flatMap((e) => e.types.map((type) => [type, e.id]));
-  await fc.assert(fc.asyncProperty(fc.constantFrom(...all), fc.constantFrom(9, 10), async ([type, id], seconds) => {
-    const r = rig({ pattern: id });
-    await make(r, { type, seconds });
-    assert.doesNotMatch(r.last('writer').text, /^DO NOT: .*\bcut to\b/im, id);
-  }), { numRuns: 60, examples: [[['unboxing', 'box-slow-lid-push'], 10]] });
-});
-
-test('with cuts, a product rule from the orchestrator cannot forbid them', async () => {
-  const forbid = ['No zooming, cutting or changing camera angle.', 'Do not cut or change the camera angle.', 'No cuts.'];
-  const fine = 'Keep the cut of the pendant as in the photo.';
-  await fc.assert(fc.asyncProperty(fc.constantFrom(...forbid), fc.constantFrom(9, 10), async (bad, seconds) => {
-    const r = rig({ writerRules: rules({ dont: [bad, fine] }) });
-    await make(r, { seconds });
-    const { system } = r.last('writer');
-    assert.ok(!system.includes(bad), bad);
-    assert.ok(system.includes(fine), 'the harmless rule stays');
-  }), { numRuns: 6 });
+// ---------- presets ----------
+test('the director may pick only a way of filming that fits, and it is the way that is filmed', async () => {
+  await fc.assert(fc.asyncProperty(fc.constantFrom('necklace', 'ring', 'earrings', 'bracelet'), fc.nat(9), async (piece, n) => {
+    const order = { type: 'jewelry', seconds: 8, description: `Silver ${piece}`, product: { name: piece } };
+    const ways = presetsFor({ ...order, product: { name: piece, description: order.description }, photos: { product: ['p.jpg'] } }).map((p) => p.id);
+    const r = rig({ concepts: [concept('She turns it to the light', { preset: ways[n % ways.length] })] });
+    const job = await make(r, order);
+    assert.equal(job.direct.pattern, ways[n % ways.length]);
+    assert.equal(job.script.plan.pattern, job.direct.pattern);
+  }), { numRuns: 10 });
 });
 
 // ---------- "Try another" ----------
-test('"Try another" still tells Jev the shop\'s wish and the length', async () => {
-  await fc.assert(fc.asyncProperty(fc.constantFrom('keep my hands out of the picture', 'near a window', 'no mirror'), fc.constantFrom(5, 8, 10), async (direction, seconds) => {
-    const r = rig();
-    const job = await make(r, { direction, seconds });
-    await r.studio.restyle(job.id).done;
-    const { state } = r.last('jev:pattern');
-    assert.ok(state.includes(direction), 'wish');
-    assert.ok(state.includes(`${seconds} seconds`), 'length');
-  }), { numRuns: 6 });
-});
-
 test('"Try another" changes only the filming style; the idea, its words and its place stay', async () => {
   const r = rig({ concepts: [KITCHEN, BALCONY] });
   const job = await make(r);
   const before = structuredClone(job.direct), lines = structuredClone(job.lines);
   await r.studio.restyle(job.id).done;
   assert.notEqual(job.direct.pattern, before.pattern);
-  assert.deepEqual([job.direct.idea, job.direct.hook, job.direct.setting, job.lines], [KITCHEN.idea, KITCHEN.hook, KITCHEN.setting, lines]);
-});
-
-test('after another idea is chosen, redrawing the place does not pair it with the old setting', async () => {
-  const r = rig({ concepts: [KITCHEN, BALCONY] });
-  const job = await make(r);
-  await r.studio.useIdea(job.id, 1).done;
-  assert.equal(job.direct.idea, BALCONY.idea);
-  assert.equal(job.direct.ideaBy, 'you');
-  assert.equal(job.sheets.environment.setting, KITCHEN.setting, 'the page can say that the picture is for another idea');
-  await r.studio.makeSheet(job.id, 'environment').done;
-  const { text } = r.last('environment');
-  assert.ok(!(text.includes(BALCONY.idea) && text.includes(KITCHEN.setting)), text);
+  assert.deepEqual([job.direct.idea, job.direct.place, job.lines], [KITCHEN.idea, before.place, lines]);
 });
 
 test('"Try another" that cannot write a script leaves the choices as they were', async () => {
   let down = false;
-  const r = rig({ concepts: [KITCHEN, BALCONY], writerFails: () => down });
+  const r = rig({ concepts: [KITCHEN, BALCONY], checkFails: () => down });
   const job = await make(r);
   const before = structuredClone(job.direct), prompt = job.script.prompt;
   down = true;
