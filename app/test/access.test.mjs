@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createAccess, addKey, parseKeys } from '../lib/access.mjs';
+import { createAccess, addKey, parseKeys, hostedKeys } from '../lib/access.mjs';
 import { request } from 'node:http';
 import { createApp } from '../server.mjs';
 import { createStudio } from '../lib/studio.mjs';
@@ -65,7 +65,7 @@ test('the landing page and its files are public, and its prices are the real one
     assert.equal((await fetch(base + url)).status, 200, url);
   }
   const html = await (await fetch(base)).text();
-  for (const price of [videoPrice(4), videoPrice(10), sheetPrice(0)]) assert.ok(html.includes(`$${price.toFixed(2)}`), `price ${price}`);
+  for (const price of [videoPrice(6), videoPrice(10), videoPrice(20), sheetPrice(0)]) assert.ok(html.includes(`$${price.toFixed(2)}`), `price ${price}`);
 });
 
 test('a one-video code is used up once, stays used after a restart, and the admin key never runs out', () => {
@@ -112,4 +112,25 @@ test('the key list that goes to GitHub matches the local one', (t) => {
   if (!existsSync(local)) return t.skip('no local keys here');
   const ids = (url) => JSON.parse(readFileSync(url, 'utf8')).map((k) => `${k.name}|${k.hash}|${k.videos ?? ''}`);
   assert.deepEqual(ids(shared), ids(local), 'run: npm run share-keys');
+});
+
+test('a wrong or old ACCESS_KEYS secret never shuts out the admin key', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gate-')), file = join(dir, 'keys.json'), stale = join(dir, 'old.json');
+  const admin = addKey(file, 'Admin 2');
+  addKey(stale, 'Shop');
+  const shared = readFileSync(file, 'utf8'), warned = [];
+  for (const secret of [undefined, '', '[]', admin, '{', readFileSync(stale, 'utf8'), shared]) {
+    const listed = hostedKeys(secret, shared, (m) => warned.push(m));
+    assert.equal(createAccess({ file: null, listed }).enter(admin).name, 'Admin 2');
+  }
+  assert.equal(warned.length, 2);
+  assert.ok(!warned.join().includes(admin), 'the key is never written to the log');
+  assert.equal(hostedKeys(shared, shared).length, 1);
+});
+
+test('a key copied with its label or quotes is still recognised, and a longer one is not', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'keys.json');
+  const key = addKey(file, 'Admin 2'), access = createAccess({ file });
+  for (const typed of [key, ` ${key}\n`, `Admin 2 (no limit): ${key}`, `"${key}"`]) assert.equal(access.enter(typed).name, 'Admin 2');
+  for (const typed of [`${key}x`, key.slice(0, -1), 'Admin 2', '']) assert.throws(() => access.enter(typed), { status: 401 });
 });

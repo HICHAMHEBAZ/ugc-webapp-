@@ -69,7 +69,7 @@ test('words that passed the claim check are not judged twice, words that did not
   const said = job.lines.options[job.lines.chosen].line;
   assert.ok(read.slice(0, -1).some((p) => p.includes(said)), 'the line was read alone');
   assert.ok(!read.at(-1).includes(said) && /the approved words/.test(read.at(-1)) && /AMBIENT/.test(read.at(-1)), 'the rest of the script is still read');
-  await studio.writeScript(job.id, job.script.prompt.replace(said, 'This little bottle is made of gold.')).done;
+  await studio.writeScript(job.id, job.script.prompt.replace(/ Says: "[^"]*"/g, '').replace(/^([\d.]+s to .*)$/m, (l) => `${l} Says: "This little bottle is made of gold."`)).done;
   assert.match(read.at(-1), /made of gold/);
   await studio.setFacts(job.id, { fact: 'Fired twice' }).done;
   assert.ok(read.slice(-3).some((p) => /^The presenter says/.test(p)), 'other facts, so the words are read again');

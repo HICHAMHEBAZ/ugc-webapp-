@@ -116,6 +116,8 @@ export function createCloud({ url, key, secret, dir, fetchFn = fetch }) {
 
 /** Null when the app has no database: it then keeps everything on its own disk, as on a laptop. */
 export function cloudFrom(env, dir, fetchFn) {
-  if (!env.DB_SECRET) return null;
-  return createCloud({ url: env.SUPABASE_URL || SUPABASE_URL, key: env.SUPABASE_KEY || SUPABASE_KEY, secret: env.DB_SECRET, dir, fetchFn });
+  // Pasted into a settings page, it can arrive with its name, quotes or spaces around it.
+  const secret = env.DB_SECRET?.trim().replace(/^DB_SECRET\s*=\s*/, '').replace(/^(["'])(.*)\1$/, '$2').trim();
+  if (!secret) return null;
+  return createCloud({ url: env.SUPABASE_URL || SUPABASE_URL, key: env.SUPABASE_KEY || SUPABASE_KEY, secret, dir, fetchFn });
 }

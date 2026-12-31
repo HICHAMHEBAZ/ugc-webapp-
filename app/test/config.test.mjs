@@ -14,3 +14,12 @@ test('DB_SECRET alone reaches the database; without it there is none', async () 
   assert.deepEqual(await cloud.config(), { OPENROUTER_API_KEY: 'v' });
   assert.deepEqual(asked[0], [`${SUPABASE_URL}/rest/v1/rpc/studio_config`, { secret: 's' }]);
 });
+
+test('DB_SECRET works when it was pasted with its name, quotes or spaces', async () => {
+  for (const pasted of ['s', ' s\n', '"s"', "'s'", 'DB_SECRET=s', 'DB_SECRET = "s" ']) {
+    let sent;
+    await cloudFrom({ DB_SECRET: pasted }, '.', async (_, init) => { sent = JSON.parse(init.body).secret; return { ok: true, json: async () => ({}) }; }).config();
+    assert.equal(sent, 's', pasted);
+  }
+  for (const empty of ['', '  ', '""', 'DB_SECRET=']) assert.equal(cloudFrom({ DB_SECRET: empty }, '.'), null);
+});

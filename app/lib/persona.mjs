@@ -134,7 +134,7 @@ export function newPerson({ who = 'person', type = '', note = '', wish: asked = 
 
   if (who === 'hands') {
     const description = `Hands of a ${ORIGIN} adult ${sex} aged ${years}, ${[skin, NAILS[c.nails ?? 'natural']].filter(Boolean).join(', ')}, bare fingers and wrists.${wish}`;
-    return { description, prompt: `Photorealistic hand reference sheet, one wide image with three equal panels side by side showing the same two hands: top view, a relaxed holding grip, side view. ${description} Exactly two hands with five fingers each in every panel. ${real}` };
+    return { description, short: wish ? '' : `adult ${sex} of ${years}, ${NAILS[c.nails ?? 'natural']}`, prompt: `Photorealistic hand reference sheet, one wide image with three equal panels side by side showing the same two hands: top view, a relaxed holding grip, side view. ${description} Exactly two hands with five fingers each in every panel. ${real}` };
   }
 
   // A head cover would hide an earring or a chain, so it is drawn for those only when the shop asks.
@@ -149,6 +149,8 @@ export function newPerson({ who = 'person', type = '', note = '', wish: asked = 
   const description = `Invented ${ORIGIN} adult ${sex} aged ${years}: ${look}. ${clothes ? `Wears ${clothes}. ` : ''}${COVERED.test(`${hair} ${words}`) && c.head !== 'hair' ? 'Bare wrists and fingers.' : 'Bare ears, neck, wrists and fingers.'} Resting face: calm, a hint of a smile.${wish}`;
   return {
     description,
+    // What the video prompt says about them. With a wish from the shop the sheet alone speaks, so nothing disagrees.
+    short: wish ? '' : [`adult ${sex} of ${years}`, hair, clothes && type !== 'clothing_tryon' ? `wearing ${clothes}` : ''].filter(Boolean).join(', '),
     prompt: `Photorealistic character reference sheet, one wide 16:9 image with three panels side by side of the same single person in the same clothes. Left panel, one quarter of the width: front view of the outfit, framed from the collar down to the shoes like a clothing photo, the top edge of the panel cropping the picture at the base of the neck, standing relaxed, arms at the sides. Second panel, one quarter of the width: full-body back view from the hair to the shoes, same pose. Right panel, half of the width: large close-up from the shoulders up, facing the camera, eyes to camera, slight closed-mouth smile; the only place where the face is seen. ${description} Not a celebrity or any real person. ${real}`,
   };
 }

@@ -8,7 +8,7 @@ import { PLACES, newPlace, usualPlace } from '../lib/places.mjs';
 
 const NAMES = { jewelry: ['silver necklace', 'hoop earrings', 'silver ring', 'silver bracelet'] };
 function* jobs() {
-  for (const type of Object.keys(TYPES)) for (const name of NAMES[type] ?? ['clay cup']) for (const filming of ['handheld', 'tripod']) for (const seconds of [4, 5, 6, 8, 10]) for (const photos of [1, 2]) {
+  for (const type of Object.keys(TYPES)) for (const name of NAMES[type] ?? ['clay cup']) for (const filming of ['handheld', 'tripod']) for (const seconds of [4, 5, 6, 8, 10, 20]) for (const photos of [1, 2]) {
     const place = newPlace({ place: usualPlace(type), type, pick: (l) => l[l.length - 1] });
     const job = {
       type, seconds, filming, aspect: '9:16', camera: filming, direction: '', say: '', notes: {}, choices: {},
@@ -40,11 +40,11 @@ test('every preset, length and way of filming passes the gate with full detail',
 test('from 6 seconds the second shot is a close-up of the product, never a talking face', () => {
   for (const [job, p] of jobs()) {
     const { plan } = build(job);
-    assert.equal(plan.shots.length, core.isMultiShot(job.seconds) ? 3 : 1);
+    assert.equal(plan.shots.length, core.shotCount(job.seconds));
     if (plan.shots.length > 1) {
       assert.match(plan.shots[1].framing, /Close-up from|only the product/, p.id);
       assert.doesNotMatch(plan.shots[1].framing + plan.shots[1].action, /\b(face|mouth|eyes)\b/, p.id);
-      assert.equal(new Set(plan.shots.map((s) => s.framing)).size, 3);
+      assert.equal(new Set(plan.shots.map((s) => s.framing)).size, plan.shots.length);
     }
   }
 });

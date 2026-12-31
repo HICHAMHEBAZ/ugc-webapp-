@@ -43,7 +43,7 @@ test('another idea brings its own words and tone, asks for no new lines, and dra
     await r.studio.useIdea(job.id, i).done;
     const { idea, tone, ideaBy } = job.direct;
     assert.deepEqual({ idea, tone, ideaBy }, { idea: IDEAS[i].idea, tone: IDEAS[i].tone, ideaBy: 'you' });
-    assert.ok(job.script.prompt.includes(LINES[i]), 'the words of that idea are said');
+    assert.ok(core.spokenIn(job.script.prompt).includes(LINES[i]), 'the words of that idea are said');
     assert.equal(r.seen.writer.at(-1).idea, IDEAS[i].idea);
     assert.equal(r.seen.lines, asked);
     assert.equal(JSON.stringify(job.sheets), files);
@@ -149,10 +149,8 @@ test('the page can ask for each change, and a code pays each with one of its tri
     const base = `http://127.0.0.1:${app.address().port}`;
     const config = await (await fetch(`${base}/api/config`)).json();
     // The page and the server count the same words.
-    for (let s = core.SECONDS.min; s <= core.SECONDS.max; s++) {
-      const talk = s - 2 * config.silence;
-      assert.deepEqual([Math.floor(talk * config.minWordsPerSecond), Math.floor(talk * config.wordsPerSecond)], [core.spokenMin(s), core.spokenLimit(s)]);
-    }
+    assert.deepEqual(config.lengths.map((l) => [l.seconds, l.least, l.most, l.shots]), [6, 10, 20].map((s) => [s, core.spokenMin(s), core.spokenLimit(s), core.shotCount(s)]));
+    for (const l of config.lengths) assert.equal(config.prices.video[l.seconds], core.videoPrice(l.seconds));
     assert.deepEqual([core.spokenMin(10), core.spokenLimit(10)], [30, 33]);
     const job = r.studio.create({ type: 'talking_creator', seconds: 5, description: 'A clay cup', product: { name: 'clay cup' }, photos: { product: [photo] } }, 'C');
     await r.studio.run(job.id);

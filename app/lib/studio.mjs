@@ -75,7 +75,25 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   mkdirSync(peopleDir, { recursive: true });
   const personFile = (owner, who, ext = 'json') => join(peopleDir, `${ownerTag(owner ?? '')}-${who}.${ext}`);
   const savedPerson = (owner, who) => readJson(personFile(owner, who), null);
-  const save = (job) => writeJson(join(jobsDir, job.id, 'job.json'), job);
+  /**
+   * A job is written in three lengths (core.LENGTHS). The one in hand lives on the job itself, like the only script of a
+   * job that asked for one length; the others wait in job.cuts. `cutView` is the job as another
+   * length sees it: what belongs to a length is read from and kept in its cut, everything else is the job's own.
+   */
+  const CUT = ['say', 'line', 'lines', 'scenes', 'script'];
+  const stow = (cut, from) => { for (const k of CUT) { if (from[k] === undefined) delete cut[k]; else cut[k] = from[k]; } };
+  const cutOf = (job, seconds) => job.cuts?.find((c) => c.seconds === seconds) ?? null;
+  const cutView = (job, cut) => {
+    const home = (t, k) => (k === 'seconds' || CUT.includes(k) ? cut : t);
+    return new Proxy(job, {
+      get: (t, k) => home(t, k)[k],
+      set: (t, k, v) => { home(t, k)[k] = v; return true; },
+      deleteProperty: (t, k) => delete home(t, k)[k],
+    });
+  };
+  const otherCuts = (job) => (job.cuts ?? []).filter((c) => c.seconds !== job.seconds);
+  const cutsBusy = (job) => otherCuts(job).some((c) => c.script.status === 'working');
+  const save = (job) => writeJson(join(jobsDir, job.id, 'job.json'), jobs.get(job.id) ?? job);
   const path = (job, file) => join(jobsDir, job.id, file);
   const dataUrl = (job, file) => `data:${MIME[file.split('.').pop()]};base64,${readFileSync(path(job, file)).toString('base64')}`;
   const image = (job, file, label) => ({ label, mime: MIME[file.split('.').pop()], data: readFileSync(path(job, file)).toString('base64') });
@@ -127,20 +145,23 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const note = text(input.notes?.character, 400);
     for (const words of [note, text(input.notes?.environment, 400), text(input.direction, 400)]) if (refuseNote(words)) throw fail(400, refuseNote(words));
     const place = typeof input.place === 'string' && Object.hasOwn(CHOICES.place, input.place) ? input.place : null;
-    const say = text(input.say, core.MAX_SPOKEN);
-    const limit = core.spokenLimit(core.clampSeconds(input.seconds ?? core.DEFAULT_SECONDS));
+    const say = text(input.say, core.maxSpoken(core.SECONDS.max));
+    // No length asked: all three are written. Typed words are said word for word in the length they fit.
+    const three = input.seconds == null, first = core.lengthFor(say) ?? core.LENGTHS.at(-1);
+    const limit = core.spokenLimit(three ? first.seconds : core.clampSeconds(input.seconds));
     if (core.wordCount(say) > limit) throw fail(400, `What they say: at most ${limit} words for this length.`);
     if (core.badText(say)) throw fail(400, 'What they say: remove the double punctuation or the repeated sentence.');
     const job = {
-      id: id(), createdAt: new Date().toISOString(), owner, type: given, wantedSeconds: input.seconds ?? null, seconds: null, aspect: core.clampAspect(input.aspect),
+      id: id(), createdAt: new Date().toISOString(), owner, type: given, wantedSeconds: input.seconds ?? first.seconds, seconds: null, aspect: core.clampAspect(input.aspect),
       product, direction: text(input.direction, 400),
       notes: { character: note, environment: text(input.notes?.environment, 400) },
       choices: cleanChoices(input.presenter), place, camera: Object.hasOwn(core.CAMERA, input.camera) ? input.camera : 'auto', reuse: input.reuse === true, say,
       photos: {}, sheets: {}, brief: { status: 'none' }, script: { status: 'none' }, video: { status: 'idle' }, feedback: null,
+      ...(three ? { typed: say, cuts: core.LENGTHS.map(({ seconds }) => ({ seconds, say: seconds === first.seconds ? say : '', script: { status: 'none' } })) } : {}),
     };
     // Refused before anything is saved. The kind of video may not be known yet: then only the place is counted here, and run() counts again.
     const person = given && TYPES[given].who !== 'none' && !character && !(job.reuse && savedPerson(owner, TYPES[given].who));
-    affordable({ ...job, photos, seconds: core.clampSeconds(job.wantedSeconds ?? core.DEFAULT_SECONDS) }, person ? ['character', 'environment'] : ['environment']);
+    affordable({ ...job, photos, seconds: core.clampSeconds(job.wantedSeconds) }, person ? ['character', 'environment'] : ['environment']);
     mkdirSync(join(jobsDir, job.id));
     for (const [group, list] of Object.entries(photos)) job.photos[group] = list.map((p) => store(job, group, p.bytes, p.ext));
     if (given && product.name) prepare(job, given);
@@ -160,7 +181,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   function prepare(job, typeId) {
     const type = TYPES[typeId];
     job.type = typeId;
-    job.seconds = core.clampSeconds(job.wantedSeconds ?? core.DEFAULT_SECONDS);
+    job.seconds = core.clampSeconds(job.wantedSeconds ?? core.SECONDS.min); // jobs saved before lengths were asked have none
     job.product.language ||= 'English';
     job.sheets = { ...(type.who === 'none' ? {} : { character: { status: 'none' } }), environment: { status: 'none' } };
     if (character && job.sheets.character) {
@@ -183,6 +204,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       for (const k of ['name', 'fact', 'size', 'price', 'language']) job.product[k] ||= text(found[k], 300);
       job.product.name ||= core.fit(job.product.description, 60);
       job.product.care = found.care === true;
+      job.product.parts = text(found.parts, 200);
       let picked = job.type, by = 'you';
       if (!picked && jev) { picked = await jev.pickType(job.product.description).catch(() => null); by = 'Jev'; }
       if (!picked) { picked = Object.hasOwn(TYPES, found.type) ? found.type : 'hands_only'; by = 'DeepSeek'; }
@@ -202,7 +224,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     job.place ? `Place: ${CHOICES.place[job.place]}` : '',
     job.notes.environment ? `About the place: ${job.notes.environment}` : '',
     [choiceWords(job.choices, job.type), job.notes.character].filter(Boolean).join('. '),
-    `The video lasts ${job.seconds} seconds${core.isMultiShot(job.seconds) ? `, ${core.SHOTS} shots joined by cuts` : ', one unbroken take'}.`,
+    `The video lasts ${job.seconds} seconds${core.isMultiShot(job.seconds) ? `, ${core.shotCount(job.seconds)} shots joined by cuts` : ', one unbroken take'}.`,
   ].filter(Boolean).join('\n');
 
   const NO_PRICE = 'No price given, so none is said.', NO_SIZE = 'No size given, so the scale may be wrong.';
@@ -231,7 +253,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const proposed = (Array.isArray(plan.options) ? plan.options : []).slice(0, 3), refused = [];
     const ways = presetsFor(job).map((p) => p.id);
     const concepts = proposed
-      .map((c) => ({ idea: text(c?.idea, 300), line: text(c?.line, core.MAX_SPOKEN), tone: Object.hasOwn(TONES, c?.tone) ? c.tone : 'excited', pattern: ways.includes(c?.preset) ? c.preset : ways[0] }))
+      .map((c) => ({ idea: text(c?.idea, 300), line: text(c?.line, core.maxSpoken(job.seconds)), tone: Object.hasOwn(TONES, c?.tone) ? c.tone : 'excited', pattern: ways.includes(c?.preset) ? c.preset : ways[0] }))
       .filter((c) => c.idea)
       .filter((c) => {
         const word = core.riskyWords(c.idea, core.ownWords(job), core.isCare(job));
@@ -251,12 +273,24 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const { line: _, ...chosen } = concepts[at] ?? { idea: '', tone: 'excited', pattern: ways[0] };
     job.direct = {
       status: 'ready', ...chosen, concepts, insight: text(plan.insight, 300), ideaBy: by === 'Jev' ? 'Jev' : null, patternBy: concepts.length ? 'the director' : null, tried: [chosen.pattern],
-      use: text(plan.use, 160), place: Object.hasOwn(PLACES, plan.place) ? plan.place : null, setting: Object.hasOwn(PLACES, plan.place) ? PLACES[plan.place].label : text(plan.place_words, 200),
+      use: text(plan.use, 160), reaction: text(plan.reaction, 100), place: Object.hasOwn(PLACES, plan.place) ? plan.place : null, setting: Object.hasOwn(PLACES, plan.place) ? PLACES[plan.place].label : text(plan.place_words, 200),
       wishChangesShots: plan.wish_changes_shots === true,
       photoUnusable: plan.photo_shows_product === false,
       unresolved: [...gaps, ...(Array.isArray(plan.unresolved) ? plan.unresolved.slice(0, 5) : [])].map((g) => text(g, 160)).filter(Boolean),
     };
     save(job);
+  }
+
+  /** The same step for the length in hand and for the two others, at the same time, so three scripts take as long as one. */
+  const everyCut = (job, work) => Promise.all([work(job), ...otherCuts(job).map((c) => work(cutView(job, c)))]);
+  /** Writes the scripts of the lengths that are not in hand. Their words and shots are written first where they are missing. */
+  function writeOthers(job, before) {
+    return Promise.all(otherCuts(job).map((cut) => {
+      const view = cutView(job, cut), previous = cut.script;
+      view.script = { status: 'working', prompt: previous.prompt };
+      save(view);
+      return compose(view, { previous, before });
+    }));
   }
 
   /** Everything that comes before the paid video, run in the order the charters ask for. */
@@ -283,11 +317,15 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       // An unusable photo stops everything here, before any image is paid for.
       orchestrator: async () => { if (job.direct?.status !== 'ready') await direct(job); return !job.direct.photoUnusable; },
       // The words need the idea only, so they are written while the pictures are drawn. Without them the writer asks again.
-      lines: async () => { await linesFor(job).catch((e) => console.error('lines', e.message)); },
+      lines: async () => { await everyCut(job, (c) => linesFor(c).catch((e) => console.error('lines', e.message))); },
       // The presets already hold a plan. A model is asked only when the shop wants to see something they do not show.
-      scenes: async () => { if (job.direct.wishChangesShots) await scenesFor(job).catch((e) => console.error('scenes', e.message)); },
+      scenes: async () => { if (job.direct.wishChangesShots) await everyCut(job, (c) => scenesFor(c).catch((e) => console.error('scenes', e.message))); },
       ...Object.fromEntries(sheetWork),
-      writer: async () => { if (!sheetsReady(job)) return false; await writeScript(jobId).done; },
+      writer: async () => {
+        if (!sheetsReady(job)) return false;
+        const { done } = writeScript(jobId);
+        await Promise.all([done, writeOthers(job)]);
+      },
     });
   }
 
@@ -302,7 +340,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (job.direct?.photoUnusable) throw fail(409, 'The photo does not show the product. Start again with a clear photo of it.');
     if (sheet.status === 'working') throw fail(409, 'That sheet is already being made.');
     if (busy(job)) throw fail(409, 'Wait for the video to finish.');
-    if (job.script.status === 'working') throw fail(409, 'Wait for the script to finish.');
+    if (job.script.status === 'working' || cutsBusy(job)) throw fail(409, 'Wait for the script to finish.');
     const videos = codes?.limit(job.owner);
     if (videos !== undefined && usedBy(job.owner).draws - planned(job) + Math.max(planned(job), (job.draws ?? 0) + 1) > videos * TRIES.draws) throw fail(403, 'This code has used all its tries.');
   }
@@ -338,10 +376,10 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
         // Checked before the image is paid for: one retry, then the bad clauses are cut.
         const words = core.productWords(job.product.name);
         const alone = kind === 'environment', max = alone ? 2500 : 1500;
-        let prompt, layout, description;
+        let prompt, layout, description, short;
         // A new invented person each time, written by code. A model photo still goes to the agent, as a style guide.
         if (persona && !alone && !photos.length) {
-          ({ prompt, description } = persona({ who: TYPES[job.type].who, type: job.type, choices: job.choices, note: core.softNote(job.notes.character), wish: job.direction, product: `${job.product.name} ${job.product.description}` }));
+          ({ prompt, description, short } = persona({ who: TYPES[job.type].who, type: job.type, choices: job.choices, note: core.softNote(job.notes.character), wish: job.direction, product: `${job.product.name} ${job.product.description}` }));
         } else if (persona && alone && !photos.length && !job.notes.environment && (job.place ?? job.direct?.place)) {
           // A place from the list is written by code as well, in no time.
           const made = newPlace({ place: job.place ?? job.direct.place, type: job.type, words });
@@ -349,9 +387,9 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
           prompt = `${made.prompt} ${core.PHOTO_LOOK}`;
           job.direct && (job.direct.place = job.place ?? job.direct.place);
         } else {
-          ({ prompt, layout } = await ask([]));
+          ({ prompt, layout, who: short } = await ask([]));
           const problems = [...core.lintSheet(prompt, words, max, alone), ...(showsChild(prompt) ? ['Describe adults only, 20 or older.'] : [])];
-          if (problems.length) ({ prompt, layout } = await ask(problems));
+          if (problems.length) ({ prompt, layout, who: short } = await ask(problems));
           if (core.lintSheet(prompt, words, max, alone).length) prompt = core.cleanSheet(prompt, words, max, alone);
           const left = core.lintSheet(prompt, words, max, alone);
           if (left.length) throw new Error(`The sheet prompt was refused: ${left.join(' ')}`);
@@ -369,7 +407,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
         if (!ext) throw new Error('The image came back in a format that cannot be used.');
         // The writer reads these: it gets the person rather than the drawing instructions, and no tags of the place photos.
         const untagged = (v) => String(v ?? '').replace(/@Image\d+/g, 'the place photo');
-        Object.assign(sheet, { status: 'ready', saved: false, file: store(job, kind, out.bytes, ext), prompt: untagged(description ?? prompt), layout: core.roomOnly(untagged(layout)), setting });
+        Object.assign(sheet, { status: 'ready', saved: false, file: store(job, kind, out.bytes, ext), prompt: untagged(description ?? prompt), who: text(short, 160), layout: core.roomOnly(untagged(layout)), setting });
       } catch (e) {
         const entry = ledger.find((x) => x.id === spendId);
         if (entry?.status === 'reserved') setLedger(core.settle(ledger, spendId, sent && e.maybeBilled ? 'spent' : 'released'));
@@ -417,7 +455,9 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   const cleared = new Set();
   const lineKey = (job, line) => JSON.stringify([shopText(job), core.isCare(job), line]);
   /** The script with a line that already passed taken out: everything else in it is still read. */
-  const unread = (job, prompt) => { const line = core.spokenIn(prompt); return line && cleared.has(lineKey(job, line)) ? prompt.replace(`"${line}"`, () => '(the approved words)') : prompt; };
+  const unread = (job, prompt) => { const line = core.spokenIn(prompt); return !line ? prompt : cleared.has(lineKey(job, line)) ? prompt.replace(`"${line}"`, () => '(the approved words)').replace(/ Says: "[^"]*"/g, ' Says: (the approved words)')
+    // The shots cut the sentence in pieces, so it is also given whole: a claim must not hide across a cut.
+    : `${prompt}\nAll the words said, in order: "${line}"`; };
 
   async function check(job, prompt, typed = false) {
     // Demo scripts and those of older jobs are short on purpose; a real one leaves nothing for the video model to guess.
@@ -436,7 +476,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   const keyFor = (job, prompt) => core.approvalKey({ prompt, refs: core.references(job), seconds: job.seconds, aspect: job.aspect, take: job.take });
   const scriptOf = (job, prompt, { violations, by, silent }) => ({
     status: 'ready', prompt, violations: silent ? [...violations, UNCHECKED] : violations,
-    key: keyFor(job, prompt), checkedBy: by, unchecked: silent, price: filmPrice(job),
+    key: keyFor(job, prompt), checkedBy: by, unchecked: silent, price: filmPrice(job), files: files(job),
   });
 
   // Words no person says to a friend.
@@ -464,23 +504,25 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   }
 
   /** A written line the way the app keeps it. */
-  const spokenAs = (job, line) => { const said = text(line, core.MAX_SPOKEN).replace(/["{}\[\]]/g, ''); return isDarija(job.product.language) ? tidyEnd(breathe(spell(said))) : said; };
+  const spokenAs = (job, line) => { const said = text(line, core.maxSpoken(job.seconds)).replace(/["{}\[\]]/g, ''); return isDarija(job.product.language) ? tidyEnd(breathe(spell(said))) : said; };
   const tooShort = (job, line) => core.wordCount(line) < core.spokenFloor(job.seconds);
 
-  const writing = new Map();
+  const writing = new Map(), workKey = (job) => `${job.id}/${job.seconds}`;
   /** The job's lines, written once however many ask for them at the same time. */
   function linesFor(job, note = '') {
     if (!TYPES[job.type].spoken || job.say || !agents.lines || (job.lines && (job.lines.chosen !== null || job.lines.done))) return Promise.resolve();
-    if (!writing.has(job.id)) writing.set(job.id, writeLines(job, note).finally(() => writing.delete(job.id)));
-    return writing.get(job.id);
+    const key = workKey(job);
+    if (!writing.has(key)) writing.set(key, writeLines(job, note).finally(() => writing.delete(key)));
+    return writing.get(key);
   }
 
   const planning = new Map();
   /** Shots changed for the shop by an agent, made once. The presets are used wherever it leaves a field empty. */
   function scenesFor(job, note = '') {
     if (!agents.scenes || (job.scenes?.changed && !note)) return Promise.resolve();
-    if (!planning.has(job.id)) planning.set(job.id, planScenes(job, note).finally(() => planning.delete(job.id)));
-    return planning.get(job.id);
+    const key = workKey(job);
+    if (!planning.has(key)) planning.set(key, planScenes(job, note).finally(() => planning.delete(key)));
+    return planning.get(key);
   }
   // A planned word that the gate would refuse is dropped here, because code cannot reword it later.
   const badPlan = (job, words) => core.FILM.test(words) || Boolean(core.riskyWords(words, core.ownWords(job), core.isCare(job)));
@@ -490,7 +532,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (note && plan?.about_words) { delete job.lines; await linesFor(job, note); }
     if (!plan?.shots?.length || (note && plan.about_pictures === false)) return;
     const safe = (v) => { const t = text(v, 220); return badPlan(job, t) ? '' : t; };
-    job.scenes = { changed: true, ambient: safe(plan.ambient), shots: plan.shots.slice(0, core.SHOTS).map((s) => ({ framing: safe(s?.framing), action: safe(s?.action), sfx: safe(s?.sfx) })) };
+    job.scenes = { changed: true, ambient: safe(plan.ambient), shots: plan.shots.slice(0, core.shotCount(job.seconds)).map((s) => ({ framing: safe(s?.framing), action: safe(s?.action), sfx: safe(s?.sfx) })) };
     save(job);
   }
 
@@ -555,73 +597,94 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     job.writes = (job.writes ?? 0) + 1;
     job.script = { status: 'working', prompt: prompt ?? previous.prompt };
     save(job);
-    const done = (async () => {
-      try {
-        if (before) await before();
-        let final = prompt, checked, darija = [];
-        if (final !== undefined) {
-          checked = await check(job, final, true);
-          // A sentence left as it was keeps its flag. One the shop typed is theirs.
-          if (core.spokenIn(final) === core.spokenIn(previous.prompt)) darija = previous.darija ?? [];
-        }
-        else {
-          const spoken = TYPES[job.type].spoken && !job.say;
-          job.filming = core.cameraMode(job.camera, job.type);
-          if (note) await scenesFor(job, note);
-          await linesFor(job);
-          job.line = spoken ? job.lines?.options[job.lines.chosen] ?? null : null;
-          const asked = note ? [`The shop read the draft and asks for this change: ${note}`] : [];
-          const images = core.references(job).map((r, i) => image(job, r.file, `@Image${i + 1} (${r.role})`))
-            .filter((im) => im.mime !== 'image/svg+xml');
-          // The agent gets one retry with the refusal reasons; after that a person decides.
-          // A rewrite replaces the draft in hand only if it is better: fewer things that block it, or as many and fewer notes.
-          let best;
-          const blocks = (d) => d.violations.length + d.darija.length;
-          for (let attempt = 0; attempt < 3 && (!best || blocks(best) || best.notes.length); attempt++) {
-            let plan;
-            // A rewrite that fails keeps the draft in hand, with whatever is still flagged on it.
-            try { plan = await agents.write({ job, images, lessons: lessonsFor(job), problems: [...asked, ...(best ? [...best.violations, ...best.darija, ...best.notes] : [])], previous: best?.plan ?? (note ? previous.plan ?? { script: previous.prompt } : undefined), approved: approvedFor(job) }); }
-            catch (e) { if (!best) throw e; break; }
-            if (job.line) plan.spoken_line = job.line.line;
-            else if (isDarija(job.product.language)) plan.spoken_line = spell(plan.spoken_line ?? '');
-            // Nothing passed: the least bad line goes in with its problems shown, for the shop to correct.
-            const spare = spoken && !job.line && !plan.spoken_line ? [...(job.lines?.options ?? [])].filter((o) => o.line).sort((a, b) => a.problems.length - b.problems.length)[0] : null;
-            if (spare) plan.spoken_line = spare.line;
-            if (plan.shots) job.scenes = { changed: job.scenes?.changed === true, ambient: job.scenes?.changed ? job.scenes.ambient : PLACES[job.place ?? job.direct?.place]?.sound ?? '', shots: plan.shots };
-            // Code gives the same plan for the same choices, so asking it again would change nothing.
-            if (best && isDeepStrictEqual(plan, best.plan)) break;
-            const draft = { plan, prompt: core.assemblePrompt({ job, plan }) };
-            Object.assign(draft, await check(job, draft.prompt));
-            if (draft.violations.length) learn(draft.violations, job.owner);
-            // Thin detail or a line too long to say is worth a rewrite; neither blocks the script.
-            const limit = core.spokenLimit(job.seconds);
-            const own = TYPES[job.type].spoken && !job.say && !job.line;
-            const rushed = own && core.wordCount(plan.spoken_line) > limit ? [`spoken_line has more than ${limit} words. Shorten it.`]
-              : own && agents.wantsDetail && core.wordCount(plan.spoken_line) < core.spokenMin(job.seconds) ? [`spoken_line needs at least ${core.spokenMin(job.seconds)} words: the voice talks the whole clip.`] : [];
-            // The writer's own line must be real Darija. The shop's typed sentence is theirs and is left as written.
-            if (spare) draft.violations = [...new Set([...draft.violations, ...spare.problems])];
-            draft.darija = TYPES[job.type].spoken && !job.say && isDarija(job.product.language) ? checkDarija(plan.spoken_line, job.product.name) : [];
-            // A line that leaves the clip half silent is never filmed. The shop's own sentence is theirs.
-            if (own && agents.wantsDetail && tooShort(job, plan.spoken_line)) draft.darija.push(`The spoken line has fewer than ${core.spokenFloor(job.seconds)} words: the video would be half silent.`);
-            const invented = own ? core.madeUp(plan.spoken_line ?? '', shopText(job)) : null;
-            draft.notes = [...rushed, ...(invented ? [invented] : []), ...core.hiddenNotes(plan), ...(agents.wantsDetail ? core.thin(plan, TYPES[job.type].who) : [])];
-            // An unchecked draft never replaces a checked one, and no rewrite brings the check back.
-            if (draft.silent) { best ??= draft; break; }
-            if (!best || blocks(draft) < blocks(best) || (blocks(draft) === blocks(best) && draft.notes.length < best.notes.length)) best = draft;
-          }
-          if (best.silent && previous.status === 'ready') throw new Error('The claim check did not answer.');
-          ({ prompt: final, darija } = best);
-          checked = best;
-        }
-        job.script = { ...scriptOf(job, final, { ...checked, violations: [...checked.violations, ...darija] }), darija, ...(checked.plan ? { plan: checked.plan } : {}) };
-      } catch (e) {
-        // The script in hand still fits its pictures, so it stays.
-        job.filming = filmed;
-        job.script = previous.status === 'ready' ? { ...previous, error: e.message } : { status: 'failed', prompt: prompt ?? previous.prompt, error: e.message };
+    return { job, done: compose(job, { prompt, before, note, previous, filmed }) };
+  }
+
+  /** Writes and checks one script: the job's own, or the copy of another length. */
+  async function compose(job, { prompt, before, note = '', previous, filmed = job.filming }) {
+    try {
+      if (before) await before();
+      let final = prompt, checked, darija = [];
+      if (final !== undefined) {
+        checked = await check(job, final, true);
+        // A sentence left as it was keeps its flag. One the shop typed is theirs.
+        if (core.spokenIn(final) === core.spokenIn(previous.prompt)) darija = previous.darija ?? [];
       }
-      save(job);
-    })();
-    return { job, done };
+      else {
+        const spoken = TYPES[job.type].spoken && !job.say;
+        job.filming = core.cameraMode(job.camera, job.type);
+        if (note) await scenesFor(job, note);
+        await linesFor(job);
+        job.line = spoken ? job.lines?.options[job.lines.chosen] ?? null : null;
+        const asked = note ? [`The shop read the draft and asks for this change: ${note}`] : [];
+        const images = core.references(job).map((r, i) => image(job, r.file, `@Image${i + 1} (${r.role})`))
+          .filter((im) => im.mime !== 'image/svg+xml');
+        // The agent gets one retry with the refusal reasons; after that a person decides.
+        // A rewrite replaces the draft in hand only if it is better: fewer things that block it, or as many and fewer notes.
+        let best;
+        const blocks = (d) => d.violations.length + d.darija.length;
+        for (let attempt = 0; attempt < 3 && (!best || blocks(best) || best.notes.length); attempt++) {
+          let plan;
+          // A rewrite that fails keeps the draft in hand, with whatever is still flagged on it.
+          try { plan = await agents.write({ job, images, lessons: lessonsFor(job), problems: [...asked, ...(best ? [...best.violations, ...best.darija, ...best.notes] : [])], previous: best?.plan ?? (note ? previous.plan ?? { script: previous.prompt } : undefined), approved: approvedFor(job) }); }
+          catch (e) { if (!best) throw e; break; }
+          if (job.line) plan.spoken_line = job.line.line;
+          else if (isDarija(job.product.language)) plan.spoken_line = spell(plan.spoken_line ?? '');
+          // Nothing passed: the least bad line goes in with its problems shown, for the shop to correct.
+          const spare = spoken && !job.line && !plan.spoken_line ? [...(job.lines?.options ?? [])].filter((o) => o.line).sort((a, b) => a.problems.length - b.problems.length)[0] : null;
+          if (spare) plan.spoken_line = spare.line;
+          if (plan.shots) job.scenes = { changed: job.scenes?.changed === true, ambient: job.scenes?.changed ? job.scenes.ambient : PLACES[job.place ?? job.direct?.place]?.sound ?? '', shots: plan.shots };
+          // Code gives the same plan for the same choices, so asking it again would change nothing.
+          if (best && isDeepStrictEqual(plan, best.plan)) break;
+          const draft = { plan, prompt: core.assemblePrompt({ job, plan }) };
+          Object.assign(draft, await check(job, draft.prompt));
+          if (draft.violations.length) learn(draft.violations, job.owner);
+          // Thin detail or a line too long to say is worth a rewrite; neither blocks the script.
+          const limit = core.spokenLimit(job.seconds);
+          const own = TYPES[job.type].spoken && !job.say && !job.line;
+          const rushed = own && core.wordCount(plan.spoken_line) > limit ? [`spoken_line has more than ${limit} words. Shorten it.`]
+            : own && agents.wantsDetail && core.wordCount(plan.spoken_line) < core.spokenMin(job.seconds) ? [`spoken_line needs at least ${core.spokenMin(job.seconds)} words: the voice talks the whole clip.`] : [];
+          // The writer's own line must be real Darija. The shop's typed sentence is theirs and is left as written.
+          if (spare) draft.violations = [...new Set([...draft.violations, ...spare.problems])];
+          draft.darija = TYPES[job.type].spoken && !job.say && isDarija(job.product.language) ? checkDarija(plan.spoken_line, job.product.name) : [];
+          // A line that leaves the clip half silent is never filmed. The shop's own sentence is theirs.
+          if (own && agents.wantsDetail && tooShort(job, plan.spoken_line)) draft.darija.push(`The spoken line has fewer than ${core.spokenFloor(job.seconds)} words: the video would be half silent.`);
+          const invented = own ? core.madeUp(plan.spoken_line ?? '', shopText(job)) : null;
+          draft.notes = [...rushed, ...(invented ? [invented] : []), ...core.hiddenNotes(plan), ...(agents.wantsDetail ? core.thin(plan, TYPES[job.type].who) : [])];
+          // An unchecked draft never replaces a checked one, and no rewrite brings the check back.
+          if (draft.silent) { best ??= draft; break; }
+          if (!best || blocks(draft) < blocks(best) || (blocks(draft) === blocks(best) && draft.notes.length < best.notes.length)) best = draft;
+        }
+        if (best.silent && previous.status === 'ready') throw new Error('The claim check did not answer.');
+        ({ prompt: final, darija } = best);
+        checked = best;
+      }
+      job.script = { ...scriptOf(job, final, { ...checked, violations: [...checked.violations, ...darija] }), darija, ...(checked.plan ? { plan: checked.plan } : {}) };
+    } catch (e) {
+      // The script in hand still fits its pictures, so it stays.
+      job.filming = filmed;
+      job.script = previous.status === 'ready' ? { ...previous, error: e.message } : { status: 'failed', prompt: prompt ?? previous.prompt, error: e.message };
+    }
+    save(job);
+  }
+
+  /** The shop takes another of the three lengths. Free, unless its script is missing or was written for other pictures. */
+  function useCut(jobId, seconds) {
+    const job = get(jobId), cut = cutOf(job, seconds);
+    if (!cut) throw fail(400, 'That length cannot be used.');
+    if (busy(job)) throw fail(409, 'Wait for the video to finish.');
+    if (!sheetsReady(job) || !['ready', 'failed'].includes(job.script.status) || (seconds !== job.seconds && cut.script.status === 'working')) throw fail(409, 'Already working.');
+    if (seconds === job.seconds) return { job, done: Promise.resolve() };
+    const fits = cut.script.status === 'ready' && cut.script.files === files(job);
+    const videos = codes?.limit(job.owner);
+    if (!fits && videos !== undefined && usedBy(job.owner).writes + 1 > videos * TRIES.writes) throw fail(403, 'This code has used all its tries.');
+    stow(cutOf(job, job.seconds), job);
+    job.seconds = seconds;
+    stow(job, cut);
+    stow(cut, { script: { status: 'none' } });
+    // A take made since then used up the old approval, so the key is made again for the script as it is now.
+    if (fits) { job.script.key = keyFor(job, job.script.prompt); save(job); return { job, done: Promise.resolve() }; }
+    return writeScript(jobId);
   }
 
   /** Another filming style from the bank, then a new script. Text only: no picture or video is paid for. */
@@ -638,19 +701,34 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       const pattern = left[0].id;
       Object.assign(job.direct, { pattern, patternBy: 'order', tried: [...(fresh ? [] : tried), pattern] });
       delete job.scenes;
-    });
+    }, { words: false });
   }
 
   /** Changes something, then writes a new script. No new script, so the old script's choices stay the job's choices. */
-  function rewriteWith(job, change) {
-    const { direct, lines, scenes, product, confirmed } = structuredClone({ direct: job.direct, lines: job.lines, scenes: job.scenes, product: job.product, confirmed: job.confirmed });
-    const written = writeScript(job.id, undefined, change);
-    return { job, done: written.done.then(() => { if (job.script.error) { Object.assign(job, { direct, lines, scenes, product, confirmed }); save(job); } }) };
+  function rewriteWith(job, change, { words = true } = {}) {
+    if (cutsBusy(job)) throw fail(409, 'Already working.');
+    const { cuts, ...before } = structuredClone({ direct: job.direct, lines: job.lines, scenes: job.scenes, product: job.product, confirmed: job.confirmed, cuts: job.cuts });
+    let go;
+    const changed = new Promise((r) => { go = r; });
+    // All three lengths are the same video, so the others follow at the same time, as soon as the change is made.
+    const written = writeScript(job.id, undefined, async () => {
+      try {
+        await change();
+        for (const cut of otherCuts(job)) { delete cut.scenes; if (words) delete cut.lines; }
+      } finally { go(); }
+    });
+    const others = writeOthers(job, () => changed), seconds = job.seconds;
+    return { job, done: written.done.then(async () => {
+      const failed = Boolean(job.script.error);
+      if (failed) { Object.assign(job, before); save(job); }
+      await others;
+      if (failed && cuts && job.seconds === seconds) { job.cuts = cuts; save(job); }
+    }) };
   }
   /** The words belong to the idea and the facts: when those change they are written again. */
   async function dropLines(job) {
-    await writing.get(job.id)?.catch(() => {});
-    await planning.get(job.id)?.catch(() => {});
+    await writing.get(workKey(job))?.catch(() => {});
+    await planning.get(workKey(job))?.catch(() => {});
     delete job.lines;
     delete job.scenes;
   }
@@ -817,7 +895,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (job.brief.status === 'working') job.brief = { status: 'failed', error: 'The app stopped while reading.' };
     if (job.direct?.status === 'working') job.direct = { status: 'stopped' };
     for (const s of Object.values(job.sheets)) if (s.status === 'working') Object.assign(s, { status: s.file ? 'ready' : 'failed', error: 'The app stopped while making this.' });
-    if (job.script.status === 'working') job.script = { status: 'failed', prompt: job.script.prompt, error: 'The app stopped while writing.' };
+    for (const s of [job, ...(job.cuts ?? [])]) if (s.script.status === 'working') s.script = { status: 'failed', prompt: s.script.prompt, error: 'The app stopped while writing.' };
     bringBack(job);
     if (job.script.status === 'none' && job.direct && sheetsReady(job)) job.script = { status: 'failed', error: 'The app stopped before writing.' };
     // Jobs from before takes were counted: an approval that was already paid with must not pay again.
@@ -835,7 +913,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     kept: (owner) => ({ person: Boolean(savedPerson(owner, 'person')), hands: Boolean(savedPerson(owner, 'hands')) }),
     keep,
     hide,
-    create, run, makeSheet, writeScript, useLine, useIdea, setFacts, rewrite, restyle, generate, resolve, feedback, get,
+    create, run, makeSheet, writeScript, useCut, useLine, useIdea, setFacts, rewrite, restyle, generate, resolve, feedback, get,
     recent: (owner) => [...jobs.values()].filter((j) => !j.hidden && (owner === undefined || !j.owner || j.owner === owner))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30),
     money: () => ({ spent: core.spent(ledger), cap }),

@@ -120,7 +120,7 @@ test('P8 a sentence that cannot be said in time is flagged, also when typed into
     const studio = studioWith(), job = studio.create(order({ seconds }));
     await studio.run(job.id);
     const line = Array.from({ length: core.spokenLimit(job.seconds) + extra }, (_, i) => `word${i}`).join(' ');
-    await studio.writeScript(job.id, job.script.prompt.replace(/(exactly these words and nothing else: )"[^"]*"/, `$1"${line}"`)).done;
+    await studio.writeScript(job.id, job.script.prompt.replace(/ Says: "[^"]*"/g, '').replace(/^([\d.]+s to .*)$/m, (l) => `${l} Says: "${line}"`)).done;
     assert.ok(job.script.violations.length);
   }), { numRuns: 20 });
 });

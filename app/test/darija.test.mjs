@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FORMAL, checkDarija, isDarija, DARIJA_WRITER, spell, breathe, tidyEnd, careWords } from '../lib/darija.mjs';
 import { createStudio } from '../lib/studio.mjs';
+import * as core from '../lib/core.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
 
@@ -43,7 +44,7 @@ async function scriptWith(lines, over = {}) {
     return { ...(await demoAgents.write(input)), spoken_line: lines[Math.min(i++, lines.length - 1)] };
   } };
   const studio = createStudio({ dir: mkdtempSync(join(tmpdir(), 'dar-')), agents, media: demoMedia });
-  const job = studio.create({ type: 'talking_creator', description: 'A blue mug', photos: { product: [png] }, product: { name: 'mug', language: 'Moroccan Darija' }, ...over });
+  const job = studio.create({ type: 'talking_creator', seconds: 4, description: 'A blue mug', photos: { product: [png] }, product: { name: 'mug', language: 'Moroccan Darija' }, ...over });
   await studio.run(job.id);
   return { script: job.script, seen, studio, job };
 }
@@ -80,7 +81,7 @@ test('a Latin word is allowed from the product name, not from the description', 
 test('the sentence the shop typed is left as written', async () => {
   const { script } = await scriptWith(['هذا'], { say: 'هذا هو المنتج' });
   assert.ok(!script.violations.some((p) => p.includes('Spoken line')));
-  assert.ok(script.prompt.includes('هذا هو المنتج'));
+  assert.ok(core.spokenIn(script.prompt).includes('هذا هو المنتج'));
 });
 
 test('words of other dialects are caught, the model sentences pass', () => {

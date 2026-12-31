@@ -16,6 +16,17 @@ export function parseKeys(text) {
   return list;
 }
 
+/**
+ * The keys a hosted app knows: the list from git, plus the ACCESS_KEYS secret when there is one.
+ * A wrong ACCESS_KEYS is reported and left out: it must not stop the app or shut out the admin's key.
+ */
+export function hostedKeys(secret, shared, warn = console.error) {
+  const own = parseKeys(shared);
+  let added = [];
+  try { added = parseKeys(secret); } catch (e) { warn(`ACCESS_KEYS was ignored. ${e.message}`); }
+  return [...added, ...own.filter((k) => !added.some((a) => a.hash === k.hash))];
+}
+
 const COOKIE = 'studio';
 const MAX_WRONG = 10, WINDOW = 60_000;
 
@@ -33,7 +44,7 @@ export function addKey(file, name, videos) {
 }
 
 /**
- * `listed` holds keys from the ACCESS_KEYS secret, their use counted in `usedFile`. `extra` holds keys that exist only while
+ * `listed` holds the hosted app's keys (hostedKeys), their use counted in `usedFile`. `extra` holds keys that exist only while
  * the app runs (the demo key). The file is read on every use, so removing a key works at once.
  */
 export function createAccess({ file, listed = [], usedFile, extra = [], hosted = false, now = Date.now }) {
@@ -71,8 +82,9 @@ export function createAccess({ file, listed = [], usedFile, extra = [], hosted =
     },
     enter(key) {
       wrong = wrong.filter((t) => now() - t < WINDOW);
-      const given = hash(String(key ?? '').trim());
-      const found = keys().find((k) => k.hash === given);
+      // Also found when it was copied with its label or in quotes.
+      const typed = String(key ?? '').trim(), given = [typed, ...(typed.match(/ugc-[\w-]{16}(?![\w-])/g) ?? [])].map(hash);
+      const found = keys().find((k) => given.includes(k.hash));
       // A right key always gets in: keys are too long to guess, and a stranger must not lock the owner out.
       if (!found) {
         if (wrong.length >= MAX_WRONG) throw fail(429, 'Too many wrong keys. Wait a minute and try again.');

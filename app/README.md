@@ -1,6 +1,6 @@
 # UGC studio (local)
 
-A shop pastes its product description (at least one product photo is required; a model photo and a place photo are optional), approves the script and the price, and gets a vertical video of up to 10 seconds.
+A shop pastes its product description (at least one product photo is required; a model photo and a place photo are optional), gets three scripts (short 6 s, medium 10 s, long 20 s), picks one, approves its price, and gets the vertical video.
 
 ## Run it
 
@@ -23,7 +23,7 @@ Each key sees the videos it made (jobs saved before keys existed are visible to 
 
 ## Hosted (AI Studio, Cloud Run)
 
-`keys.json` is not in git. A hosted copy reads `app/hosted-keys.json` instead (names and fingerprints, not keys). After making or removing a key, run `npm run share-keys`, then commit and push. A secret named `ACCESS_KEYS` with the same text overrides the file. Add `OPENROUTER_API_KEY` and `MAX_SPEND_USD`, then publish again. Cloud Run sets `K_SERVICE`, which makes the app listen on every address; on another host set `HOSTED=1`.
+`keys.json` is not in git. A hosted copy reads `app/hosted-keys.json` instead (names and fingerprints, not keys). After making or removing a key, run `npm run share-keys`, then commit and push. A secret named `ACCESS_KEYS` is not needed; if there is one, its keys are added to the file's. The one secret to add is `DB_SECRET` (see `DEPLOY.md`). Cloud Run sets `K_SERVICE`, which makes the app listen on every address; on another host set `HOSTED=1`.
 
 The hosted disk is wiped when the instance stops: videos, the spend total and the count of used one-video codes start again. Set a credit limit on the OpenRouter key itself.
 
@@ -42,7 +42,7 @@ Every video gets a new invented adult (`lib/persona.mjs`), drawn as one sheet: f
       -> you read, edit, approve the price
       -> Muse Video 2 (720p, its only resolution), product photos + sheets as references
 
-A video of 9 or 10 seconds is written as 3 shots with hard cuts (shot 1 sets the scene, shot 2 is the close view, shot 3 is the result), still as one Muse request at the same price per second. Shorter videos are one continuous shot.
+Every job is written in three lengths at the same time (`LENGTHS` in `lib/core.mjs`): 6 and 10 seconds are 3 shots with hard cuts (the hook, a close view of the product, the close), 20 seconds is 5 (two more between them). Each is one Muse request at the same price per second. The chosen script is on the job itself and the others wait in `job.cuts`; choosing another is free. A request to `/api/jobs` that names `seconds` (4 to 20) gets that one length only.
 
 The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they cannot spend or touch files.
 

@@ -58,12 +58,12 @@ test('the ledger never passes the cap, whatever the order of reserves and releas
   }));
 });
 
-test('a video is always 4 to 10 seconds and at most $0.80', async () => {
+test('a video is always 4 to 20 seconds and at most $1.60', async () => {
   await fc.assert(fc.property(fc.anything(), (x) => {
     let s;
     try { s = core.clampSeconds(x); } catch { return; } // objects that cannot become a number
-    assert.ok(Number.isInteger(s) && s >= 4 && s <= 10);
-    assert.ok(core.videoPrice(s) <= 0.8);
+    assert.ok(Number.isInteger(s) && s >= 4 && s <= 20);
+    assert.ok(core.videoPrice(s) <= 1.6);
   }));
 });
 
@@ -386,7 +386,7 @@ test('a refused script is retried once with the reasons, and the mistake is kept
   const agents = { ...demoAgents, async write(x) { asked.push(x.problems); const p = await demoAgents.write(x); return asked.length === 1 ? { ...p, scene: 'the chain is not worn' } : p; } };
   const studio = createStudio({ dir, agents, media: demoMedia });
   const before = studio.lessons().length;
-  const job = studio.create({ description: 'silver hoop', photos: { product: [jpg] } });
+  const job = studio.create({ description: 'silver hoop', seconds: 4, photos: { product: [jpg] } });
   await studio.run(job.id);
   assert.equal(asked.length, 2);
   assert.ok(asked[1].length);
@@ -452,7 +452,7 @@ test('from a pasted description to the video request: what is sent matches what 
   assert.equal(sent.duration, job.seconds);
   assert.equal(sent.input_references.length, new Set(sent.prompt.match(/@Image\d+/g)).size);
   assert.ok(sent.input_references[0].image_url.url.startsWith('data:image/jpeg'), '@Image1 is the product photo');
-  assert.equal(job.seconds, 4, 'the cheapest clip unless the shop asks for more');
+  assert.equal(job.seconds, 6, 'the cheapest clip unless the shop asks for more');
   assert.equal(studio.money().spent, 0.36);
   rmSync(dir, { recursive: true, force: true });
 });
@@ -522,7 +522,7 @@ test('the chosen shape reaches the script, the approval and the video request', 
   await studio.makeSheet(job.id, 'character').done;
   await studio.makeSheet(job.id, 'environment').done;
   await studio.writeScript(job.id).done;
-  assert.match(job.script.prompt, /^Square 1:1 phone video, 8 seconds/);
+  assert.match(job.script.prompt, /^FORMAT: Square 1:1 phone video, 8 seconds/);
   await studio.generate(job.id, job.script.key).done;
   assert.equal(sent[0].aspect, '1:1');
   assert.equal(studio.create({ ...brief, aspect: '5:1' }).aspect, '9:16');

@@ -1,7 +1,7 @@
 // The subagents. Each is one model call on OpenRouter with a narrow brief, no tools (so none can spend or touch
 // files) and a JSON schema. The orchestrator is plain code in studio.mjs.
 import { CHARTERS, MODEL, compile } from './charters.mjs';
-import { frame, cameraMode, cameraText, jewelPiece, isCare, spokenLimit, spokenMin } from './core.mjs';
+import { frame, cameraMode, cameraText, jewelPiece, isCare, spokenLimit, spokenMin, arcOf, shotCount } from './core.mjs';
 import { TYPES } from './types.mjs';
 import { ORIGIN, CHOICES, choiceWords } from './persona.mjs';
 import { PLACES } from './places.mjs';
@@ -43,7 +43,7 @@ export const calmFrame = (type, back = false) => `within each shot the framing s
 const modeOf = (job) => job.filming ?? cameraMode(job.camera, job.type);
 
 /** What the clip has room for, and what may be said: the same words for whoever writes a line. */
-const lineRules = (job, approved) => `Each line is everything the person says in ${job.seconds} seconds: ${spokenLimit(job.seconds)} words (count them; never under ${spokenMin(job.seconds)}, never over ${spokenLimit(job.seconds)}), said fast, in the shop's language and dialect, from the shop's facts.${spokenMin(job.seconds) < 12 ? ' That is very few words: write one hook that already carries the benefit or fact.' : ''}${claimRule(job)}${voice(job, approved)}`;
+const lineRules = (job, approved) => `Each line is everything the person says in ${job.seconds} seconds: ${spokenLimit(job.seconds)} words (count them; never under ${spokenMin(job.seconds)}, never over ${spokenLimit(job.seconds)}), said fast, in the shop's language and dialect, from the shop's facts. How it is built: ${arcOf(job.seconds)}${spokenMin(job.seconds) < 12 ? ' That is very few words: write one hook that already carries the benefit or fact.' : ''}${claimRule(job)}${voice(job, approved)}`;
 const learnt = (lessons) => `Rules learned from earlier mistakes. Follow every one:\n${lessons.map((l) => `- ${l}`).join('\n') || '- none'}`;
 const tones = Object.entries(TONES).map(([id, t]) => `${id}: ${t.label}`).join('\n');
 const pickOne = (ids) => ({ type: 'string', enum: ids });
@@ -51,6 +51,8 @@ const TONE = pickOne(Object.keys(TONES));
 const retry = (problems) => (problems?.length ? `Your last answer was refused. Fix exactly this: ${problems.join(' ')}` : '');
 
 const URL = 'https://openrouter.ai/api/v1/chat/completions';
+
+const EXTRA = new Set(['parts', 'reaction', 'who']);
 
 /** What is wrong with an answer, or null. Lists that are too long are cut here rather than refused. */
 function misfit(value, schema) {
@@ -62,7 +64,8 @@ function misfit(value, schema) {
     return value.map((v) => misfit(v, schema.items)).find(Boolean) ?? null;
   }
   if (!value || typeof value !== 'object') return 'not an object';
-  return Object.entries(schema.properties).map(([k, s]) => (misfit(value[k], s) ? `bad or missing "${k}"` : null)).find(Boolean) ?? null;
+  // These only add detail: an answer without one is still used.
+  return Object.entries(schema.properties).filter(([k]) => !(EXTRA.has(k) && value[k] === undefined)).map(([k, s]) => (misfit(value[k], s) ? `bad or missing "${k}"` : null)).find(Boolean) ?? null;
 }
 
 function createAsk(key, doFetch) {
@@ -121,7 +124,7 @@ export function createAgents(key, doFetch = fetch) {
         worker: 'brief',
         text: `Formats:\n${Object.entries(TYPES).map(([id, t]) => `${id}: ${t.label} (${t.bestFor})`).join('\n')}\n\nDescription:\n${description}`,
         images,
-        schema: obj({ name: str, fact: str, size: str, price: str, language: str, type: { type: 'string', enum: Object.keys(TYPES) }, photo_problem: str, care: { type: 'boolean' } }),
+        schema: obj({ name: str, fact: str, parts: str, size: str, price: str, language: str, type: { type: 'string', enum: Object.keys(TYPES) }, photo_problem: str, care: { type: 'boolean' } }),
       });
     },
 
@@ -152,6 +155,7 @@ export function createAgents(key, doFetch = fetch) {
         schema: obj({
           photo_shows_product: { type: 'boolean' }, insight: str,
           options: { type: 'array', items: obj({ idea: str, line: str, tone: TONE, preset: pickOne(ways.map((p) => p.id)) }), minItems: 1, maxItems: 3 },
+          ...(type.who === 'person' ? { reaction: { type: 'string', description: 'The one small honest reaction the person has at the end, under 12 words, for example: a brow lifts, then a small pleased smile' } } : {}),
           ...(acts ? { use: { type: 'string', description: 'What the right hand does with this product in its one use, starting with a verb, under 14 words, for example: presses the garlic through it onto the board' } } : {}),
           ...(free ? { place: pickOne([...Object.keys(PLACES), 'other']), place_words: str } : {}),
           ...(job.direction ? { wish_changes_shots: { type: 'boolean', description: "true only when the shop's wish asks to SEE something that no preset shows" } } : {}),
@@ -173,6 +177,7 @@ export function createAgents(key, doFetch = fetch) {
           d.insight ? `What the buyer feels and does not say: ${d.insight}` : '',
           d.idea ? `The angle, which every line follows: ${d.idea}` : '',
           job.direction ? `The shop asks: ${job.direction}` : '',
+          job.typed ? `The shop wrote these words itself, for a video of another length: "${job.typed}". Say the same thing in the same voice, in the word count of this one. Every option keeps its main point.` : '',
           note ? `The shop read the last line and asks for this change, which wins: ${note}\nThe last line: ${job.line?.line ?? ''}` : '',
           `tone, how the line is said:\n${tones}`,
         ].filter(Boolean).join('\n'),
@@ -209,7 +214,7 @@ export function createAgents(key, doFetch = fetch) {
         ? 'If photos of a place are attached, call them @Image1, @Image2 and keep exactly that place: invent no new furniture or objects.'
         : `The person is always ${ORIGIN}, said in the prompt in those words. A model photo, if attached, is only a guide for age range, style and mood: invent a DIFFERENT adult with a clearly different face and hair, and never describe the features that identify the person in the photo.`;
       return ask({
-        worker: kind, extra: `${what}\n${photo}`,
+        worker: kind, extra: `${what}${kind === 'environment' ? '' : '\nwho: the same person or hands in under 20 words (age, hair, clothes, nails), for the video prompt.'}\n${photo}`,
         text: [
           retry(problems),
           `Video type: ${TYPES[typeId].label}. Idea being filmed: ${idea || 'not set'}.`,
@@ -218,7 +223,7 @@ export function createAgents(key, doFetch = fetch) {
           `Shop's wish, which wins over the setting: ${note || 'none, choose what suits the product and its buyers'}`,
         ].filter(Boolean).join('\n'),
         images,
-        schema: obj(kind === 'environment' ? { prompt: str, layout: str } : { prompt: str }),
+        schema: obj(kind === 'environment' ? { prompt: str, layout: str } : { prompt: str, who: str }),
       });
     },
 
@@ -256,8 +261,8 @@ export const demoAgents = {
     const t = TYPES[job.type];
     return {
       scene: t.defaults.setting, camera: cameraText(t.defaults.camera, modeOf(job)),
-      beats: t.shots(t.defaults).map((s) => s[2]).slice(0, 3),
-      spoken_line: isDarija(job.product.language) ? 'شوف هاد الحاجة مزيانة.' : t.defaults.line ?? 'Look at this one, it is right here.', sound: t.defaults.sfx,
+      beats: shotCount(job.seconds) === 5 ? presetPlan(job).beats : t.shots(t.defaults).map((s) => s[2]).slice(0, 3),
+      spoken_line: `${isDarija(job.product.language) ? 'شوف هاد الحاجة مزيانة.' : t.defaults.line ?? 'Look at this one, it is right here.'}${job.cuts && !isDarija(job.product.language) ? ` Demo words for the ${job.seconds} second script.` : ''}`, sound: t.defaults.sfx,
     };
   },
   async guard() { return { violations: [] }; },

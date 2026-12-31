@@ -10,12 +10,12 @@ import { cloudFrom } from './lib/cloud.mjs';
 import { openrouter, demoMedia } from './lib/media.mjs';
 import { createAgents, demoAgents } from './lib/agents.mjs';
 import { createJev } from './lib/jev.mjs';
-import { createAccess, parseKeys } from './lib/access.mjs';
+import { createAccess, hostedKeys } from './lib/access.mjs';
 import { randomBytes } from 'node:crypto';
 import { TYPES } from './lib/types.mjs';
 import { newPerson, CHOICES } from './lib/persona.mjs';
 import { PRESET_TITLES } from './lib/presets.mjs';
-import { MEDIA_PATH, SECONDS, ASPECTS, RESOLUTION, videoPrice, sheetPrice, parseCap, SILENCE, WORDS_PER_SECOND, MIN_WORDS_PER_SECOND } from './lib/core.mjs';
+import { MEDIA_PATH, SECONDS, LENGTHS, shotCount, spokenMin, spokenLimit, ASPECTS, RESOLUTION, videoPrice, sheetPrice, parseCap, SILENCE } from './lib/core.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/tokens.css': ['tokens.css', 'text/css'], '/astryx.css': ['astryx.css', 'text/css'] };
@@ -40,9 +40,10 @@ export function createApp({ studio, demo, preset = false, access = null, contact
   const config = {
     demo, preset, choices: CHOICES, seconds: SECONDS, aspects: ASPECTS, resolution: RESOLUTION,
     styles: PRESET_TITLES,
+    lengths: LENGTHS.map(({ arc, ...l }) => ({ ...l, shots: shotCount(l.seconds), least: spokenMin(l.seconds), most: spokenLimit(l.seconds) })),
     prices: { video: Array.from({ length: SECONDS.max + 1 }, (_, s) => videoPrice(s)), sheet: [0, 1, 2, 3].map(sheetPrice) },
     types: Object.entries(TYPES).map(([id, t]) => ({ id, label: t.label, bestFor: t.bestFor, needs: t.needs, who: t.who, seconds: Math.min(t.seconds, SECONDS.max), spoken: Boolean(t.spoken), checks: t.checks })),
-    wordsPerSecond: WORDS_PER_SECOND, minWordsPerSecond: MIN_WORDS_PER_SECOND, silence: SILENCE,
+    silence: SILENCE,
   };
 
   if (access) studio.useCodes?.(access);
@@ -152,7 +153,7 @@ export function createApp({ studio, demo, preset = false, access = null, contact
         studio.run(job.id).catch((e) => console.error('run', e.message));
         return send(res, 201, { job, money: studio.money() });
       }
-      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|line|style|idea|facts|video|resolve|feedback|keep|hide)$/.exec(pathname);
+      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|cut|line|style|idea|facts|video|resolve|feedback|keep|hide)$/.exec(pathname);
       if (!m) return send(res, 404, { error: 'Not found.' });
       const [, jobId, action] = m;
       mine(jobId);
@@ -165,6 +166,7 @@ export function createApp({ studio, demo, preset = false, access = null, contact
       try {
         out = action === 'sheet' ? { job: studio.get(jobId), done: studio.run(jobId, [kind]) }
         : action === 'script' ? (input.note !== undefined ? studio.rewrite(jobId, input.note) : studio.get(jobId).brief.status === 'ready' ? studio.writeScript(jobId, input.prompt) : { job: studio.get(jobId), done: studio.run(jobId) })
+        : action === 'cut' ? studio.useCut(jobId, input.seconds)
         : action === 'line' ? studio.useLine(jobId, input.index)
         : action === 'style' ? studio.restyle(jobId)
         : action === 'idea' ? studio.useIdea(jobId, input.index)
@@ -211,9 +213,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || (hosted ? 3000 : 4321);
   // Demo mode gets a throwaway key so it can be tried without setting one up.
   const demoKey = demoAll ? `demo-${randomBytes(4).toString('hex')}` : null;
-  // A copy taken from git has no keys.json: it uses the fingerprints in hosted-keys.json. The ACCESS_KEYS secret overrides them.
+  // A copy taken from git has no keys.json: it uses the fingerprints in hosted-keys.json. The ACCESS_KEYS secret adds to them.
   const file = join(root, 'keys.json'), shared = join(root, 'hosted-keys.json');
-  const listed = parseKeys(process.env.ACCESS_KEYS || (!existsSync(file) && existsSync(shared) ? readFileSync(shared, 'utf8') : ''));
+  const listed = hostedKeys(process.env.ACCESS_KEYS, !existsSync(file) && existsSync(shared) ? readFileSync(shared, 'utf8') : '');
   const access = createAccess({ file, listed, usedFile: join(dir, 'code-use.json'), hosted, extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
   const address = hosted ? '0.0.0.0' : '127.0.0.1';
   const app = createApp({ studio, demo, access, hosted, contact: env.CONTACT ?? '' });

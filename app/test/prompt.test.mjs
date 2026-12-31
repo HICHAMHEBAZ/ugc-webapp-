@@ -117,7 +117,7 @@ const jpg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0, 1]).toSt
 async function scripted(write) {
   const dir = mkdtempSync(join(tmpdir(), 'ugc-'));
   const studio = createStudio({ dir, agents: { ...demoAgents, wantsDetail: true, write }, media: demoMedia });
-  const made = studio.create({ description: 'silver pendant necklace', photos: { product: [jpg] } });
+  const made = studio.create({ description: 'silver pendant necklace', seconds: 4, photos: { product: [jpg] } });
   await studio.run(made.id);
   rmSync(dir, { recursive: true, force: true });
   return made.script;
@@ -147,9 +147,21 @@ test('over 8 seconds the script is several shots with hard cuts, otherwise one c
       const multi = seconds >= 6;
       assert.equal(/3 shots joined by hard cuts/.test(prompt), multi);
       assert.equal(/one continuous casual phone clip/.test(prompt), !multi);
-      assert.equal(/^CONTINUITY: /m.test(prompt), multi);
+      assert.match(prompt, /^LOCKS: the same product/m);
       assert.equal((prompt.match(/^[\d.]+s to [\d.]+s: SHOT \d\. /gm) ?? []).length, multi ? 3 : 0);
       assert.deepEqual(core.lint(j, prompt), []);
     }
   }
+});
+
+test('the words are said shot by shot, and read back as the one sentence', () => {
+  fc.assert(fc.property(fc.array(fc.constantFrom('one', 'two,', 'three.', 'شنو', 'أكيد؟'), { minLength: 1, maxLength: 70 }), fc.constantFrom(4, 6, 10, 20), (words, seconds) => {
+    const line = words.join(' ');
+    const times = core.beatTimes(core.shotCount(seconds) === 1 ? 2 : core.shotCount(seconds), seconds);
+    const parts = core.splitSaid(line, times);
+    assert.equal(parts.length, times.length);
+    assert.equal(parts.filter(Boolean).join(' '), line);
+    const prompt = core.assemblePrompt({ job: job({ seconds }), plan: plan({ spoken_line: line }) });
+    assert.equal(core.spokenIn(prompt), line);
+  }));
 });

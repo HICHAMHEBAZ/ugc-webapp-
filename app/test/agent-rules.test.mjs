@@ -36,16 +36,16 @@ const order = (o = {}) => ({ type: 'talking_creator', description: 'A clay cup.'
 const GOOD = `The cup on your desk keeps the tea warm ${words(18, 'w')}`;
 
 test('an agent that changes the shots is told what one calm phone clip can hold', async () => {
-  await fc.assert(fc.asyncProperty(fc.constantFrom(...Object.keys(TYPES)), fc.integer({ min: 4, max: 10 }), async (type, seconds) => {
+  await fc.assert(fc.asyncProperty(fc.constantFrom(...Object.keys(TYPES)), fc.integer({ min: 4, max: 20 }), async (type, seconds) => {
     const { system, schema } = await sent((a) => a.scenes({ job: jobOf({ type, seconds }), note: 'show the base' }));
     assert.ok(system.includes(calmFrame(TYPES[type])));
-    assert.equal(schema.properties.shots.minItems, core.isMultiShot(seconds) ? core.SHOTS : 1);
+    assert.equal(schema.properties.shots.minItems, core.shotCount(seconds));
   }));
 });
 
 test('the video prompt is written by code: no model call, and the same choices give the same plan', async () => {
   const agents = createAgents('test-key', async () => { throw new Error('no call expected'); });
-  await fc.assert(fc.asyncProperty(fc.constantFrom(...Object.keys(TYPES)), fc.integer({ min: 4, max: 10 }), async (type, seconds) => {
+  await fc.assert(fc.asyncProperty(fc.constantFrom(...Object.keys(TYPES)), fc.integer({ min: 4, max: 20 }), async (type, seconds) => {
     const job = jobOf({ type, seconds });
     assert.deepEqual(await agents.write({ job }), await agents.write({ job }));
   }));
@@ -92,7 +92,7 @@ test('the line writer is not told both to order and not to order, nor to admit t
     assert.match(out, /Announce news or a change/);
     assert.match(out, /Give the speaker a personal history/);
   }
-  await fc.assert(fc.asyncProperty(fc.integer({ min: 4, max: 10 }), async (seconds) => {
+  await fc.assert(fc.asyncProperty(fc.integer({ min: 4, max: 20 }), async (seconds) => {
     const out = (await sent((a) => a.lines({ job: jobOf({ seconds }) }))).system;
     assert.equal(/one hook that already carries the benefit/.test(out), core.spokenMin(seconds) < 12);
     assert.ok(out.includes(`never under ${core.spokenMin(seconds)}, never over ${core.spokenLimit(seconds)}`));
@@ -159,10 +159,10 @@ test('the claim check reads everything the shop stated, for the lines and for th
 });
 
 test('code never names what is absent when it describes the cast, and keeps the closing line', async () => {
-  await fc.assert(fc.property(fc.constantFrom(...Object.keys(TYPES)), fc.integer({ min: 4, max: 10 }), (type, seconds) => {
+  await fc.assert(fc.property(fc.constantFrom(...Object.keys(TYPES)), fc.integer({ min: 4, max: 20 }), (type, seconds) => {
     const t = TYPES[type], plan = { scene: 'A table by a window', camera: 'Phone on a tripod', beats: ['The right hand rests.', 'It stays.', 'It rests.'], spoken_line: 'Look at this', sound: 'cloth' };
     const lines = core.assemblePrompt({ job: jobOf({ type, seconds }), plan }).split('\n');
-    assert.doesNotMatch(lines.find((l) => l.startsWith('CAST: ')), /\b(no|never|without)\b/i, type);
+    assert.doesNotMatch(lines.find((l) => l.startsWith('CHARACTER: ')), /\b(no|never|without)\b/i, type);
     assert.equal(lines.includes('Only the sounds below are heard.'), !t.spoken);
     assert.equal(lines.at(-1), 'No subtitles, no on-screen text, no stickers, no watermark.');
   }));

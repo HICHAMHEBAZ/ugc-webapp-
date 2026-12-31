@@ -102,12 +102,8 @@ const nothingYet = () => el('div', { className: 'nothing' }, el('p', {}, 'No vid
 // ---------- length, shape ----------
 const SHAPES = { '9:16': 'Reels, TikTok', '3:4': 'Feed', '1:1': 'Square', '16:9': 'Wide' };
 const shapeClass = (a) => `ar-${(a ?? '9:16').replace(':', 'x')}`;
-const slider = form.elements.seconds;
-function lengthLabel() {
-  const s = Number(slider.value);
-  $('#seconds-out').textContent = `${s} seconds · ${config.resolution} · ${config.demo === 'none' ? `video ${usd(config.prices.video[s])}` : 'free in demo'}`;
-}
-slider.addEventListener('input', () => { lengthLabel(); countWords(); });
+const lengthOf = (seconds) => config.lengths.find((l) => l.seconds === seconds);
+const filmPrice = (seconds) => (config.demo === 'none' ? usd(config.prices.video[seconds]) : 'free in demo');
 
 // ---------- sample product ----------
 const SAMPLE = 'Silver necklace in two strands: one with amber-coloured stone chips, one chain with flat silver charms (a hand, a key and Amazigh signs). Toggle clasp at the front.';
@@ -150,11 +146,11 @@ function showPicks() {
 // Counted as core.wordCount does. No lookbehind: older iPhones cannot read it.
 const words = (s) => s.replace(/(\p{L})[،,؛;؟?!…]+(?=\p{L})/gu, '$1 ').replace(/(\p{L}{2})\.+(?=\p{L}{2})/gu, '$1 ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 function countWords() {
-  const talk = Number(form.elements.seconds.value) - 2 * config.silence, n = words($('#f-say').value);
-  const least = Math.floor(talk * config.minWordsPerSecond), most = Math.floor(talk * config.wordsPerSecond);
-  const wrong = !n ? '' : n > most ? 'Too long: shorten it or make the video longer.' : n < least ? 'Too short: add words or make the video shorter.' : '';
-  $('#say-count').textContent = `${least} to ${most} words fit ${form.elements.seconds.value} seconds.${n ? ` You have ${n}.` : ''} ${wrong}`.trim();
-  $('#say-count').classList.toggle('bad', Boolean(wrong));
+  const n = words($('#f-say').value), fit = config.lengths.find((l) => n <= l.most), max = config.lengths.at(-1).most;
+  $('#say-count').textContent = !n ? `Up to ${max} words. They are said in the shortest video they fit; the other two are written from them.`
+    : !fit ? `Too long: ${n} words, and ${max} is the most.`
+      : `${n} words: said word for word in the ${fit.label.toLowerCase()} video (${fit.seconds} s). The other two are written from them.${n < fit.least ? ` Add ${fit.least - n} more to fill it.` : ''}`;
+  $('#say-count').classList.toggle('bad', !fit);
 }
 $('#f-say').addEventListener('input', countWords);
 $('#f-reuse').addEventListener('change', () => { showPicks(); price(); });
@@ -176,7 +172,7 @@ function price() {
   if (!config) return;
   const noPerson = config.preset || $('#f-reuse').checked || config.types.find((x) => x.id === typeId)?.who === 'none';
   const sheets = config.demo === 'none' ? (noPerson ? 0 : config.prices.sheet[0]) + config.prices.sheet[photos.environment.length] : 0;
-  $('#start').textContent = `Make my script · ${sheets ? `about ${usd(sheets)}` : 'no image cost'}`;
+  $('#start').textContent = `Make my 3 scripts · ${sheets ? `about ${usd(sheets)}` : 'no image cost'}`;
 }
 
 const description = form.elements.description;
@@ -203,7 +199,7 @@ form.addEventListener('submit', async (e) => {
   try {
     say('Saving…');
     ({ job } = await api('/api/jobs', {
-      type: typeId, seconds: Number(get('seconds')), aspect: get('aspect'), camera: get('camera'), description: get('description'), direction: get('direction'),
+      type: typeId, aspect: get('aspect'), camera: get('camera'), description: get('description'), direction: get('direction'),
       product: { language: get('language') }, notes: { character: $('#more-person').hidden ? '' : get('character'), environment: get('environment') }, photos,
       presenter: Object.fromEntries(['sex', 'age', 'skin', 'head', 'outfit', 'nails'].filter((k) => !$(`#set-${k}`).hidden).map((k) => [k, chosen(k)])),
       place: $('#set-place').hidden ? '' : chosen('place'), reuse: $('#f-reuse').checked, say: $('#say-row').hidden ? '' : get('say'),
@@ -258,7 +254,10 @@ function newVideo(force) {
 $('#new').addEventListener('click', newVideo);
 
 // ---------- follow a job ----------
-const working = (j) => j && (['none', 'working'].includes(j.brief.status) || ['none', 'working'].includes(j.direct?.status) || Object.values(j.sheets).some((s) => s.status === 'working') || j.script.status === 'working' || (j.script.status === 'none' && j.brief.status === 'ready' && Object.values(j.sheets).every((s) => s.status === 'ready')) || ['submitting', 'rendering'].includes(j.video.status));
+/** The scripts of a job, shortest first: the chosen one is on the job itself, the others wait in job.cuts. */
+const cutsOf = (j) => (j.cuts ?? []).map((c) => (c.seconds === j.seconds ? { seconds: c.seconds, script: j.script } : c));
+const cutsBusy = (j) => cutsOf(j).some((c) => c.seconds !== j.seconds && c.script.status === 'working');
+const working = (j) => j && (cutsBusy(j) || ['none', 'working'].includes(j.brief.status) || ['none', 'working'].includes(j.direct?.status) || Object.values(j.sheets).some((s) => s.status === 'working') || j.script.status === 'working' || (j.script.status === 'none' && j.brief.status === 'ready' && Object.values(j.sheets).every((s) => s.status === 'ready')) || ['submitting', 'rendering'].includes(j.video.status));
 let acting = false;
 async function act(action, body) {
   if (acting) return; // one request at a time: a second click does nothing
@@ -292,7 +291,7 @@ function statusLine() {
   if (job.direct?.status === 'working') return 'Planning the video…';
   if (job.script.status === 'working') return 'Writing and checking the script…';
   if (Object.values(job.sheets).some((s) => s.status === 'working')) return 'Drawing the pictures…';
-  if (job.script.status === 'ready') return 'Read the script, then approve the video.';
+  if (job.script.status === 'ready') return !job.cuts ? 'Read the script, then approve the video.' : cutsBusy(job) ? 'This script is ready. The other lengths are still being written…' : 'Three scripts for the same product. Choose a length, read it, then approve the video.';
   return 'A picture needs your attention.';
 }
 
@@ -305,10 +304,10 @@ function sheetCard(kind, s) {
     s.file ? el('img', { src: `/media/${job.id}/${s.file}`, alt: title }) : el('div', { className: 'skeleton' }, busy ? 'Drawing…' : s.error ?? 'Not made yet'),
     el('figcaption', {}, el('span', {}, title),
       s.preset || s.status !== 'ready' || kind !== 'character' ? null : el('button', { type: 'button', disabled: Boolean(s.saved), textContent: s.saved ? 'Saved for your next videos' : 'Use this person again', onclick: () => { if (keepEdits()) act('keep', {}).then(loadKept); } }),
-      s.preset ? null : el('button', { type: 'button', disabled: busy, textContent: `${s.file ? 'Redraw' : 'Try'} the ${kind === 'environment' ? 'place' : 'presenter'}${s.file ? '' : ' again'}${cost}`, onclick: () => { if (keepEdits()) act('sheet', { kind }); } })),
+      s.preset ? null : waits(el('button', { type: 'button', disabled: busy, textContent: `${s.file ? 'Redraw' : 'Try'} the ${kind === 'environment' ? 'place' : 'presenter'}${s.file ? '' : ' again'}${cost}`, onclick: () => { if (keepEdits()) act('sheet', { kind }); } }))),
     s.setting && !busy && job.direct?.setting && s.setting !== job.direct.setting ? el('p', { className: 'hint' }, 'The place picture was made for another idea.') : null,
     s.file && s.error ? el('p', { className: 'hint' }, `No new picture was made, so this one is kept: ${s.error}`) : null,
-    s.preset ? null : el('p', { className: 'hint' }, 'The script is written again for the new picture.'));
+    s.preset ? null : el('p', { className: 'hint' }, job.cuts ? 'The scripts are written again for the new picture.' : 'The script is written again for the new picture.'));
 }
 
 /** What each @Image number stands for, in the order the files are sent: product photos, presenter, place. */
@@ -316,13 +315,65 @@ function plainNames(text) {
   const names = [...job.photos.product.map(() => 'your product'), ...(job.sheets.character?.file ? ['the presenter'] : []), ...(job.sheets.environment?.file ? ['the place'] : [])];
   return text.replace(/(?:the product in )?@Image(\d+)/gi, (all, n) => names[n - 1] ?? all).replace(/your product(?:(?:,| and) your product)+/g, 'your product').replace(/^./, (c) => c.toUpperCase());
 }
-// The timed lines, taken from the script itself.
-function summary(prompt) {
-  const beats = [...prompt.matchAll(/^(\d+(?:\.\d+)?s to \d+(?:\.\d+)?s):\s*(.+)$/gm)];
-  if (!beats.length) return null;
-  return el('div', { className: 'beats' }, el('h3', {}, 'What happens in the video'),
-    el('ol', {}, ...beats.map(([, when, what]) => el('li', { dir: 'auto' }, el('strong', {}, when), ` ${plainNames(what.replace(/^SHOT \d+\. /, ''))}`))));
+const SAYS = / Says: "([^"]*)"/;
+const spokenIn = (prompt) => /exactly these words and nothing else: "([^"]+)"/.exec(prompt ?? '')?.[1]
+  ?? String(prompt ?? '').split('\n').flatMap((l) => (/^[\d.]+s to /.test(l) ? SAYS.exec(l)?.[1] ?? [] : [])).join(' ');
+// Said to the video model in every shot; it tells the shop nothing.
+const REPEATED = / ?(The product keeps its exact shape, size and front|The talking never stops while|The voice carries on over it)[^.]*\./g;
+/** The video shot by shot, read from the script itself: what is seen, the words that fall there and the sound. */
+function shotsOf(prompt) {
+  const beats = [...prompt.matchAll(/^(\d+(?:\.\d+)?)s to (\d+(?:\.\d+)?)s:\s*(.+)$/gm)], line = spokenIn(prompt).split(/\s+/).filter(Boolean);
+  if (!beats.length) return [];
+  const sounds = /^SFX: (.*)$/m.exec(prompt)?.[1] ?? '', from = config.silence, talk = Number(beats.at(-1)[2]) - 2 * from;
+  const wordAt = (s) => Math.round(Math.min(1, Math.max(0, (s - from) / talk)) * line.length);
+  return beats.map(([, a, b, what], i) => ({
+    from: Number(a), to: Number(b),
+    seen: plainNames(what.replace(SAYS, '').replace(/^SHOT \d+\. /, '').replace(/^(The same view as shot 1\.) [^.]*\./, '$1').replace(REPEATED, '')).replace(/([.!?] )(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase()),
+    said: SAYS.exec(what)?.[1] ?? (/ Says: "/.test(prompt) ? '' : line.slice(wordAt(Number(a)), wordAt(Number(b))).join(' ')),
+    sound: new RegExp(`Shot ${i + 1}: ([^.]*)`).exec(sounds)?.[1] ?? '',
+  }));
 }
+function storyboard(prompt) {
+  const shots = shotsOf(prompt);
+  if (!shots.length) return null;
+  const l = job.cuts && lengthOf(job.seconds);
+  return el('section', { className: 'beats', ariaLabel: 'What the video shows' }, el('h3', {}, `${l ? `${l.label} video` : 'Your video'}, shot by shot`),
+    el('p', { className: 'hint' }, `${shots.length === 1 ? 'One shot with no cut' : `${shots.length} shots joined by cuts`}, ${job.seconds} seconds in all. A cut may fall a word earlier or later than shown.`),
+    el('ol', {}, ...shots.map((s, i) => el('li', {},
+      el('p', { className: 'when' }, el('strong', {}, `Shot ${i + 1}`), el('span', {}, `${s.from}–${s.to} s`)),
+      el('dl', {}, el('div', {}, el('dt', {}, 'Seen'), el('dd', { dir: 'auto' }, s.seen)),
+        s.said ? el('div', {}, el('dt', {}, 'Said'), el('dd', { className: 'said', dir: 'auto' }, s.said)) : null,
+        s.sound ? el('div', {}, el('dt', {}, 'Sound'), el('dd', { dir: 'auto' }, s.sound)) : null)))));
+}
+
+// The three scripts side by side. It is redrawn alone while the others are written, so the script in hand can be read and edited.
+const picker = el('section', { className: 'cuts', ariaLabel: 'Choose a length' });
+let pickerDrawn = '';
+function drawPicker() {
+  const off = ['submitting', 'rendering'].includes(job.video.status) || job.script.status === 'working', cuts = cutsOf(job);
+  picker.hidden = !cuts.some((c) => c.script.status === 'ready');
+  const now = JSON.stringify([job.id, job.seconds, off, cuts.map(({ script: s }) => [s.status, s.prompt, s.violations?.length, s.error])]);
+  if (now === pickerDrawn) return;
+  pickerDrawn = now;
+  const focused = picker.contains(document.activeElement) ? document.activeElement.dataset.seconds : null;
+  picker.replaceChildren(...cuts.map(({ seconds, script: s }) => {
+    const l = lengthOf(seconds), line = spokenIn(s.prompt), mine = seconds === job.seconds;
+    const state = s.status === 'working' ? 'Writing…' : s.status === 'failed' ? 'Not written. Choose it to try again.' : s.status !== 'ready' ? 'Choose it to have it written.' : s.violations.length ? `${s.violations.length} to fix before filming` : '';
+    const b = el('button', { type: 'button', className: `cut ${s.status}`, disabled: off || (s.status === 'working' && !mine), ariaPressed: String(mine), ariaLabel: `${l.label}, ${seconds} seconds, ${filmPrice(seconds)}`,
+      onclick: async () => { if (mine || !keepEdits()) return; await act('cut', { seconds }); } },
+      el('span', { className: 'cut-head' }, el('strong', {}, l.label), el('span', {}, `${seconds} s · ${filmPrice(seconds)}`)),
+      el('span', { className: 'cut-brief' }, l.brief),
+      s.status === 'ready' && line ? el('q', { dir: 'auto' }, line) : null,
+      s.status === 'ready' ? el('span', { className: 'cut-foot' }, [`${shotsOf(s.prompt).length} shots`, line ? `${words(line)} words` : ''].filter(Boolean).join(' · ')) : null,
+      state ? el('span', { className: `cut-state ${s.violations?.length || s.status === 'failed' ? 'bad' : ''}` }, state) : null);
+    b.dataset.seconds = seconds;
+    return b;
+  }));
+  if (focused) picker.querySelector(`[data-seconds="${focused}"]`)?.focus();
+}
+/** Changes to all three scripts wait until the last one is written. */
+const waits = (button) => { if (!button.disabled) button.dataset.waits = ''; return button; };
+function holdButtons() { for (const b of $('#result').querySelectorAll('[data-waits]')) b.disabled = cutsBusy(job); }
 
 // The waiting screen. One node is kept while the job waits, so its animation never restarts.
 let waiting = null;
@@ -331,7 +382,7 @@ function waitSteps(j) {
   if (['submitting', 'rendering'].includes(j.video.status)) return ['video', ['Sending your script', 'Filming your video', 'Ready to check'], j.video.status === 'submitting' ? 0 : 1];
   const drawing = Object.values(j.sheets).some((s) => s.status === 'working');
   const at = j.brief.status !== 'ready' ? 0 : j.script.status === 'working' ? 3 : drawing ? 2 : 1;
-  return ['script', ['Reading your description', 'Planning the video', 'Drawing the pictures', 'Writing and checking the script'], at];
+  return ['script', ['Reading your description', 'Planning the video', 'Drawing the pictures', `Writing and checking ${j.cuts ? 'three scripts' : 'the script'}`], at];
 }
 function waitingScreen(j) {
   const [kind, steps, at] = waitSteps(j);
@@ -362,17 +413,17 @@ function decisions() {
   const d = job.direct, s = job.script;
   const busy = job.video.status === 'submitting' || job.video.status === 'rendering' || s.status === 'working';
   const row = (what, value, note, extra) => el('li', {}, el('span', {}, what), el('strong', { dir: 'auto' }, value), note ? el('em', {}, note) : null, extra ?? null);
-  const use = (action, index) => el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Use this', title: 'Writes the script again. No picture or video is paid for.', onclick: () => { if (keepEdits()) act(action, { index }); } });
+  const use = (action, index) => (action === 'line' ? (b) => b : waits)(el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Use this', title: 'Writes the script again. No picture or video is paid for.', onclick: () => { if (keepEdits()) act(action, { index }); } }));
   const rows = [row('Kind of video', currentType().label, by(job.brief.pickedBy ?? 'you'))];
   if (d?.status === 'ready') {
     if (d.idea) rows.push(row('Idea', d.idea, by(d.ideaBy)));
     if (s.status === 'ready') (d.concepts ?? []).forEach((c, i) => { if (c.idea !== d.idea) rows.push(row('Other idea', c.idea, null, use('idea', i))); });
     if (s.status === 'ready' && job.filming) rows.push(row('Camera', job.filming === 'tripod' ? 'On a tripod' : 'Handheld', by(['tripod', 'handheld'].includes(job.camera) ? 'you' : null)));
     rows.push(row('What happens', config.styles[d.pattern] ?? 'The usual steps for this kind', d.pattern ? by(d.patternBy) : null,
-      el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Try another', title: 'Writes the script again. No picture or video is paid for.', onclick: () => { if (keepEdits()) act('style', {}); } })));
+      waits(el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Try another', title: `Writes ${job.cuts ? 'all three scripts' : 'the script'} again. No picture or video is paid for.`, onclick: () => { if (keepEdits()) act('style', {}); } }))));
   }
   const L = job.lines;
-  const spoken = s.status === 'ready' ? /exactly these words and nothing else: "([^"]+)"/.exec(s.prompt)?.[1] : null;
+  const spoken = s.status === 'ready' ? spokenIn(s.prompt) : null;
   // Typed by the shop, or changed by hand in the script: the script says what is said.
   if (spoken && (L?.chosen == null || L.options[L.chosen].line !== spoken)) rows.push(row('Spoken line', spoken, by(job.say || L?.chosen != null ? 'you' : null)));
   if (s.status === 'ready' && L?.chosen != null) {
@@ -400,13 +451,13 @@ function understood() {
     field('name', 'Product', 160), field('fact', 'Main fact', 300),
     el('div', { className: 'row' }, field('size', 'Size', 300), field('price', 'Price', 80, 'Said only if you give one.')),
     field('language', 'Spoken language', 60), error,
-    el('button', { type: 'button', disabled: busy, textContent: 'Save and rewrite', onclick: () => {
+    waits(el('button', { type: 'button', disabled: busy, textContent: 'Save and rewrite', onclick: () => {
       const facts = Object.fromEntries([...box.querySelectorAll('input')].map((i) => [i.name, i.value.trim()]));
       error.textContent = !facts.name ? 'Give the product a name.' : !facts.language ? 'Say which language is spoken.' : '';
       const area = $('#prompt');
       if (error.textContent || (area && area.value !== s.prompt && !confirm('Your unsaved changes to the script will be lost. Carry on?'))) return;
       act('facts', facts);
-    } }), el('p', { className: 'hint' }, 'Writes the script again. No picture or video is paid for.'));
+    } })), el('p', { className: 'hint' }, `Writes ${job.cuts ? 'all three scripts' : 'the script'} again. No picture or video is paid for.`));
   return box;
 }
 
@@ -420,8 +471,10 @@ function draw() {
   layout();
   say(statusLine());
   // Redraw only on real change, so typing in the script and playing the video are never interrupted.
-  const stamp = JSON.stringify(job);
-  if (stamp === drawn) return;
+  // The other lengths have their own place on the page.
+  if (job.brief.status === 'ready') drawPicker();
+  const stamp = JSON.stringify({ ...job, cuts: null });
+  if (stamp === drawn) { holdButtons(); return; }
   drawn = stamp;
   remember();
   const focused = $('#result').contains(document.activeElement) ? document.activeElement.textContent : null;
@@ -463,7 +516,7 @@ function draw() {
     });
     if (s.violations.length) alerts.push(el('div', { className: 'alert' }, el('strong', {}, 'Fix these first:'), el('ul', {}, ...s.violations.map((x) => el('li', {}, x))),
       s.unchecked ? el('button', { type: 'button', textContent: 'Check it again', onclick: () => { if (keepEdits()) act('script', { prompt: s.prompt }); } }) : null));
-    script.push(summary(s.prompt), el('details', { open: s.violations.length > 0 }, el('summary', {}, 'Edit the script'),
+    script.push(storyboard(s.prompt), el('details', { open: s.violations.length > 0 }, el('summary', {}, 'Edit the script'),
       el('label', { htmlFor: 'prompt', className: 'hint' }, 'You can edit it. Changes are checked again before you can pay.'), area,
       el('div', { className: 'actions' }, save, el('button', { type: 'button', className: 'link', disabled: inFlight, textContent: 'Write a new script', onclick: () => { if (keepEdits()) act('script', {}); } }))));
     approveBar = el('div', { className: again ? 'actions retake' : 'approve' }, why, approve);
@@ -481,12 +534,13 @@ function draw() {
   const takes = old.length ? el('details', { className: 'note' }, el('summary', {}, `Earlier takes (${old.length})`),
     el('ul', {}, ...old.map((t, i) => el('li', {}, el('a', { href: `/media/${job.id}/${t.file}`, download: `${job.type}-take-${i + 1}.${t.file.split('.').pop()}` }, `Download take ${i + 1}`), ` · ${t.seconds} s`)))) : null;
   // The script comes first: it is what gets approved. What led to it is under it.
+  const pick = job.cuts ? picker : null;
   const work = [picked, ...script, decisions(), understood(), pictures];
   let out;
   if (inFlight) {
-    out = [waitingScreen(job), takes, el('details', {}, el('summary', {}, 'Script and pictures'), ...work.filter(Boolean))];
+    out = [waitingScreen(job), takes, el('details', {}, el('summary', {}, 'Script and pictures'), ...[pick, ...work].filter(Boolean))];
   } else if (working(job) && s.status !== 'ready') {
-    out = [...alerts, decisions(), waitingScreen(job), takes];
+    out = [...alerts, pick, decisions(), waitingScreen(job), takes];
   } else if (v.status === 'done') {
     const src = `/media/${job.id}/${v.file}`;
     const media = !v.file.endsWith('.mp4') ? el('img', { src, alt: 'Demo placeholder, no video was generated', className: `phone ${shapeClass(job.aspect)}` })
@@ -513,15 +567,16 @@ function draw() {
       el('div', {}, el('div', { className: 'checklist' }, el('h3', {}, 'Check before posting'), done, ...checks.map(check),
         el('p', { className: 'hint' }, 'Turn on the AI-generated label when you post it.')),
       note, el('div', { className: 'actions' }, rate('good'), rate('bad'), redo, el('a', { href: src, download: `${job.type}.${v.file.split('.').pop()}`, className: rejected ? 'button' : 'button primary' }, 'Download')))),
-      ...alerts, takes, el('details', {}, el('summary', {}, 'Script and pictures'), ...work.filter(Boolean)), approveBar];
+      pick && el('h3', { className: 'cuts-title' }, 'Film another length'), pick, ...alerts, takes, el('details', {}, el('summary', {}, 'Script and pictures'), ...work.filter(Boolean)), approveBar];
   } else {
-    out = [...alerts, takes, ...work, approveBar];
+    out = [pick, ...alerts, takes, ...work, approveBar];
   }
   if (!inFlight && !working(job)) {
     out.push(el('p', { className: 'remove' }, el('button', { type: 'button', className: 'link', textContent: 'Remove from my list', onclick: remove })));
   }
   $('#result').replaceChildren(...out.filter(Boolean)); // a bare null would print as "null"
   for (const d of $('#result').querySelectorAll('details')) if (opened.has(d.firstElementChild.textContent) && !s.violations?.length) d.open = opened.get(d.firstElementChild.textContent);
+  holdButtons();
   if (focused) [...$('#result').querySelectorAll('button, summary')].find((b) => b.textContent === focused)?.focus();
 }
 
@@ -584,7 +639,7 @@ if (config.demo !== 'none') {
 $('#types').replaceChildren(...[{ id: 'auto', label: 'Auto', bestFor: 'The agents decide from your text' }, ...config.types].map((t) => el('label', { className: 'type' },
   el('input', { type: 'radio', name: 'type', value: t.id, checked: t.id === typeId, onchange: () => pickType(t.id) }),
   el('span', {}, el('strong', {}, t.label), el('small', {}, t.bestFor)))));
-Object.assign(slider, { min: config.seconds.min, max: config.seconds.max, value: config.seconds.min });
+$('#lengths').replaceChildren(...config.lengths.map((l) => el('li', {}, el('strong', {}, l.label), el('span', {}, `${l.seconds} s · ${l.shots} shots · ${filmPrice(l.seconds)}`), el('small', {}, l.brief))));
 $('#shapes').replaceChildren(...config.aspects.map((a, i) => el('label', { className: 'shape' },
   el('input', { type: 'radio', name: 'aspect', value: a, checked: i === 0 }),
   el('span', {}, el('i', { className: shapeClass(a), ariaHidden: 'true' }), el('strong', {}, a), el('small', {}, SHAPES[a] ?? '')))));
@@ -593,7 +648,6 @@ $('#place-picks').replaceChildren(picks('place'));
 $('#more-picks').replaceChildren(...['skin', 'head', 'outfit', 'nails'].map(picks));
 if (config.preset) $('#person-picks').hidden = true;
 await loadKept();
-lengthLabel();
 price();
 say(statusLine());
 $('#result').replaceChildren(nothingYet());

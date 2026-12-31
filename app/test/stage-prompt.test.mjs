@@ -143,7 +143,7 @@ test('a written frame shape or length that differs from the chosen one is refuse
 test('a spoken line within the word limit is never cut', async () => {
   const word = fc.constantFrom('authentique', 'cosmétique', 'soigneusement', 'artisanalement', 'exceptionnellement', 'huile', 'argan', 'disponible');
   await fc.assert(fc.property(fc.array(word, { minLength: 12, maxLength: 16 }), (words) => {
-    const said = lineOf(assemble({ spoken_line: words.join(' ') }, { type: 'talking_creator', seconds: 10 }), 'VOICE').match(/"(.*)"/)?.[1] ?? '';
+    const said = core.spokenIn(assemble({ spoken_line: words.join(' ') }, { type: 'talking_creator', seconds: 10 }));
     assert.equal(said.trim(), words.join(' '), `${words.join(' ').length} characters, ${words.length} words`);
   }));
 });
@@ -158,7 +158,7 @@ const jpg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0, 1]).toSt
 async function scripted(write, input = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ugc-'));
   const studio = createStudio({ dir, agents: { ...demoAgents, wantsDetail: true, write }, media: demoMedia });
-  const made = studio.create({ description: 'silver pendant necklace', photos: { product: [jpg] }, ...input });
+  const made = studio.create({ description: 'silver pendant necklace', seconds: 4, photos: { product: [jpg] }, ...input });
   await studio.run(made.id);
   rmSync(dir, { recursive: true, force: true });
   return made.script;

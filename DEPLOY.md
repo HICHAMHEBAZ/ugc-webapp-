@@ -5,10 +5,18 @@ AI Studio runs the app on Cloud Run. The disk there is emptied on every restart,
 ## Once
 
 1. AI Studio, Build mode: "+" then "Import from GitHub", choose this repository. It starts with `npm start`.
-2. AI Studio, Settings, Secrets: add `DB_SECRET`, nothing else. The app reads `OPENROUTER_API_KEY`, `MAX_SPEND_USD` and `CONTACT` from the database. A secret you do add here wins over the database's. Leave `ACCESS_KEYS` out: it would replace the keys in `app/hosted-keys.json`.
+2. AI Studio, Settings, Secrets: add `DB_SECRET`, nothing else. The app reads `OPENROUTER_API_KEY`, `MAX_SPEND_USD` and `CONTACT` from the database. A secret you do add here wins over the database's. Leave `ACCESS_KEYS` out: the admin key is already known through `app/hosted-keys.json`.
 3. Publish.
 
 After publishing, the logs should say `Database: N files restored.` (0 the first time). `wrong database secret` means `DB_SECRET` does not match the database.
+
+## If the admin key is refused
+
+1. Use the key in `app/data/my-keys.txt` ("Admin 2"). The ones in `app/data/backup` are retired.
+2. In AI Studio, Settings, Secrets: keep only `DB_SECRET`, whose value is in `app/data/ai-studio-secrets.txt` (the part after `=`).
+3. Pull the latest commit in the GitHub tab, then publish again. Secrets and code are read when the app starts.
+
+"That key is not recognised": points 1 and 3. The page does not open at all: point 2, and the log says `wrong database secret`.
 
 ## The database
 

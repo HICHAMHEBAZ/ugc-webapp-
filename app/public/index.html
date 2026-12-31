@@ -50,14 +50,16 @@
         <fieldset class="settings kinds"><legend>Kind of video</legend>
           <div class="types" id="types" role="radiogroup" aria-label="Kind of video"></div>
           <p class="hint" id="needs"></p>
-          <label class="field" id="say-row" hidden>What they say<small>Optional. Said word for word.</small><input name="say" id="f-say" maxlength="300" dir="auto" aria-describedby="say-count"></label>
+          <label class="field" id="say-row" hidden>What they say<small>Optional. Said word for word.</small><input name="say" id="f-say" maxlength="600" dir="auto" aria-describedby="say-count"></label>
           <p class="hint" id="say-count" hidden></p>
         </fieldset>
         <fieldset class="settings"><legend>Your video</legend>
-          <div class="set">
-            <label for="f-seconds">Length</label>
-            <output id="seconds-out" for="f-seconds"></output>
-            <input id="f-seconds" name="seconds" type="range" step="1">
+          <div class="set tall">
+            <span id="lengths-label">Length</span>
+            <div>
+              <p class="hint">You get one script for each length and choose the one to film.</p>
+              <ul class="lengths" id="lengths" aria-labelledby="lengths-label"></ul>
+            </div>
           </div>
           <div class="set">
             <span id="shape-label">Shape</span>

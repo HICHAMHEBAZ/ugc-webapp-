@@ -4,7 +4,7 @@
 // poured or assembled in a complex way, and shot 2 is always a real close-up of the product (the B-roll).
 import { TYPES } from './types.mjs';
 import { PLACES, usualPlace } from './places.mjs';
-import { cameraMode, conflicts, framing, isMultiShot, jewelPiece, references, riskyWords, ownWords, isCare, FILM } from './core.mjs';
+import { cameraMode, conflicts, framing, isMultiShot, shotCount, jewelPiece, references, riskyWords, ownWords, isCare, FILM } from './core.mjs';
 
 /** How the line is said. The agent picks the word; the face is written here: `face` on the hook, `end` on the close. */
 export const TONES = {
@@ -85,6 +85,29 @@ export const PRESETS = [
   { id: 'hero-steam', types: hero, title: 'Warm and quiet', when: 'candles, coffee, tea, chocolate and food', shots: [[`${P} stands in the middle, front to the viewer, and a thin line of steam rises from a cup 20 cm beside it.`, 'a cup set down'], [`The surface and the front of ${P} fill the picture, quite still.`, 'one small tap'], [`${P} and the cup stand together among two or three ordinary things.`, 'a spoon on a saucer']] },
 ];
 
+// The 20 second video has two more shots between the insert and the close: [framing or null for the first view, action, sound].
+// They follow any preset of the type, so they never count on what the preset did with the product.
+const SAME = null;
+const SELFIE_MORE = [[SAME, `The person looks at ${P} for a moment, raises both brows and looks straight back to the viewer, talking on.`, 'sleeve moving'],
+  ['Close view from 30 cm: the product in its place and a little of the room around it.', `${P} stands in its usual place, front to the viewer; the right hand comes in, rests on its side for a moment and lifts away.`, 'fingers touching the product, then letting go']];
+const LONGER = {
+  talking_creator: SELFIE_MORE, beauty_apply: SELFIE_MORE, food_taste: SELFIE_MORE,
+  clothing_tryon: [[SAME, 'The person shifts the weight to the other leg and the garment swings and settles.', 'fabric moving'],
+    ['Close view from 60 cm: the front of the garment from the collar to the waist.', 'The right palm slides once, slowly, down the front of the garment for 10 cm and rests.', 'a palm sliding on fabric']],
+  bags_shoes: [[SAME, `The person shifts the weight to the other leg and ${P} follows with its real weight.`, 'clothes moving'],
+    ['Close view from 60 cm, a little from the side: the product and the part of the body next to it.', `${P} comes to rest after a small movement and stays in clear view.`, 'the material creaking softly']],
+  jewelry: [[SAME, `The person talks on and ${P} moves a few millimetres with the breath, in full view.`, 'cloth moving'],
+    ['Close view from 30 cm, a little from the side: the piece and the skin around it.', `${P} rests in its usual place on the skin, its edge seen from the side.`, 'a tiny metallic touch']],
+  hands_only: [[SAME, `The right hand holds ${P} by its sides, front to the viewer, tips it a few degrees and brings it back.`, 'fingers on the material'],
+    ['Close view from 25 cm: the product and the surface around it.', `${P} stands in its usual place, front to the viewer, and one fingertip of the right hand rests beside it.`, 'a fingertip touching the table']],
+  unboxing: [[SAME, `${P} stands beside its open package, front to the viewer, and the right hand moves the wrapping 10 cm away.`, 'wrapping paper sliding'],
+    ['Close view from 25 cm, a little from the side: the product and the paper around it.', `The right hand holds ${P} by its sides, tips it a few degrees and brings it back.`, 'fingers on the material']],
+  home_demo: [[SAME, `${P} stands where it was just used, front to the viewer, and the right hand rests beside it.`, 'a hand resting on the counter'],
+    ['Close view from 25 cm: the part of the product that does the work.', `One fingertip of the right hand points at ${P} from 3 cm away and stays.`, 'sleeve moving']],
+  asmr_hero: [[SAME, `${P} stands in its place, front to the viewer, and a corner of cloth beside it settles.`, 'cloth settling'],
+    ['Close view from 25 cm, a little from the side: the upper edge of the product and the surface behind it.', `The upper edge of ${P} and the surface behind it, quite still.`, 'one soft tap']],
+};
+
 // Full-body formats cannot be filmed at arm's length: when the phone is in a hand, a friend holds it.
 const FULL = new Set(['clothing_tryon', 'bags_shoes']);
 const worn = (job) => job.type === 'jewelry';
@@ -153,10 +176,16 @@ export function presetPlan(job, { changed = null } = {}) {
   const act = clean(d.use), use = act && allowed(job, act) ? act.replace(/^(the )?(right )?hand\s+/i, '').replace(/[\s.,;:]*$/, '') : `lifts ${product} 10 cm and turns its front to the viewer`;
   const put = (s) => s.replaceAll(P, product).replaceAll(U, use).replace(/^./, (c) => c.toUpperCase());
   const multi = isMultiShot(job.seconds), tripod = modeOf(job) === 'tripod', view = views(job);
-  const shots = (multi ? [0, 1, 2] : [0]).map((i) => {
-    const own = changed?.[i] ?? {}, [action, sfx] = preset.shots[i];
-    return { framing: own.framing || view.shots[i], action: own.action || put(action), sfx: own.sfx || sfx };
+  const [hook, insert, close] = preset.shots.map(([action, sfx], i) => [view.shots[i], action, sfx]);
+  const more = LONGER[job.type].map(([frame, ...rest]) => [frame ?? `The same view as shot 1. ${view.shots[0]}`, ...rest]);
+  const count = shotCount(job.seconds);
+  const shots = (count === 5 ? [hook, insert, ...more, close] : count === 3 ? [hook, insert, close] : [hook]).map(([frame, action, sfx], i) => {
+    const own = changed?.[i] ?? {};
+    return { framing: own.framing || frame, action: own.action || put(action), sfx: own.sfx || sfx };
   });
+  // The viewer sees a person react, not only hold a thing. From the chin down there is no face to react with.
+  const react = clean(d.reaction).replace(/[\s.,;:]+$/, '');
+  if (person && react && !framing(job).includes('from the chin') && allowed(job, react)) shots.at(-1).action = `${shots.at(-1).action.replace(/[\s.,;:]*$/, '.')} Then the reaction: ${react[0].toLowerCase()}${react.slice(1)}.`;
   const tone = TONES[job.line?.tone] ?? TONES[d.tone] ?? TONES.excited;
   // From the chin down there are no eyes to describe.
   const chin = framing(job).includes('from the chin'), noEyes = chin && !multi;
@@ -181,7 +210,7 @@ export function presetPlan(job, { changed = null } = {}) {
     behaviour: who === 'none' ? '' : person
       ? `${FULL.has(job.type) ? 'Stands on one spot with the weight on one leg' : 'Stays on one spot, shoulders loose'}, talking with the energy of someone who cannot keep it in. ${BODY[job.type]}${noEyes ? '' : ' The gaze is on the viewer most of the time, with one short look at the product.'} The pose is casual, a little off balance, as in a video nobody rehearsed.`
       : 'The hand moves like the hand of someone who uses this every day: quick to arrive, then calm and sure. The wrist is relaxed, the fingers close softly around the product, and it gives small quick beats with the voice, as people do when they talk. The fingertips press the material and pale a little, the tendons move under the skin. Skin, knuckles and nails look natural.',
-    expression: !person ? '' : noEyes ? 'The mouth talks fast and never holds one shape: lips, teeth, tongue and jaw form every word at full speed, one corner of the mouth pulls a little higher than the other, and a quick smile passes between two phrases. The chin and the neck move with the words.' : `${multi ? 'Shot 1' : 'First'}: ${tone.face}. ${multi ? 'Shot 3' : 'At the end'}: ${tone.end}. ${ALIVE}`,
+    expression: !person ? '' : noEyes ? 'The mouth talks fast and never holds one shape: lips, teeth, tongue and jaw form every word at full speed, one corner of the mouth pulls a little higher than the other, and a quick smile passes between two phrases. The chin and the neck move with the words.' : `${multi ? 'Shot 1' : 'First'}: ${tone.face}. ${multi ? `Shot ${count}` : 'At the end'}: ${tone.end}. ${ALIVE}`,
     movement: worn(job) || job.type === 'clothing_tryon'
       ? 'The product is worn the normal way and stays in full contact with the body. It follows the breath and small movements by a few millimetres, 3 mm at most, with its real weight, and comes back to rest. It keeps its exact size, shape and place on the body in every shot.'
       : `The product moves only when a hand moves it, never more than 15 cm at a time, with its real weight. In the hand the fingers wrap its sides with 0 cm of gap and leave its front uncovered; on a surface it stands flat with a small contact shadow. It keeps its exact size and shape, and it is upright at the end of every shot.`,
