@@ -1,0 +1,3623 @@
+{
+ "summary": {
+  "label": "baseline",
+  "products": 20,
+  "errors": 0,
+  "secondsToAngles": 16.057,
+  "secondsToScript": 0.356,
+  "usdPerProduct": 0.02569094424009999,
+  "usdTotal": 0.5138188848019998,
+  "anglesWithCleanLine": "50/60",
+  "scriptsReadyToPay": "19/20",
+  "workers": {
+   "brief (deepseek/deepseek-v4.1-flash-1214)": {
+    "calls": 20,
+    "medianSeconds": 2.727,
+    "usd": 0.00312,
+    "failed": 0
+   },
+   "jev (typesafe/jev-1.16)": {
+    "calls": 280,
+    "medianSeconds": 0.292,
+    "usd": 0.00435,
+    "failed": 0
+   },
+   "orchestrator (meta/muse-spark-1.3)": {
+    "calls": 20,
+    "medianSeconds": 4.488,
+    "usd": 0.15118,
+    "failed": 0
+   },
+   "learner (deepseek/deepseek-v4.1-flash-1214)": {
+    "calls": 33,
+    "medianSeconds": 1.517,
+    "usd": 0.0028,
+    "failed": 0
+   },
+   "lines (meta/muse-spark-1.3)": {
+    "calls": 53,
+    "medianSeconds": 5.426,
+    "usd": 0.35237,
+    "failed": 0
+   }
+  }
+ },
+ "rows": [
+  {
+   "n": 1,
+   "type": "beauty_apply",
+   "language": "Darija",
+   "name": "سيروم فيتامين سي",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1826,
+     "usd": 0.00025389,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 255,
+     "usd": 0.000012831,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4767,
+     "usd": 0.007726,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 300,
+     "usd": 0.00001491,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 300,
+     "usd": 0.000014742,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 302,
+     "usd": 0.000015036,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1517,
+     "usd": 0.00012495,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4008,
+     "usd": 0.0053054,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 254,
+     "usd": 0.000014931,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 295,
+     "usd": 0.000014931,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 3034,
+     "usd": 0.00016079,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 259,
+     "usd": 0.00001218,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5415,
+     "usd": 0.00662565,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 275,
+     "usd": 0.000014742,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 282,
+     "usd": 0.000014994,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 299,
+     "usd": 0.000014721,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1247,
+     "usd": 0.000097825,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 22649,
+     "usd": 0.0131415,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 266,
+     "usd": 0.000015141,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 272,
+     "usd": 0.000015057,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 343,
+     "usd": 0.000014826,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4779,
+     "usd": 0.0068482,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 330,
+     "usd": 0.000014952,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 337,
+     "usd": 0.000014973,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 337,
+     "usd": 0.000015078,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4328,
+     "usd": 0.00693365,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 286,
+     "usd": 0.000014847,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 297,
+     "usd": 0.000014805,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 396,
+     "usd": 0.000015078,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 347,
+     "usd": 0.000054747,
+     "status": 200
+    }
+   ],
+   "anglesMs": 30276,
+   "angles": [
+    {
+     "angle": "question",
+     "line": "شنو كيدير هاد السيروم؟ كينور ليك البشرة، وراه خفيف كيدخل دغيا، شوفي، غير ديرو من بعد الغسيل فالصباح نيشان!",
+     "problems": [
+      "The script makes a claim about the product being sold (material, origin, price, dose, quality or benefit), or announces news or a change to it, that the shop's text does not give. Directions about the room, the person, light, camera and movement are not claims about the product."
+     ]
+    },
+    {
+     "angle": "problem",
+     "line": "واش وجهك بان طافي فالمراية فالصباح؟ شوف هادا السيروم كينور البشرة، ملي كتفيق وكتغسل وجهك قبل ما تخرج لخدمتك.",
+     "problems": []
+    },
+    {
+     "angle": "gift",
+     "line": "تخيلي صاحبتي وجهها ديما منور؟ ها علاش، هاد السيروم كينور البشرة، وراه خفيف، زعما هادي احسن هدية تعطيها ليها!",
+     "problems": [
+      "The script states a health, beauty or wellbeing result that the shop's text does not give in any language, or makes it stronger than that text does, or says the product cures or treats a disease or replaces medicine, or says 'best'. Repeating or translating a benefit from the description is not a problem.",
+      "The script makes a claim about the product being sold (material, origin, price, dose, quality or benefit), or announces news or a change to it, that the shop's text does not give. Directions about the room, the person, light, camera and movement are not claims about the product."
+     ]
+    }
+   ],
+   "scriptMs": 10209,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 2,
+   "type": "beauty_apply",
+   "language": "French",
+   "name": "Huile d'argan bio",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 3964,
+     "usd": 0.0000855736,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 256,
+     "usd": 0.000012684,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3930,
+     "usd": 0.00429625,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 484,
+     "usd": 0.000013587,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 487,
+     "usd": 0.00001365,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1226,
+     "usd": 0.00011484,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 1805,
+     "usd": 0.0027604,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 362,
+     "usd": 0.000013566,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 385,
+     "usd": 0.000013545,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 418,
+     "usd": 0.000013587,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2418,
+     "usd": 0.00008364,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3701,
+     "usd": 0.0045174,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 301,
+     "usd": 0.000013524,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 302,
+     "usd": 0.000013524,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 302,
+     "usd": 0.000013566,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 289,
+     "usd": 0.0000105,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 6806,
+     "usd": 0.0072589,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 303,
+     "usd": 0.000013545,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 317,
+     "usd": 0.000013524,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 365,
+     "usd": 0.000013503,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 219,
+     "usd": 0.000010458,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 347,
+     "usd": 0.00005355,
+     "status": 200
+    }
+   ],
+   "anglesMs": 16057,
+   "angles": [
+    {
+     "angle": "detail",
+     "line": "Regarde cette huile d'argan pressée à froid à Essaouira je te montre ça juste devant toi là",
+     "problems": []
+    },
+    {
+     "angle": "moment",
+     "line": "Le soir je sors mon huile d'argan bio pressée à froid à Essaouira et hop une goutte près joue",
+     "problems": []
+    },
+    {
+     "angle": "honest",
+     "line": "Voilà cette huile d'argan bio pressée à froid à Essaouira que tout le monde me demande de montrer ici.",
+     "problems": []
+    }
+   ],
+   "scriptMs": 358,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed.",
+    "bienfaits attendus",
+    "mode d'application conseillé"
+   ]
+  },
+  {
+   "n": 3,
+   "type": "hands_only",
+   "language": "English",
+   "name": "Ceramic coffee mug",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 3039,
+     "usd": 0.00012702,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 242,
+     "usd": 0.000012621,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3113,
+     "usd": 0.00584645,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 264,
+     "usd": 0.000012432,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 288,
+     "usd": 0.000012432,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 560,
+     "usd": 0.000012453,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 356,
+     "usd": 0.000041391,
+     "status": 200
+    }
+   ],
+   "anglesMs": 6992,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "Need coffee staying hot through slow mornings? This hand-glazed ceramic mug holds heat for your quiet kitchen table time.",
+     "problems": []
+    },
+    {
+     "angle": "detail",
+     "line": "Look at that hand-glazed shine on ceramic? This coffee mug holds heat beautifully for slow sips every single morning.",
+     "problems": []
+    },
+    {
+     "angle": "moment",
+     "line": "Hot coffee in your favourite morning spot? This hand-glazed ceramic mug holds heat while you watch the day wake.",
+     "problems": []
+    }
+   ],
+   "scriptMs": 394,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 4,
+   "type": "jewelry",
+   "language": "Darija",
+   "name": "خاتم فضة 925",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2840,
+     "usd": 0.0000498736,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 234,
+     "usd": 0.000012789,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5556,
+     "usd": 0.01144995,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 723,
+     "usd": 0.00001407,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 729,
+     "usd": 0.000013944,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 733,
+     "usd": 0.000013944,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2038,
+     "usd": 0.000200475,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1402,
+     "usd": 0.00005654,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5935,
+     "usd": 0.00884895,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 292,
+     "usd": 0.000014007,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 311,
+     "usd": 0.000013818,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 315,
+     "usd": 0.000013881,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 238,
+     "usd": 0.00001239,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 15009,
+     "usd": 0.00922825,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 275,
+     "usd": 0.00001386,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 275,
+     "usd": 0.000013923,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 279,
+     "usd": 0.000013881,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 30501,
+     "usd": 0.0151614,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 267,
+     "usd": 0.000013713,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 280,
+     "usd": 0.000013734,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 284,
+     "usd": 0.000013755,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 287,
+     "usd": 0.000012054,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 336,
+     "usd": 0.000051471,
+     "status": 200
+    }
+   ],
+   "anglesMs": 40458,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "كتقلبي فالمجوهرات قبل ما تخرجي، ها علاش هاد الخاتم فضة تسعمية وخمسة وعشرين لبسيه فصبعك نتي دابا!",
+     "problems": []
+    },
+    {
+     "angle": "honest",
+     "line": "تخيلي راسك واقفة قدام المراية فالصباح، هاد الخاتم حداك، كتديريه فصبعك ومن بعد كتهزي ساكك وتخرجي نيشان للزنقة",
+     "problems": []
+    },
+    {
+     "angle": "gift",
+     "line": "شنو تهدي لصاحبتك ملي تبغي تفرحيها، هاد الخاتم فضة حقيقية تسعمية وخمسة وعشرين، تخيلي تلبسو فصبعها وتخرج بيه للعرس!",
+     "problems": [
+      "The script makes a claim about the product being sold (material, origin, price, dose, quality or benefit), or announces news or a change to it, that the shop's text does not give. Directions about the room, the person, light, camera and movement are not claims about the product."
+     ]
+    }
+   ],
+   "scriptMs": 345,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed.",
+    "No size given, so the scale may be wrong."
+   ]
+  },
+  {
+   "n": 5,
+   "type": "jewelry",
+   "language": "French",
+   "name": "Boucles d'oreilles en laiton",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2422,
+     "usd": 0.0000612336,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 242,
+     "usd": 0.000012726,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 12872,
+     "usd": 0.00833325,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 267,
+     "usd": 0.000012348,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 276,
+     "usd": 0.000012369,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 293,
+     "usd": 0.000012306,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 970,
+     "usd": 0.00008901,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4552,
+     "usd": 0.00512195,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 650,
+     "usd": 0.000012285,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 658,
+     "usd": 0.000012264,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 660,
+     "usd": 0.000012348,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5426,
+     "usd": 0.00651025,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 244,
+     "usd": 0.0000105,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 276,
+     "usd": 0.000012285,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 275,
+     "usd": 0.000012285,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 282,
+     "usd": 0.000012264,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 248,
+     "usd": 0.000010437,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 16238,
+     "usd": 0.00657795,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 338,
+     "usd": 0.000012222,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 341,
+     "usd": 0.000012222,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 354,
+     "usd": 0.000012222,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 229,
+     "usd": 0.000010248,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 344,
+     "usd": 0.000050631,
+     "status": 200
+    }
+   ],
+   "anglesMs": 32658,
+   "angles": [
+    {
+     "angle": "detail",
+     "line": "Voilà mes boucles d’oreilles en laiton avec un détail fait main léger et je les porte là",
+     "problems": []
+    },
+    {
+     "angle": "question",
+     "line": "Tu reconnais ce petit coin près du miroir où on pose toujours nos boucles avant de sortir ?",
+     "problems": []
+    },
+    {
+     "angle": "gift",
+     "line": "Franchement ces boucles faites main sont tellement légères que j'ai envie de les garder pour moi direct",
+     "problems": []
+    }
+   ],
+   "scriptMs": 352,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 6,
+   "type": "clothing_tryon",
+   "language": "Darija",
+   "name": "قفطان صيفي",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 4031,
+     "usd": 0.000223616,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 258,
+     "usd": 0.000012726,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4746,
+     "usd": 0.01089695,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 268,
+     "usd": 0.000014259,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 286,
+     "usd": 0.000014448,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 290,
+     "usd": 0.000014301,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1729,
+     "usd": 0.0001443582,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4891,
+     "usd": 0.0071319,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 268,
+     "usd": 0.000014175,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 290,
+     "usd": 0.00001428,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 313,
+     "usd": 0.000014322,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 237,
+     "usd": 0.0000126,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5592,
+     "usd": 0.00648715,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5639,
+     "usd": 0.00725765,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 256,
+     "usd": 0.000014133,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 275,
+     "usd": 0.000014238,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 319,
+     "usd": 0.00001407,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 326,
+     "usd": 0.000014343,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 331,
+     "usd": 0.000014364,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 289,
+     "usd": 0.000012348,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 241,
+     "usd": 0.000012705,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 305,
+     "usd": 0.000050988,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1059,
+     "usd": 0.00004337,
+     "status": 200
+    }
+   ],
+   "anglesMs": 15541,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "هادي قفطان صيفي عادي بحال اللي كتشوفي، راه توب كتان خفيف، تخيلي خفيف معاك نتي ملي كتخرجي فالعشية للزنقة",
+     "problems": []
+    },
+    {
+     "angle": "honest",
+     "line": "شوفي كيفاش طايح هاد القفطان مع الضو دابا، ها علاش هزيتو قدام الشرجم، شوفي الجناب كيفاش كيتحركو قدامك دابا",
+     "problems": []
+    },
+    {
+     "angle": "moment",
+     "line": "شنو تلبسي ملي تمشي عند الجارة فالعشية؟ شوفي هاد القفطان ديال الكتان الخفيف، لبسيه دغيا وخرجي نيشان للزنقة!",
+     "problems": []
+    }
+   ],
+   "scriptMs": 323,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 7,
+   "type": "clothing_tryon",
+   "language": "English",
+   "name": "Linen overshirt",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1755,
+     "usd": 0.00018681,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 341,
+     "usd": 0.000012642,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3357,
+     "usd": 0.00604275,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 270,
+     "usd": 0.000012138,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 278,
+     "usd": 0.000012117,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 278,
+     "usd": 0.000012138,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1478,
+     "usd": 0.00004999,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3925,
+     "usd": 0.0041679,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 243,
+     "usd": 0.000012159,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 254,
+     "usd": 0.000012138,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4297,
+     "usd": 0.00493325,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 274,
+     "usd": 0.000012096,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 299,
+     "usd": 0.000012117,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 299,
+     "usd": 0.000012096,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 321,
+     "usd": 0.000050421,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1119,
+     "usd": 0.000024715,
+     "status": 200
+    }
+   ],
+   "anglesMs": 10341,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "You know that pat your pockets moment? This overshirt brings pocket space for everyday wear whenever you head out",
+     "problems": []
+    },
+    {
+     "angle": "honest",
+     "line": "Okay this linen overshirt is washed linen so it looks relaxed with white tee grey trousers and white sneakers",
+     "problems": []
+    },
+    {
+     "angle": "detail",
+     "line": "Look at this overshirt today, two chest pockets right here holding sunglasses while walking to lunch now.",
+     "problems": []
+    }
+   ],
+   "scriptMs": 330,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed.",
+    "No price given, so none is said."
+   ]
+  },
+  {
+   "n": 8,
+   "type": "food_taste",
+   "language": "Darija",
+   "name": "عسل السدر",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2937,
+     "usd": 0.00030645,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 272,
+     "usd": 0.000012705,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4022,
+     "usd": 0.0069795,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 411,
+     "usd": 0.000013797,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 431,
+     "usd": 0.000013734,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1804,
+     "usd": 0.000066395,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1913,
+     "usd": 0.0001204752,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5673,
+     "usd": 0.0086594,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 256,
+     "usd": 0.000014049,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 406,
+     "usd": 0.000013797,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 410,
+     "usd": 0.000013923,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 6752,
+     "usd": 0.0083449,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 242,
+     "usd": 0.000013755,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 256,
+     "usd": 0.000013734,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 233,
+     "usd": 0.000011928,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 10125,
+     "usd": 0.00545365,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 269,
+     "usd": 0.000013713,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 280,
+     "usd": 0.000013545,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 288,
+     "usd": 0.00001365,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 373,
+     "usd": 0.000052458,
+     "status": 200
+    }
+   ],
+   "anglesMs": 17668,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "شنو كتديري ملي الفطور كيجيك ناشف؟ شوفي هاد عسل السدر، ديريه فالخبز، وقلسي دوقيه مع أتاي قبل ما تخرجي",
+     "problems": []
+    },
+    {
+     "angle": "gift",
+     "line": "جبت هاد العسل ديال سوس للضياف، وزيد عليها راه طبيعي وبنين، شوف اللون ديالو كيداير، زعما غادي نخبيه ليا بوحدي",
+     "problems": [
+      "A line has more than 19 words."
+     ]
+    },
+    {
+     "angle": "moment",
+     "line": "تخيلي الصباح بكري مع أتاي سخون والخبز، هاد العسل راه طبيعي من سوس، كتحطيه وكيسيح، المهم كتفطري مزيان وكتنشطي",
+     "problems": [
+      "The script makes a claim about the product being sold (material, origin, price, dose, quality or benefit), or announces news or a change to it, that the shop's text does not give. Directions about the room, the person, light, camera and movement are not claims about the product."
+     ]
+    }
+   ],
+   "scriptMs": 382,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 9,
+   "type": "food_taste",
+   "language": "French",
+   "name": "Amlou aux amandes",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2266,
+     "usd": 0.00013089,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 245,
+     "usd": 0.000012663,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3432,
+     "usd": 0.0061832,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 257,
+     "usd": 0.000012831,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 277,
+     "usd": 0.000012705,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 376,
+     "usd": 0.000012705,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1323,
+     "usd": 0.000095025,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3583,
+     "usd": 0.0050089,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3857,
+     "usd": 0.0048644,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 332,
+     "usd": 0.000012705,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 342,
+     "usd": 0.000012642,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 350,
+     "usd": 0.000012663,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 527,
+     "usd": 0.000012747,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 756,
+     "usd": 0.000012663,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 755,
+     "usd": 0.000012747,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 703,
+     "usd": 0.000010668,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 300,
+     "usd": 0.000010836,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 498,
+     "usd": 0.000052437,
+     "status": 200
+    }
+   ],
+   "anglesMs": 11151,
+   "angles": [
+    {
+     "angle": "detail",
+     "line": "Voilà mon amlou aux amandes grillées, huile d'argan et miel alors on découvre l'intérieur ensemble ici là maintenant",
+     "problems": []
+    },
+    {
+     "angle": "moment",
+     "line": "Ce matin pain chaud et amlou aux amandes grillées, huile d'argan et miel pour commencer la journée doucement ensemble",
+     "problems": []
+    },
+    {
+     "angle": "question",
+     "line": "Tu te demandes ce qu'il y a dans cet amlou aux amandes grillées, huile d'argan et miel ?",
+     "problems": []
+    }
+   ],
+   "scriptMs": 507,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 10,
+   "type": "home_demo",
+   "language": "Darija",
+   "name": "طباخة الزيت",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 3765,
+     "usd": 0.00014931,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 226,
+     "usd": 0.000012663,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 6252,
+     "usd": 0.01434545,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 495,
+     "usd": 0.000013566,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 496,
+     "usd": 0.000013734,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 496,
+     "usd": 0.000013482,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1668,
+     "usd": 0.0001449,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5799,
+     "usd": 0.00717565,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 370,
+     "usd": 0.000013734,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 372,
+     "usd": 0.000013692,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 370,
+     "usd": 0.000013461,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 229,
+     "usd": 0.000013986,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 6448,
+     "usd": 0.00868415,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 249,
+     "usd": 0.00001386,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 250,
+     "usd": 0.000013902,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 262,
+     "usd": 0.000012327,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 963,
+     "usd": 0.0000306,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 9006,
+     "usd": 0.0118259,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 360,
+     "usd": 0.000013587,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 365,
+     "usd": 0.000013713,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 368,
+     "usd": 0.000045318,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1268,
+     "usd": 0.00009023,
+     "status": 200
+    }
+   ],
+   "anglesMs": 20134,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "علاش الزيت كيسيل على البوطا ملي كتكبيه؟ شوف هادي طباخة الزيت ما كتقطرش، راها حداك ملي كتوجد الفطور فالصباح",
+     "problems": []
+    },
+    {
+     "angle": "detail",
+     "line": "كتكب الزيت وديما كتقطر ليك فالكوزينة؟ شوف هادي راه ما كتقطرش، كتكب بيها شوية بشوية ملي كطيب الغدا لراجلك!",
+     "problems": []
+    },
+    {
+     "angle": "moment",
+     "line": "ملي كتقلي الحرشة فالعشية والزيت سايل فكل قنت؟ شوفي هادي ما كتقطرش، غير كبي ورجعيها حدا البوطا وكملي القلي!",
+     "problems": []
+    }
+   ],
+   "scriptMs": 375,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 11,
+   "type": "home_demo",
+   "language": "English",
+   "name": "Garlic press",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2011,
+     "usd": 0.00011275,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 238,
+     "usd": 0.0000126,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3969,
+     "usd": 0.00585075,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 282,
+     "usd": 0.000012138,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 298,
+     "usd": 0.000012033,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 303,
+     "usd": 0.000012033,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1536,
+     "usd": 0.00003259,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3755,
+     "usd": 0.0045474,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3919,
+     "usd": 0.00443315,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 507,
+     "usd": 0.000012033,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 517,
+     "usd": 0.000012033,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 535,
+     "usd": 0.000011991,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 403,
+     "usd": 0.000011928,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 418,
+     "usd": 0.00001197,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 425,
+     "usd": 0.00001197,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4488,
+     "usd": 0.0046754,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 225,
+     "usd": 0.000009093,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 260,
+     "usd": 0.000011949,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 272,
+     "usd": 0.000012012,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 273,
+     "usd": 0.00001197,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 297,
+     "usd": 0.000044604,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2196,
+     "usd": 0.00015771,
+     "status": 200
+    }
+   ],
+   "anglesMs": 11298,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "This stainless steel garlic press lives by the stove and just drops into the dishwasher after dinner time",
+     "problems": []
+    },
+    {
+     "angle": "honest",
+     "line": "Chopping garlic takes forever at dinnertime, right? This stainless press smashes cloves quickly then goes straight in dishwasher daily",
+     "problems": [
+      "The script makes a claim about the product being sold (material, origin, price, dose, quality or benefit), or announces news or a change to it, that the shop's text does not give. Directions about the room, the person, light, camera and movement are not claims about the product."
+     ]
+    },
+    {
+     "angle": "detail",
+     "line": "You know that garlicky mess after dinner so this stainless steel garlic press rinses clean with your plates right?",
+     "problems": []
+    }
+   ],
+   "scriptMs": 304,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed.",
+    "No size given, so the scale may be wrong."
+   ]
+  },
+  {
+   "n": 12,
+   "type": "bags_shoes",
+   "language": "French",
+   "name": "Sac en cuir de Marrakech",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 3187,
+     "usd": 0.00008388,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 225,
+     "usd": 0.000012684,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5319,
+     "usd": 0.00881145,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 261,
+     "usd": 0.000012726,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 266,
+     "usd": 0.000012663,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 268,
+     "usd": 0.000012642,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 985,
+     "usd": 0.000048808,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3363,
+     "usd": 0.00439065,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 281,
+     "usd": 0.000012495,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 282,
+     "usd": 0.000012495,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 287,
+     "usd": 0.0000126,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 226,
+     "usd": 0.000010374,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5666,
+     "usd": 0.0060064,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 276,
+     "usd": 0.000012432,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 285,
+     "usd": 0.000012495,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 305,
+     "usd": 0.000012453,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5983,
+     "usd": 0.00656015,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 413,
+     "usd": 0.000010185,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 393,
+     "usd": 0.0000126,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 393,
+     "usd": 0.000012642,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 393,
+     "usd": 0.000012579,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 239,
+     "usd": 0.000010647,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 319,
+     "usd": 0.00005187,
+     "status": 200
+    }
+   ],
+   "anglesMs": 15639,
+   "angles": [
+    {
+     "angle": "detail",
+     "line": "C'est le genre de sac qu'on croise en ville alors je le tourne doucement face caméra ici ?",
+     "problems": []
+    },
+    {
+     "angle": "honest",
+     "line": "Voilà mon sac en cuir de Marrakech et franchement il est juste là devant vous regardez-le bien ensemble ?",
+     "problems": []
+    },
+    {
+     "angle": "gift",
+     "line": "Tu vois ce petit sac cousu main et tu te dis déjà à qui l'offrir comme cadeau, avoue franchement ?",
+     "problems": []
+    }
+   ],
+   "scriptMs": 328,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 13,
+   "type": "bags_shoes",
+   "language": "Darija",
+   "name": "بلغة جلد",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2047,
+     "usd": 0.00025281,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 308,
+     "usd": 0.000012684,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4488,
+     "usd": 0.00779725,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 272,
+     "usd": 0.000013818,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 277,
+     "usd": 0.00001407,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 313,
+     "usd": 0.000013965,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1475,
+     "usd": 0.00008901,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 6870,
+     "usd": 0.01089775,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 258,
+     "usd": 0.000013776,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 276,
+     "usd": 0.000013776,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 277,
+     "usd": 0.000014007,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 260,
+     "usd": 0.000014007,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 7586,
+     "usd": 0.0099744,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 529,
+     "usd": 0.000013944,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 534,
+     "usd": 0.000013965,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 549,
+     "usd": 0.00001386,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 242,
+     "usd": 0.000011991,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 17408,
+     "usd": 0.01066975,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 392,
+     "usd": 0.000014112,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 391,
+     "usd": 0.000013944,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 393,
+     "usd": 0.000013839,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 349,
+     "usd": 0.000050736,
+     "status": 200
+    }
+   ],
+   "anglesMs": 24940,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "شنو كتدير ملي كتجي خارج من الدار؟ شوف هاد البلغة ديال الجلد مخيطة باليد، لبسها دابا وسير فين بغيتي!",
+     "problems": []
+    },
+    {
+     "angle": "honest",
+     "line": "ملي كتشد البلغة وتشوفها قريب، راها مخيطة باليد غرزة بغرزة، شوف الخيط غادي نيشان، وزيد غرزة حدا غرزة واضحة",
+     "problems": []
+    },
+    {
+     "angle": "gift",
+     "line": "بابا ديما كيخرج للجامع قبل الآدان بشوية، المهم نعطيه هاد البلغة مخيطة باليد يلبسها ويخرج بيها للصلاة مع جيرانو",
+     "problems": []
+    }
+   ],
+   "scriptMs": 356,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 14,
+   "type": "unboxing",
+   "language": "English",
+   "name": "Scented candle gift box",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2632,
+     "usd": 0.00007525,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 224,
+     "usd": 0.000012663,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3272,
+     "usd": 0.00438465,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 259,
+     "usd": 0.000012474,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 276,
+     "usd": 0.000012537,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 309,
+     "usd": 0.000012474,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1977,
+     "usd": 0.00007952917,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4124,
+     "usd": 0.0041069,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 285,
+     "usd": 0.000012453,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 285,
+     "usd": 0.000012453,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 285,
+     "usd": 0.000012453,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 8501,
+     "usd": 0.00477775,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 380,
+     "usd": 0.000012495,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 404,
+     "usd": 0.000012453,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 413,
+     "usd": 0.000012453,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 231,
+     "usd": 0.000009198,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5467,
+     "usd": 0.007147,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 661,
+     "usd": 0.000012432,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 670,
+     "usd": 0.000012432,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 670,
+     "usd": 0.000012474,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 520,
+     "usd": 0.000041664,
+     "status": 200
+    }
+   ],
+   "anglesMs": 15566,
+   "angles": [
+    {
+     "angle": "gift",
+     "line": "Need a cozy gift that looks thoughtful? This gift box holds three soy candles for quiet evenings at home",
+     "problems": [
+      "The script makes a claim about the product being sold (material, origin, price, dose, quality or benefit), or announces news or a change to it, that the shop's text does not give. Directions about the room, the person, light, camera and movement are not claims about the product."
+     ]
+    },
+    {
+     "angle": "moment",
+     "line": "When the day gets hectic you just want the side table cleared with this three-candle box waiting there",
+     "problems": []
+    },
+    {
+     "angle": "detail",
+     "line": "Look at this neat box with three matching candles! Three soy candles lined up together inside this gift box",
+     "problems": []
+    }
+   ],
+   "scriptMs": 6664,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed.",
+    "candle scents",
+    "box size and look"
+   ]
+  },
+  {
+   "n": 15,
+   "type": "asmr_hero",
+   "language": "French",
+   "name": "Savon noir à l'eucalyptus",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 4707,
+     "usd": 0.000291529432,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 258,
+     "usd": 0.000012747,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 12901,
+     "usd": 0.00731925,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 823,
+     "usd": 0.000013377,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 843,
+     "usd": 0.000013503,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 847,
+     "usd": 0.00001344,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1410,
+     "usd": 0.00007281,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3278,
+     "usd": 0.00406765,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 280,
+     "usd": 0.000013398,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 281,
+     "usd": 0.000013356,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 292,
+     "usd": 0.000013356,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 268,
+     "usd": 0.000010563,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 491,
+     "usd": 0.00004221,
+     "status": 200
+    }
+   ],
+   "anglesMs": 22565,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "Tu veux ton rituel hammam avec ce savon noir eucalyptus beldi traditionnel à la maison ce soir vraiment maintenant",
+     "problems": []
+    },
+    {
+     "angle": "honest",
+     "line": "Voilà mon savon noir à l'eucalyptus beldi traditionnel dans son pot et donc on commence la routine ensemble maintenant.",
+     "problems": []
+    },
+    {
+     "angle": "detail",
+     "line": "Le soir dans la salle de bain ce savon noir eucalyptus beldi traditionnel t’attend pour ton petit rituel hammam",
+     "problems": []
+    }
+   ],
+   "scriptMs": 499,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 16,
+   "type": "talking_creator",
+   "language": "Darija",
+   "name": "زيت اللحية",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 3730,
+     "usd": 0.0000884136,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 251,
+     "usd": 0.000012726,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5404,
+     "usd": 0.00766655,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 396,
+     "usd": 0.000015015,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1584,
+     "usd": 0.00004199,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 2979,
+     "usd": 0.00438365,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3195,
+     "usd": 0.00521365,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 363,
+     "usd": 0.000014889,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 362,
+     "usd": 0.000015036,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 582,
+     "usd": 0.000014826,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 583,
+     "usd": 0.000014784,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 582,
+     "usd": 0.000014931,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 360,
+     "usd": 0.000014742,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 3214,
+     "usd": 0.0002229744,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 6441,
+     "usd": 0.0089954,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 284,
+     "usd": 0.000014952,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 289,
+     "usd": 0.000014847,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 312,
+     "usd": 0.000014805,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 284,
+     "usd": 0.000013797,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 335,
+     "usd": 0.000055314,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1874,
+     "usd": 0.00006395,
+     "status": 200
+    }
+   ],
+   "anglesMs": 16842,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "شنو كتدير للحيتك فالصباح؟ شوف هاد الزيت، راه فيه زيت الأركان، كتديرو ومن بعد كتسرحها قبل ما تخرج للخدمة؟",
+     "problems": []
+    },
+    {
+     "angle": "question",
+     "line": "علاش هاد الزيت مختلف؟ حيت راه فيه زيت الأركان، عرفتي علاش، كتديرو فلحيتك فالدار، ومن بعد كتسرحها مزيان قبل ما تخرج؟",
+     "problems": [
+      "A line has more than 19 words."
+     ]
+    },
+    {
+     "angle": "moment",
+     "line": "خارج دابا وخاص لحيتك تبان مزيانة؟ ها علاش هاد الزيت، راه فيه زيت الأركان، ديرو دغيا، وسرحها، وزيد تهلا فراسك اليوم؟",
+     "problems": [
+      "A line has more than 19 words."
+     ]
+    }
+   ],
+   "scriptMs": 345,
+   "script": {
+    "status": "ready",
+    "violations": [
+     "It names something that is absent; the model would draw it."
+    ],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 17,
+   "type": "talking_creator",
+   "language": "French",
+   "name": "Tapis de prière pliable",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1400,
+     "usd": 0.00019481,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 249,
+     "usd": 0.000012705,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3639,
+     "usd": 0.0048715,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 509,
+     "usd": 0.000012915,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 511,
+     "usd": 0.000012915,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 515,
+     "usd": 0.000012957,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1646,
+     "usd": 0.00003649,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3498,
+     "usd": 0.00535215,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 261,
+     "usd": 0.000012936,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 276,
+     "usd": 0.000012915,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 278,
+     "usd": 0.000012936,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 365,
+     "usd": 0.000010584,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 9560,
+     "usd": 0.0047639,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 372,
+     "usd": 0.000012915,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 388,
+     "usd": 0.000012915,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 404,
+     "usd": 0.000012999,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 245,
+     "usd": 0.000010605,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 305,
+     "usd": 0.000046221,
+     "status": 200
+    }
+   ],
+   "anglesMs": 16030,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "Tu galères à ranger ton tapis de prière chaque fois ? Celui-ci se plie directement dans sa petite pochette pratique.",
+     "problems": []
+    },
+    {
+     "angle": "detail",
+     "line": "Après la prière à la maison, hop tu le plies et il se range dans sa pochette à côté",
+     "problems": []
+    },
+    {
+     "angle": "moment",
+     "line": "Voilà mon tapis de prière plié dans sa pochette et il part avec moi dans mon sac demain matin",
+     "problems": []
+    }
+   ],
+   "scriptMs": 313,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 18,
+   "type": "hands_only",
+   "language": "Darija",
+   "name": "براد أتاي",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2727,
+     "usd": 0.0000812,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 401,
+     "usd": 0.000012705,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5816,
+     "usd": 0.010661,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 257,
+     "usd": 0.000014028,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 277,
+     "usd": 0.000014028,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 290,
+     "usd": 0.000014322,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1520,
+     "usd": 0.00004862,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5690,
+     "usd": 0.00780965,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 332,
+     "usd": 0.000013986,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 334,
+     "usd": 0.000013965,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 334,
+     "usd": 0.000013734,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 6323,
+     "usd": 0.0075124,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 412,
+     "usd": 0.000012054,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 274,
+     "usd": 0.000014301,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 278,
+     "usd": 0.000014154,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 281,
+     "usd": 0.000014133,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 15911,
+     "usd": 0.0066759,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 482,
+     "usd": 0.000014133,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 534,
+     "usd": 0.000014364,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 364,
+     "usd": 0.000054054,
+     "status": 200
+    }
+   ],
+   "anglesMs": 25672,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "واش كتشرب أتاي فالعشية؟ شوفي هاد البراد ديال أتاي بطليه فضية، حطيه فوق الطبلة وعمري الكيسان لضيافك!",
+     "problems": []
+    },
+    {
+     "angle": "detail",
+     "line": "عرفتي علاش أتاي كيجي مزيان؟ حيت البراد مزيان، هادا طليتو فضية، وزيد عليها كيصب نيشان بلا ما يكب فالطبلة",
+     "problems": [
+      "The script promises a health, beauty or \"best\" result.",
+      "The script makes a claim about the product being sold (material, origin, price, dose, quality or benefit), or announces news or a change to it, that the shop's text does not give. Directions about the room, the person, light, camera and movement are not claims about the product."
+     ]
+    },
+    {
+     "angle": "gift",
+     "line": "شنو تهدي لضيافك ملي يجيو لعندك فالعشية؟ شوف هاد البراد، راه بالطلية الفضية، كتحطو فالطبلة وكتعمرو بأتاي سخون وكيجمعكم",
+     "problems": []
+    }
+   ],
+   "scriptMs": 372,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 19,
+   "type": "talking_creator",
+   "language": "English",
+   "name": "Silk sleep mask",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 4710,
+     "usd": 0.00012126,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 238,
+     "usd": 0.000012621,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3351,
+     "usd": 0.0047044,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 260,
+     "usd": 0.000012222,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 270,
+     "usd": 0.000012222,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 272,
+     "usd": 0.000012201,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1724,
+     "usd": 0.00003769,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3553,
+     "usd": 0.0043554,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 257,
+     "usd": 0.000012159,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 277,
+     "usd": 0.00001218,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 363,
+     "usd": 0.000012243,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 249,
+     "usd": 0.000010185,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4520,
+     "usd": 0.005933,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 253,
+     "usd": 0.000012138,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 255,
+     "usd": 0.000012117,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 264,
+     "usd": 0.000012159,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 267,
+     "usd": 0.000009177,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 307,
+     "usd": 0.000041202,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1449,
+     "usd": 0.00004359,
+     "status": 200
+    }
+   ],
+   "anglesMs": 13638,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "Morning light through thin curtains again and I'm pulling on this silk sleep mask with adjustable strap",
+     "problems": []
+    },
+    {
+     "angle": "detail",
+     "line": "Okay so this is my silk sleep mask, mulberry silk with an adjustable strap, and it's bedtime routine time",
+     "problems": []
+    },
+    {
+     "angle": "moment",
+     "line": "Bedtime already and still scrolling? Slip on this mulberry silk sleep mask with adjustable strap and rest right now.",
+     "problems": []
+    }
+   ],
+   "scriptMs": 314,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed.",
+    "No size given, so the scale may be wrong."
+   ]
+  },
+  {
+   "n": 20,
+   "type": "home_demo",
+   "language": "French",
+   "name": "Lanterne en fer forgé",
+   "calls": [
+    {
+     "worker": "brief",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2152,
+     "usd": 0.000241115,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 292,
+     "usd": 0.000012684,
+     "status": 200
+    },
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 11565,
+     "usd": 0.0070175,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 892,
+     "usd": 0.000012012,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 925,
+     "usd": 0.000012096,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1430,
+     "usd": 0.000053074,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1231,
+     "usd": 0.0000318,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3774,
+     "usd": 0.0038239,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 273,
+     "usd": 0.000012075,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 281,
+     "usd": 0.000011991,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 286,
+     "usd": 0.000012054,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 255,
+     "usd": 0.000010584,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4308,
+     "usd": 0.0052485,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 4346,
+     "usd": 0.00521665,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 260,
+     "usd": 0.000012012,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 275,
+     "usd": 0.000012033,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 291,
+     "usd": 0.000011991,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 258,
+     "usd": 0.000012033,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 262,
+     "usd": 0.000012075,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 284,
+     "usd": 0.000012096,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 237,
+     "usd": 0.000009513,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 375,
+     "usd": 0.000009576,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 598,
+     "usd": 0.000040404,
+     "status": 200
+    }
+   ],
+   "anglesMs": 19956,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "Vous cherchez quelle lanterne pour vos soirées tranquilles dehors alors regardez celle-ci découpée à la main ici?",
+     "problems": []
+    },
+    {
+     "angle": "honest",
+     "line": "Vous avez déjà vu une lanterne en fer forgé découpée à la main d'aussi près regardez ces traces ?",
+     "problems": []
+    },
+    {
+     "angle": "detail",
+     "line": "Petite pause du soir et ce motif découpé à la main capte vraiment les yeux devant cette lanterne posée.",
+     "problems": []
+    }
+   ],
+   "scriptMs": 604,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed.",
+    "No price given, so none is said.",
+    "taille et bougie incluse ou non"
+   ]
+  }
+ ]
+}

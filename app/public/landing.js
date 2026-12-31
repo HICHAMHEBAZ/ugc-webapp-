@@ -9,7 +9,6 @@ $('#show').addEventListener('click', (e) => {
   const show = input.type === 'password';
   input.type = show ? 'text' : 'password';
   e.target.textContent = show ? 'Hide' : 'Show';
-  e.target.setAttribute('aria-pressed', String(show));
 });
 const busy = (on) => {
   sending = on;
@@ -75,19 +74,42 @@ $('#other').addEventListener('click', () => {
   input.focus();
 });
 
+// Posters below the first screen are fetched only when their video comes near.
+const near = new IntersectionObserver((list) => {
+  for (const { target, isIntersecting } of list) if (isIntersecting) { target.poster = target.dataset.poster; near.unobserve(target); }
+}, { rootMargin: '600px' });
+for (const v of document.querySelectorAll('video[data-poster]')) near.observe(v);
+
 // Videos play only while on screen. "Pause videos" stops them all; reduced motion starts them stopped.
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const videos = [...document.querySelectorAll('video')], onScreen = new Set(), pause = $('#pause');
-let paused = still;
+const spoken = $('#spoken'), sound = $('#sound');
+// `heard` is the one video asked for with sound: it plays even while the others are stopped.
+let paused = still, heard = false;
 const sync = () => {
-  for (const v of videos) if (!paused && onScreen.has(v)) v.play().catch(() => {}); else v.pause();
-  pause.textContent = paused ? 'Play videos' : 'Pause videos';
-  pause.setAttribute('aria-pressed', String(paused));
+  for (const v of videos) if (onScreen.has(v) && (!paused || (heard && v === spoken))) v.play().catch(() => {}); else v.pause();
+  spoken.muted = !heard;
+  sound.textContent = heard ? 'Sound off' : 'Hear it in Darija';
+  const playing = !paused || heard;
+  pause.textContent = playing ? 'Pause videos' : 'Play videos';
+  pause.title = pause.textContent;
+  pause.toggleAttribute('data-stopped', !playing);
 };
-pause.addEventListener('click', () => { paused = !paused; sync(); });
-new IntersectionObserver(([x]) => pause.classList.toggle('away', x.isIntersecting)).observe($('footer'));
+pause.addEventListener('click', () => { paused = !paused || heard; heard = false; sync(); });
+sound.addEventListener('click', () => {
+  heard = !heard;
+  if (heard) onScreen.add(spoken);
+  sync();
+});
+sound.hidden = false;
 const watch = new IntersectionObserver((list) => {
-  for (const x of list) onScreen[x.isIntersecting ? 'add' : 'delete'](x.target);
+  for (const x of list) {
+    onScreen[x.isIntersecting ? 'add' : 'delete'](x.target);
+    // Sound never comes back by itself after scrolling away.
+    if (!x.isIntersecting && x.target === spoken) heard = false;
+  }
+  // With no video on screen there is nothing to pause, so the button does not cover the words.
+  pause.classList.toggle('away', !onScreen.size);
   sync();
 });
 for (const v of videos) { v.muted = true; watch.observe(v); }
@@ -99,6 +121,7 @@ $('#next-example').addEventListener('click', () => {
   examples[at].hidden = true;
   at = (at + 1) % examples.length;
   examples[at].hidden = false;
+  $('#example-status').textContent = `Example ${at + 1} of ${examples.length}: ${examples[at].querySelector('.big').textContent}`;
 });
 
 // The fan deals out once. Without this script, or with reduced motion, it is already in place.

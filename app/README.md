@@ -1,6 +1,6 @@
 # UGC studio (local)
 
-A shop pastes its product description (at least one product photo is required; a model photo and a place photo are optional), gets three scripts (short 6 s, medium 10 s, long 20 s), picks one, approves its price, and gets the vertical video.
+A shop drops what it has about a product: a link, a photo or screenshot, a few words, a voice note, reviews, or a video it likes. It checks one card, chooses one of three angles (or films all three), approves the price and gets the vertical video. Captions, the price and a call to action are added afterwards, in the browser.
 
 ## Run it
 
@@ -33,16 +33,21 @@ Every video gets a new invented adult (`lib/persona.mjs`), drawn as one sheet: f
 
 ## How it works
 
-    pasted description
-      -> brief agent (DeepSeek) reads the facts; Jev picks the video format
-      -> character/hands sheet agent  \  in parallel, DeepSeek writes, Seedream 5.5 draws
-      -> environment sheet agent      /
-      -> prompt writer (DeepSeek) sees product photos + sheets
-      -> claim guard (Jev)
-      -> you read, edit, approve the price
-      -> Muse Video 2 (720p, its only resolution), product photos + sheets as references
+    link, photo, words, voice, reviews or video
+      -> intake agent (Gemini) fills one card; the shop corrects it
+      -> director (DeepSeek) proposes three angles, each with its line   \  at the same time,
+      -> presenter and place pictures (Seedream 5.5)                     /  one set per job
+      -> you choose one angle, or all three as a pack
+      -> prompt writer (DeepSeek), claim guard (Jev)
+      -> you read, edit, approve the price of each video
+      -> Muse Video 2 (720p, its only resolution), product photos + pictures as references
+      -> captions, price and call to action drawn over it in the browser
 
-Every job is written in three lengths at the same time (`LENGTHS` in `lib/core.mjs`): 6 and 10 seconds are 3 shots with hard cuts (the hook, a close view of the product, the close), 20 seconds is 5 (two more between them). Each is one Muse request at the same price per second. The chosen script is on the job itself and the others wait in `job.cuts`; choosing another is free. A request to `/api/jobs` that names `seconds` (4 to 20) gets that one length only.
+A pack is three jobs that share the same pictures; each has its own script and its own approval, so nothing is filmed without a press. "More like this" starts a new set of three openings from a video that worked. Some shops block automatic reading of their pages; the studio then asks for a screenshot. A video the shop likes is read for its structure only.
+
+Captions are drawn on a canvas (`public/finish.js`) and saved by the browser, so the file is MP4 or WebM depending on the browser, and saving takes as long as the video plays.
+
+The studio page asks for one length and sends `angles: true`. A request without it still works the older way: every job is written in three lengths at the same time (`LENGTHS` in `lib/core.mjs`): 6 and 10 seconds are 3 shots with hard cuts (the hook, a close view of the product, the close), 20 seconds is 5 (two more between them). Each is one Muse request at the same price per second. The chosen script is on the job itself and the others wait in `job.cuts`; choosing another is free. A request to `/api/jobs` that names `seconds` (4 to 20) gets that one length only.
 
 The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they cannot spend or touch files.
 
@@ -53,6 +58,8 @@ The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they
 | `lib/agents.mjs` | the DeepSeek agents and their briefs |
 | `lib/presets.mjs` | 34 ready-made ways to film, by video type, and 5 ways to say the line; the director picks one of each |
 | `lib/places.mjs` | the ready-made places: what is in them, their picture prompt and their measured layout |
+| `lib/link.mjs` | reading a product page safely (no private addresses, size and time limits) |
+| `lib/intake.mjs`, `lib/input.mjs` | turning what the shop dropped into one draft, and checking what it sent |
 | `lib/jev.mjs` | Jev typed decisions (picks and checks, never writes) |
 | `lib/media.mjs` | Seedream and Muse calls |
 | `server.mjs`, `public/` | the web app |
@@ -66,6 +73,8 @@ The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they
 ## Not verified
 
 - The text steps (DeepSeek and Jev) were run once for real on 2026-12-29. No real Seedream or Muse request has been made. The request shapes follow OpenRouter's docs.
+- The intake agent, the three angles and the post text have only been tested with stand-ins, not the real models.
+- Saving a finished video was tested in Chromium only, not in Safari, Firefox or on a phone.
 - Muse's page shows no naming syntax for reference images; the prompt calls them "Reference image 1", "2"...
 - How well Muse keeps a product unchanged, and how it speaks Darija, are unknown.
 

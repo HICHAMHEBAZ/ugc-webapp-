@@ -1,0 +1,400 @@
+{
+ "summary": {
+  "label": "smoke",
+  "products": 2,
+  "errors": 0,
+  "secondsToAngles": 21.2,
+  "secondsToScript": 0.333,
+  "usdPerProduct": 0.029402462706999997,
+  "usdTotal": 0.058804925413999995,
+  "anglesWithCleanLine": "4/6",
+  "scriptsReadyToPay": "2/2",
+  "workers": {
+   "orchestrator (meta/muse-spark-1.3)": {
+    "calls": 2,
+    "medianSeconds": 6.81,
+    "usd": 0.02416,
+    "failed": 0
+   },
+   "jev (typesafe/jev-1.16)": {
+    "calls": 25,
+    "medianSeconds": 0.293,
+    "usd": 0.00043,
+    "failed": 0
+   },
+   "learner (deepseek/deepseek-v4.1-flash-1214)": {
+    "calls": 3,
+    "medianSeconds": 1.624,
+    "usd": 0.00023,
+    "failed": 0
+   },
+   "lines (meta/muse-spark-1.3)": {
+    "calls": 5,
+    "medianSeconds": 3.841,
+    "usd": 0.03034,
+    "failed": 0
+   },
+   "character (deepseek/deepseek-v4.1-flash-1214)": {
+    "calls": 2,
+    "medianSeconds": 6.639,
+    "usd": 0.00133,
+    "failed": 0
+   },
+   "environment (deepseek/deepseek-v4.1-flash-1214)": {
+    "calls": 2,
+    "medianSeconds": 6.089,
+    "usd": 0.00231,
+    "failed": 0
+   }
+  }
+ },
+ "rows": [
+  {
+   "n": 1,
+   "type": "beauty_apply",
+   "language": "Darija",
+   "name": "سيروم فيتامين سي",
+   "calls": [
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 8136,
+     "usd": 0.01565375,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 292,
+     "usd": 0.00001449,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 304,
+     "usd": 0.000014616,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 310,
+     "usd": 0.000014532,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1624,
+     "usd": 0.0000332844,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3513,
+     "usd": 0.0062562,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 256,
+     "usd": 0.000014595,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 280,
+     "usd": 0.000014784,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 292,
+     "usd": 0.000014847,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3841,
+     "usd": 0.00490315,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 283,
+     "usd": 0.000014637,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 293,
+     "usd": 0.000014616,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 311,
+     "usd": 0.000014658,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5879,
+     "usd": 0.00648165,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 2090,
+     "usd": 0.000091959014,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 283,
+     "usd": 0.000014742,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 293,
+     "usd": 0.000014805,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 306,
+     "usd": 0.000014868,
+     "status": 200
+    },
+    {
+     "worker": "character",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 6639,
+     "usd": 0.00019095,
+     "status": 200
+    },
+    {
+     "worker": "environment",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 11450,
+     "usd": 0.00129672,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 344,
+     "usd": 0.00005733,
+     "status": 200
+    }
+   ],
+   "anglesMs": 26159,
+   "angles": [
+    {
+     "angle": "question",
+     "line": "عرفتي علاش وجهك كيبان طافي ملي كتكوني عيانة فالعشية، حيت خاصو اللي ينورو، وهاد السيروم كينور ليك البشرة دابا",
+     "problems": []
+    },
+    {
+     "angle": "moment",
+     "line": "وجهك باهت فالمراية فالصباح؟ هاد السيروم كينور البشرة، المهم ديرو كل صباح قبل الكريم وبداي نهارك بوجه منور زوين!",
+     "problems": [
+      "The script makes a claim about the product being sold (material, origin, price, dose, quality or benefit), or announces news or a change to it, that the shop's text does not give. Directions about the room, the person, light, camera and movement are not claims about the product."
+     ]
+    },
+    {
+     "angle": "detail",
+     "line": "هاد السيروم ديال فيتامين سي كينور ليك الوجه، زعما ديرو فالصباح من بعد ما تغسلي وجهك وقبل ما تخرجي!",
+     "problems": [
+      "The script makes a claim about the product being sold (material, origin, price, dose, quality or benefit), or announces news or a change to it, that the shop's text does not give. Directions about the room, the person, light, camera and movement are not claims about the product."
+     ]
+    }
+   ],
+   "scriptMs": 353,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  },
+  {
+   "n": 2,
+   "type": "beauty_apply",
+   "language": "French",
+   "name": "Huile d'argan bio",
+   "calls": [
+    {
+     "worker": "orchestrator",
+     "model": "meta/muse-spark-1.3",
+     "ms": 6810,
+     "usd": 0.00850825,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 278,
+     "usd": 0.000013398,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 295,
+     "usd": 0.000013272,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 304,
+     "usd": 0.000013398,
+     "status": 200
+    },
+    {
+     "worker": "learner",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 1474,
+     "usd": 0.000107975,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 3220,
+     "usd": 0.0056985,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 281,
+     "usd": 0.000013272,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 285,
+     "usd": 0.000013356,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 288,
+     "usd": 0.000013272,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 741,
+     "usd": 0.000009597,
+     "status": 200
+    },
+    {
+     "worker": "lines",
+     "model": "meta/muse-spark-1.3",
+     "ms": 5262,
+     "usd": 0.00700425,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 374,
+     "usd": 0.000013419,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 380,
+     "usd": 0.000013398,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 386,
+     "usd": 0.000013419,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 237,
+     "usd": 0.000010962,
+     "status": 200
+    },
+    {
+     "worker": "environment",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 6089,
+     "usd": 0.00101133,
+     "status": 200
+    },
+    {
+     "worker": "character",
+     "model": "deepseek/deepseek-v4.1-flash-1214",
+     "ms": 8154,
+     "usd": 0.00113631,
+     "status": 200
+    },
+    {
+     "worker": "jev",
+     "model": "typesafe/jev-1.16",
+     "ms": 305,
+     "usd": 0.000056364,
+     "status": 200
+    }
+   ],
+   "anglesMs": 21200,
+   "angles": [
+    {
+     "angle": "problem",
+     "line": "Le soir ta peau tire et tu regardes cette goutte d'argan bio pressée à froid d'Essaouira couler ?",
+     "problems": []
+    },
+    {
+     "angle": "honest",
+     "line": "Tu reconnais ce petit flacon sur la table ? c'est de l'huile d'argan pressée à froid à Essaouira tu vois",
+     "problems": []
+    },
+    {
+     "angle": "gift",
+     "line": "J’adore cette huile d’argan bio pressée à froid à Essaouira à offrir à quelqu’un que j’aime vraiment beaucoup fort",
+     "problems": []
+    }
+   ],
+   "scriptMs": 333,
+   "script": {
+    "status": "ready",
+    "violations": [],
+    "notes": []
+   },
+   "unresolved": [
+    "Only one product photo: its other sides will be guessed."
+   ]
+  }
+ ]
+}

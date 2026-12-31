@@ -1,9 +1,17 @@
 /* Landing. Layered on a 1440px canvas: every measure is N * --u, so proportions hold at any desktop width.
    Surfaces are flat, each raised piece has a shadow or a border and never both, cards are 16px round. */
+/* Latin-only copies for this page. Later rules win; the full files in tokens.css stay for the studio. */
+@font-face { font-family: "Montserrat"; src: url("/fonts/Montserrat-400-latin.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+20-7E, U+A0-17F, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212; }
+@font-face { font-family: "Montserrat"; src: url("/fonts/Montserrat-500-latin.woff2") format("woff2"); font-weight: 500; font-display: swap; unicode-range: U+20-7E, U+A0-17F, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212; }
+@font-face { font-family: "Montserrat"; src: url("/fonts/Montserrat-600-latin.woff2") format("woff2"); font-weight: 600; font-display: swap; unicode-range: U+20-7E, U+A0-17F, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212; }
+@font-face { font-family: "Montserrat"; src: url("/fonts/Montserrat-700-latin.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+20-7E, U+A0-17F, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212; }
+@font-face { font-family: "Gloock"; src: url("/fonts/Gloock-latin.woff2") format("woff2"); font-display: swap; unicode-range: U+20-7E, U+A0-17F, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212; }
+/* Only the letters of the logo. */
+@font-face { font-family: "Caveat"; src: url("/fonts/Caveat-logo.woff2") format("woff2"); font-weight: 400 700; font-display: swap; unicode-range: U+20, U+63-64, U+67, U+69, U+6F, U+73-75; }
 :root { --u: calc(min(100vw, 1440px) / 1440); --ease-out: cubic-bezier(.16, 1, .3, 1);
   --warm: #faf8f5; --soft: #55524e; --card: 16px; --frame: #111113;
   --lift: 0 calc(16 * var(--u)) calc(36 * var(--u)) rgb(40 28 16 / .14); }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scroll-padding-bottom: 68px; }
 body { overflow-x: clip; background: var(--paper); color: var(--ink); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 ul, ol { list-style: none; margin: 0; padding: 0; }
@@ -20,40 +28,48 @@ button.primary:hover:not(:disabled, [aria-disabled=true]), .button.primary:hover
 .cta { display: flex; width: max-content; margin: calc(24 * var(--u)) auto 0; min-height: max(44px, calc(50 * var(--u))); padding-inline: calc(30 * var(--u)); }
 
 /* hero: heading, key, then the fan over the large word */
-.hero { position: relative; max-width: 1440px; margin: 0 auto; height: calc(964 * var(--u)); overflow: hidden; background: var(--warm); }
+/* --drop pushes the fan down where the key form, which has pixel floors, would reach into it. */
+.hero { --drop: max(0px, calc(max(382 * var(--u), 318 * var(--u) + 54px) + 108px - 512 * var(--u))); position: relative; max-width: 1440px; margin: 0 auto; height: calc(964 * var(--u) + var(--drop)); overflow: hidden; background: var(--warm); }
 .nav { position: absolute; inset: calc(30 * var(--u)) calc(96 * var(--u)) auto; display: flex; justify-content: space-between; align-items: center; z-index: 3; }
 .nav nav { position: absolute; left: 50%; translate: -50%; display: flex; gap: calc(8 * var(--u)); }
-.nav nav a { text-decoration: none; font-size: max(12px, calc(15 * var(--u))); font-weight: 500; padding: max(10px, calc(12 * var(--u))) calc(16 * var(--u)); border-radius: var(--r-full); white-space: nowrap; }
+.nav nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; font-size: max(12px, calc(15 * var(--u))); font-weight: 500; padding-inline: calc(16 * var(--u)); border-radius: var(--r-full); white-space: nowrap; }
 .nav nav a:hover { background: var(--track); }
 .nav .button { min-height: 44px; padding-inline: calc(24 * var(--u)); }
 .hero h1 { position: absolute; inset: calc(130 * var(--u)) 0 auto; z-index: 2; }
-.hero .lead { position: absolute; inset: calc(294 * var(--u)) 0 auto; }
+.hero .lead { position: absolute; inset: calc(294 * var(--u)) 0 auto; max-width: max(560px, calc(640 * var(--u))); }
 .tag { position: absolute; z-index: 2; white-space: nowrap; border-radius: var(--r-full); background: var(--paper); box-shadow: var(--lift); font-weight: 600; font-size: max(12px, calc(16 * var(--u))); padding: calc(12 * var(--u)) calc(22 * var(--u)); }
 .rating { left: calc(214 * var(--u)); top: calc(206 * var(--u)); rotate: -5deg; background: var(--leaf); }
 .tag.r1 { left: calc(1070 * var(--u)); top: calc(184 * var(--u)); rotate: 5deg; }
 #enter { position: absolute; inset: max(calc(382 * var(--u)), calc(318 * var(--u) + 54px)) 0 auto; z-index: 4; text-align: center; }
 .keyrow, #signedin { display: inline-flex; align-items: center; gap: 4px; background: var(--paper); border-radius: var(--r-full); padding: 5px; box-shadow: var(--lift); }
-.keyrow input:not([type=radio]) { width: max(150px, calc(250 * var(--u))); min-height: 44px; border: 0; background: none; border-radius: var(--r-full); padding: 0 16px; font-size: max(14px, calc(15 * var(--u))); }
+.keyrow label { font-size: 12px; font-weight: 600; white-space: nowrap; padding-left: 16px; }
+.keyrow input:not([type=radio]) { width: max(150px, calc(250 * var(--u))); min-height: 44px; border: 0; background: none; border-radius: var(--r-full); padding: 0 12px; font-size: max(14px, calc(15 * var(--u))); }
 .keyrow input[aria-invalid=true] { border: 2px solid var(--bad) !important; }
 #show, #other { border: 0; background: none; font-size: 13px; padding: 0 10px; }
 #go, #continue { min-height: 46px; white-space: nowrap; }
-#enter .error { width: fit-content; margin: 8px auto 0; background: var(--bad-bg); border-radius: var(--r-s); padding: 4px 14px; }
+/* The error sits beside the hint, not above it: the form must not grow down into the video cards. */
+.keynotes { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; margin-top: 8px; padding-inline: 12px; }
+#enter .error { margin: 0; background: var(--bad-bg); border-radius: var(--r-s); padding: 2px 12px; font-size: 13px; }
 #enter .error:empty { display: none; }
 .notice { width: fit-content; margin: 0 auto 8px; background: var(--warn-bg); border-radius: var(--r-s); padding: 8px 14px; font-size: 13px; }
-.nokey { margin: 10px auto 0; font-size: 13px; color: var(--soft); }
+.nokey { margin: 0; font-size: 13px; color: var(--soft); }
 .nokey a { font-weight: 600; }
 .watermark { position: absolute; left: 0; right: 0; margin: 0; text-align: center; white-space: nowrap; font: 400 calc(262 * var(--u))/.8 var(--serif); letter-spacing: -.02em; color: #efeae3; user-select: none; pointer-events: none; }
 .hero .watermark { bottom: calc(12 * var(--u)); }
 .fc, .big-card { position: absolute; width: calc(258 * var(--u)); height: calc(287 * var(--u)); border-radius: var(--card); overflow: hidden; background: var(--line); box-shadow: var(--lift); }
 .fc video, .big-card video { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
 .fc::after, .big-card::after { content: ""; position: absolute; inset: 55% 0 0; background: linear-gradient(transparent, rgb(0 0 0 / .66)); pointer-events: none; }
-.chip { position: absolute; left: calc(14 * var(--u)); top: calc(14 * var(--u)); display: inline-flex; align-items: center; gap: 5px; background: var(--paper); border-radius: var(--r-full); padding: calc(3 * var(--u)) calc(11 * var(--u)); font-size: max(11px, calc(12 * var(--u))); font-weight: 600; z-index: 1; white-space: nowrap; }
+.chip { position: absolute; left: calc(14 * var(--u)); top: calc(14 * var(--u)); display: inline-flex; align-items: center; gap: 5px; background: var(--paper); border-radius: var(--r-full); padding: calc(3 * var(--u)) calc(11 * var(--u)); font-size: max(12px, calc(12 * var(--u))); font-weight: 600; z-index: 1; white-space: nowrap; }
 .chip i { width: 6px; height: 6px; border-radius: 50%; background: #3fbf4f; }
-.name { position: absolute; left: calc(16 * var(--u)); bottom: calc(14 * var(--u)); z-index: 1; color: #fff; font-weight: 600; font-size: max(11px, calc(17 * var(--u))); }
-.fc { left: calc((var(--x) - 129) * var(--u)); top: calc((var(--y) - 143) * var(--u)); rotate: var(--r); transition: translate .45s var(--ease-out), rotate .45s var(--ease-out); }
+/* Ours, told apart from the clips taken from X. */
+.mine .chip i { background: #f07f1c; }
+.name { position: absolute; left: calc(16 * var(--u)); bottom: calc(14 * var(--u)); z-index: 1; color: #fff; font-weight: 600; font-size: max(12px, calc(17 * var(--u))); }
+.fc { left: calc((var(--x) - 129) * var(--u)); top: calc((var(--y) - 143) * var(--u) + var(--drop, 0px)); rotate: var(--r); transition: translate .45s var(--ease-out), rotate .45s var(--ease-out); }
 @media (hover: hover) { .fc:hover { translate: 0 -12px; rotate: calc(var(--r) / 3); } }
 .c1 { --x: 311; --y: 705; --r: -14deg; z-index: 1; } .c2 { --x: 530; --y: 662; --r: -6deg; z-index: 2; } .c3 { --x: 732; --y: 644; --r: 5deg; z-index: 3; }
 .c4 { --x: 925; --y: 678; --r: 12.5deg; z-index: 4; } .c5 { --x: 1126; --y: 740; --r: 14deg; z-index: 5; }
+/* Ours at the two ends, so the five keep their places. */
+.c6 { --x: 146; --y: 752; --r: -17deg; z-index: 0; } .c6 .name { max-width: max(72px, calc(120 * var(--u))); line-height: 1.2; } .c7 { --x: 1294; --y: 756; --r: 17deg; z-index: 6; }
 
 /* one real run: photos, script, video */
 .made { max-width: 1440px; margin: 0 auto; padding: calc(96 * var(--u)) calc(96 * var(--u)) calc(30 * var(--u)); }
@@ -61,13 +77,18 @@ button.primary:hover:not(:disabled, [aria-disabled=true]), .button.primary:hover
 .flow li { display: flex; flex-direction: column; gap: 14px; padding: calc(26 * var(--u)); border-radius: var(--card); background: var(--warm); }
 .flow li:nth-child(2) { background: var(--peach); }
 .flow h3 { margin: 0; font-size: max(17px, calc(23 * var(--u))); }
-.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-block: auto; }
-.shots img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; background: var(--paper); border-radius: var(--r-s); }
-.shots img:first-child { grid-column: 1 / -1; }
+.shots { margin-block: auto; }
+.shots img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; background: var(--paper); border-radius: var(--r-s); }
 .flow blockquote { margin: auto 0; }
 .flow blockquote p { font: 400 max(17px, calc(25 * var(--u)))/1.45 var(--serif); }
+/* Gloock has no Arabic letters, so the spoken line takes the system's. */
+.flow blockquote .said { font: 500 max(19px, calc(25 * var(--u)))/1.8 "Segoe UI", "Geeza Pro", "Noto Sans Arabic", Tahoma, Arial, sans-serif; }
+.flow blockquote .gist { margin-top: 12px; font: 400 max(14px, calc(15 * var(--u)))/1.55 var(--sans); color: var(--soft); }
 .flow blockquote .pen { margin-top: 16px; font: 600 max(14px, calc(15 * var(--u))) var(--sans); color: var(--soft); }
-.flow video { width: 100%; height: auto; aspect-ratio: 9 / 16; object-fit: cover; border-radius: var(--r-s); margin-block: auto; }
+.play { display: flex; flex-direction: column; gap: 12px; margin-block: auto; }
+.flow video { width: 100%; height: auto; aspect-ratio: 9 / 16; object-fit: cover; border-radius: var(--r-s); }
+#sound { align-self: center; min-height: 44px; padding-inline: 20px; font-size: 14px; font-weight: 600; }
+video { background-color: var(--line); }
 
 /* commitment: the middle card sits higher than its neighbours */
 .commit { max-width: 1440px; margin: 0 auto; padding: calc(96 * var(--u)) calc(96 * var(--u)) calc(80 * var(--u)); }
@@ -77,7 +98,9 @@ button.primary:hover:not(:disabled, [aria-disabled=true]), .button.primary:hover
 .pastel h3 { font-size: max(20px, calc(31 * var(--u))); line-height: 1.16; margin: 0; }
 .pastel > p:not(.demo) { color: var(--soft); font-size: max(14px, calc(15 * var(--u))); line-height: 1.55; }
 .demo { margin-top: auto; padding-top: calc(18 * var(--u)); font-size: max(13px, calc(14 * var(--u))); line-height: 1.55; }
-.demo.line strong { display: block; }
+.demo.line strong, .demo.line span { display: block; text-align: left; }
+/* Montserrat has no Arabic: naming the system's letters also spares a download of the full file. */
+.demo.line span[lang=ar] { font-family: "Segoe UI", "Geeza Pro", "Noto Sans Arabic", Tahoma, Arial, sans-serif; }
 .fake { display: inline-block; background: var(--frame); color: #fff; font-weight: 600; border-radius: var(--r-full); padding: 10px 20px; }
 .ticks li { display: flex; gap: 10px; align-items: center; padding: 3px 0; }
 .ticks li::before { content: ""; width: 5px; height: 10px; margin: 0 4px 3px; border: solid var(--ok); border-width: 0 2px 2px 0; rotate: 45deg; flex: none; }
@@ -93,6 +116,7 @@ button.primary:hover:not(:disabled, [aria-disabled=true]), .button.primary:hover
 .say.s2 { left: calc(296 * var(--u)); top: calc(1040 * var(--u)); rotate: -4deg; }
 .snap { width: calc(250 * var(--u)); padding: calc(10 * var(--u)); background: var(--paper); border-radius: var(--card); box-shadow: var(--lift); z-index: 1; }
 .snap video { width: 100%; aspect-ratio: 1; object-fit: cover; object-position: 50% 30%; border-radius: calc(8 * var(--u)); display: block; }
+.snap figcaption { padding-top: calc(8 * var(--u)); text-align: center; font-size: max(12px, calc(13 * var(--u))); font-weight: 600; }
 .snap.a { left: calc(1022 * var(--u)); top: calc(550 * var(--u)); rotate: 5deg; }
 .snap.b { left: calc(196 * var(--u)); top: calc(682 * var(--u)); rotate: -9deg; }
 .snap.c { left: calc(1012 * var(--u)); top: calc(885 * var(--u)); }
@@ -100,13 +124,14 @@ button.primary:hover:not(:disabled, [aria-disabled=true]), .button.primary:hover
 /* prices: pictures layered over each card, the words under them */
 .together { max-width: 1440px; margin: 0 auto; padding: calc(96 * var(--u)) calc(96 * var(--u)) calc(110 * var(--u)); }
 .together .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(33 * var(--u)); margin-top: calc(88 * var(--u)); }
-.feat { position: relative; height: calc(501 * var(--u)); border-radius: var(--card); padding: calc(28 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u)); display: flex; flex-direction: column; justify-content: flex-end; background: var(--mint); }
+/* The words decide the height: they always start below the pictures. */
+.feat { position: relative; min-height: calc(501 * var(--u)); border-radius: var(--card); padding: calc(312 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u)); display: flex; flex-direction: column; justify-content: flex-end; background: var(--mint); }
 .f2 { background: var(--peach); } .f3 { background: var(--sky); }
 .feat > p { color: var(--soft); font-size: max(13px, calc(15 * var(--u))); line-height: 1.55; min-height: 3.1em; }
 .feat h3 { font-size: max(21px, calc(34 * var(--u))); line-height: 1.16; margin-top: calc(14 * var(--u)); }
 .art { position: absolute; inset: 0 0 auto; height: calc(320 * var(--u)); }
 .art > *, .mini > * { position: absolute; }
-.mini { left: calc(22 * var(--u)); top: calc(70 * var(--u)); width: calc(182 * var(--u)); height: calc(208 * var(--u)); background: var(--paper); border-radius: var(--card); box-shadow: var(--lift); text-align: center; padding-top: calc(16 * var(--u)); font-size: max(11px, calc(13 * var(--u))); font-weight: 600; }
+.mini { left: calc(22 * var(--u)); top: calc(70 * var(--u)); width: calc(182 * var(--u)); height: calc(208 * var(--u)); background: var(--paper); border-radius: var(--card); box-shadow: var(--lift); text-align: center; padding-top: calc(16 * var(--u)); font-size: max(12px, calc(13 * var(--u))); font-weight: 600; }
 .mini img { left: 50%; translate: -50%; top: calc(48 * var(--u)); width: calc(104 * var(--u)); height: calc(104 * var(--u)); border-radius: 50%; object-fit: cover; }
 .mini .chip { left: 50%; translate: -50%; top: auto; bottom: calc(14 * var(--u)); background: var(--track); }
 .tilt { left: calc(206 * var(--u)); top: calc(34 * var(--u)); width: calc(160 * var(--u)); height: calc(200 * var(--u)); object-fit: cover; border-radius: var(--card); box-shadow: var(--lift); rotate: 10deg; z-index: 1; }
@@ -119,18 +144,21 @@ button.primary:hover:not(:disabled, [aria-disabled=true]), .button.primary:hover
 .faces img { width: calc(50 * var(--u)); height: calc(50 * var(--u)); border-radius: 50%; object-fit: cover; border: 2px solid var(--paper); margin-right: calc(-9 * var(--u)); }
 .ph { width: calc(130 * var(--u)); height: calc(134 * var(--u)); object-fit: cover; border-radius: var(--r-s); box-shadow: var(--lift); }
 .ph.one { left: calc(146 * var(--u)); top: calc(-24 * var(--u)); } .ph.two { left: calc(264 * var(--u)); top: calc(-8 * var(--u)); rotate: 10deg; }
-.pink { left: calc(31 * var(--u)); right: calc(31 * var(--u)); top: calc(130 * var(--u)); background: var(--paper); border-radius: var(--card); padding: calc(14 * var(--u)) calc(24 * var(--u)); box-shadow: var(--lift); z-index: 1; }
+.pink { left: calc(31 * var(--u)); right: calc(31 * var(--u)); top: calc(108 * var(--u)); background: var(--paper); border-radius: var(--card); padding: calc(8 * var(--u)) calc(24 * var(--u)); box-shadow: var(--lift); z-index: 1; }
+
+.pink .rates div { padding-block: calc(6 * var(--u)); }
 
 /* examples: one card on a small pile */
 .proof { position: relative; max-width: 1440px; margin: 0 auto; padding: calc(10 * var(--u)) 0 calc(90 * var(--u)); overflow: hidden; }
 .proof .watermark { top: calc(150 * var(--u)); font-size: calc(290 * var(--u)); }
-.stack { position: relative; width: max(320px, calc(532 * var(--u))); height: max(350px, calc(583 * var(--u))); margin: calc(24 * var(--u)) auto 0; }
+.stack { position: relative; width: max(440px, calc(600 * var(--u))); height: max(440px, calc(583 * var(--u))); margin: calc(24 * var(--u)) auto 0; }
 .stack::before, .stack::after { content: ""; position: absolute; inset: 0; border-radius: var(--card); background: var(--peach); box-shadow: var(--lift); rotate: -5deg; }
 .stack::after { background: var(--mint); rotate: 4.5deg; }
-.example { position: absolute; inset: 0; z-index: 1; background: var(--paper); box-shadow: var(--lift); border-radius: var(--card); padding: calc(24 * var(--u)); display: grid; grid-template-columns: 43% 1fr; gap: calc(30 * var(--u)); }
+.example { position: absolute; inset: 0; z-index: 1; background: var(--paper); box-shadow: var(--lift); border-radius: var(--card); padding: calc(24 * var(--u)); display: grid; grid-template-columns: 52% minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: calc(30 * var(--u)); }
 .example video { width: 100%; height: 100%; min-height: 0; object-fit: cover; border-radius: var(--r-s); }
 .example > div { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; font-size: max(13px, calc(15 * var(--u))); line-height: 1.55; overflow: hidden; color: var(--soft); }
 .example .big { font: 400 max(24px, calc(44 * var(--u)))/1.1 var(--serif); color: var(--ink); margin-bottom: auto; }
+.from.ours { background: var(--peach); }
 .from { background: var(--track); color: var(--ink); border-radius: var(--r-full); padding: calc(6 * var(--u)) calc(16 * var(--u)); font-weight: 600; margin-bottom: calc(16 * var(--u)); }
 #next-example { display: flex; margin: calc(44 * var(--u)) auto 0; position: relative; z-index: 2; font-size: 14px; }
 
@@ -164,14 +192,24 @@ footer div > p { line-height: 1.6; padding-right: 8px; }
 .brand .logo { font-size: max(24px, calc(42 * var(--u))); }
 .brand .logo svg { width: calc(32 * var(--u)); }
 footer .watermark { bottom: calc(-30 * var(--u)); }
-#pause { position: fixed; right: 12px; bottom: 12px; z-index: 20; font-size: 12px; box-shadow: 0 4px 14px rgb(17 17 19 / .14); border: 0; }
+/* A round button in the corner. The words stay as its accessible name; the shape is drawn. */
+#pause { position: fixed; right: 12px; bottom: 12px; z-index: 20; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 0; padding: 0; gap: 0; font-size: 0; box-shadow: 0 4px 14px rgb(17 17 19 / .14); border: 0; }
+#pause::before { content: ""; width: 12px; height: 14px; border-inline: 4px solid currentColor; }
+#pause[data-stopped]::before { width: 0; height: 0; border-block: 7px solid transparent; border-inline: 12px solid currentColor; border-right-width: 0; margin-left: 3px; }
 #pause.away:not(:focus-visible) { opacity: 0; pointer-events: none; }
 
 /* The one moment of motion: the fan deals out. */
 .fan.open .fc { animation: deal 1.1s var(--ease-out) backwards; }
 .fan.open .c2, .fan.open .c4 { animation-delay: 70ms; }
 .fan.open .c1, .fan.open .c5 { animation-delay: 140ms; }
-@keyframes deal { from { left: calc(603 * var(--u)); top: calc(540 * var(--u)); rotate: 0deg; } }
+.fan.open .c6, .fan.open .c7 { animation-delay: 210ms; }
+@keyframes deal { from { left: calc(603 * var(--u)); top: calc(540 * var(--u) + var(--drop, 0px)); rotate: 0deg; } }
+
+/* Narrow windows: the three price cards no longer fit side by side, so they stack as on a phone. */
+@media (min-width: 760px) and (max-width: 899.98px) {
+  .together .trio { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 32px; }
+  .feat { --u: 1px; width: 394px; justify-self: center; }
+}
 
 /* phones: the same pieces, stacked */
 @media (max-width: 759px) {
@@ -184,7 +222,8 @@ footer .watermark { bottom: calc(-30 * var(--u)); }
   .hero h1, .hero .lead, #enter { position: relative; inset: auto; }
   .hero h1 { margin-top: 28px; padding: 0 12px; } #enter { margin: 22px 12px 0; }
   .keyrow { flex-wrap: wrap; justify-content: center; border-radius: var(--r-m); width: min(100%, 360px); }
-  .keyrow input:not([type=radio]) { flex: 1; min-width: 0; } #go { width: 100%; }
+  .keyrow label { flex-basis: 100%; text-align: left; padding-top: 6px; }
+  .keyrow input:not([type=radio]) { flex: 1; min-width: 0; font-size: 16px; } #go { width: 100%; }
   .fan { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 28px 16px 16px; }
   .fc { position: relative; flex: 0 0 210px; height: 260px; left: auto; top: auto; rotate: none; scroll-snap-align: center; }
   .fan.open .fc { animation: none; }
@@ -193,17 +232,19 @@ footer .watermark { bottom: calc(-30 * var(--u)); }
   .made { padding: 56px 20px 0; }
   .flow { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 28px; }
   .flow li { padding: 20px; }
-  .flow video { max-width: 280px; margin-inline: auto; }
+  .play { width: 100%; max-width: 280px; margin-inline: auto; }
   .commit .trio, .together .trio { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 32px; }
   .pastel { padding: 24px; gap: 10px; } .pastel.peach { margin: 0; } .demo { padding-top: 10px; }
   .world { height: auto; padding-top: 56px; }
   .portrait { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 24px 16px; }
   .portrait > * { position: static; rotate: none; } .person { grid-column: 1 / -1; width: 100%; max-width: 420px; justify-self: center; }
   .say { display: none; } .snap { width: auto; padding: 8px; }
-  .feat { --u: calc(min(100vw - 40px, 394px) / 394); height: calc(501 * var(--u)); width: calc(394 * var(--u)); justify-self: center; }
+  .feat { --u: calc(min(100vw - 40px, 394px) / 394); width: calc(394 * var(--u)); justify-self: center; }
   .proof { padding-bottom: 48px; } .proof .watermark { font-size: 19vw; top: 0; }
-  .stack { width: min(100% - 40px, 440px); height: 420px; margin-top: 80px; }
-  .example { padding: 14px; gap: 14px; }
+  .stack { width: min(100% - 40px, 360px); height: auto; margin-top: 80px; }
+  .example { position: relative; inset: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; padding: 14px; gap: 14px; }
+  .example video { height: auto; aspect-ratio: 9 / 15; }
+  .example > div { gap: 8px; overflow: visible; } .example .big, .from { margin: 0; }
   .closing { height: auto; display: grid; grid-template-columns: 1fr 1fr; justify-items: center; gap: 16px; padding: 16px; }
   .big-card { position: relative; grid-column: 1 / -1; grid-row: 1; left: auto; top: auto; width: 250px; height: 280px; }
   .face { position: static; } .face img { width: 96px; height: 96px; } .face figcaption { padding: 8px 14px; }
@@ -213,8 +254,4 @@ footer .watermark { bottom: calc(-30 * var(--u)); }
   footer { grid-template-columns: 1fr 1fr; gap: 28px; padding: 40px 20px 110px; }
   footer .watermark { font-size: 19vw; bottom: 0; }
   .chip, .name, .mini { font-size: max(12px, calc(13 * var(--u))); }
-  /* A round button in the corner. The words stay for screen readers; the shape is drawn. */
-  #pause { width: 44px; height: 44px; padding: 0; gap: 0; font-size: 0; }
-  #pause::before { content: ""; width: 12px; height: 14px; border-inline: 4px solid currentColor; }
-  #pause[aria-pressed=true]::before { width: 0; height: 0; border-block: 7px solid transparent; border-inline: 12px solid currentColor; border-right-width: 0; margin-left: 3px; }
 }

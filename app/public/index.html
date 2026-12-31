@@ -11,62 +11,109 @@
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" type="module"></script>
 </head>
-<body data-phase="empty" data-tab="req">
+<body data-screen="drop">
 <a class="skip" href="#main">Skip to content</a>
 <aside class="rail" aria-label="Your videos">
   <p class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></p>
-  <button type="button" id="new" class="primary">+ New video</button>
+  <button type="button" id="new">+ New video</button>
   <div id="history"><h2>Your videos</h2><ul></ul></div>
+  <p class="hint" id="spend" hidden></p>
   <p id="account" hidden><strong id="name"></strong> <button type="button" id="signout">Sign out</button></p>
 </aside>
 
 <div class="page">
 <p class="banner" id="banner" hidden></p>
-<nav class="tabs" aria-label="Studio">
-  <button type="button" id="tab-req" aria-current="page">Requirements</button>
-  <button type="button" id="tab-video">Video<i class="dot" id="dot" hidden></i></button>
+<nav class="steps" aria-label="Steps">
+  <ol>
+    <li><button type="button" data-step="product" aria-current="step">Product</button></li>
+    <li><button type="button" data-step="angles" disabled>Angle</button></li>
+    <li><button type="button" data-step="video" disabled>Video</button></li>
+    <li><button type="button" data-step="finish" disabled>Finish</button></li>
+  </ol>
 </nav>
-<main id="main">
-  <section class="compose" aria-labelledby="h1">
-    <form id="brief" autocomplete="off" novalidate>
-      <div class="sheetcard">
-        <header class="intro">
-        <h1 id="h1">What are you selling?</h1>
-        <p class="sub">A photo and the text from your shop page are enough.</p>
-        <p class="sample"><button type="button" id="sample">Try the sample product</button></p>
-        </header>
-        <div class="cols">
-        <div class="col">
-        <div class="drop" data-group="product" data-max="4">
-          <label for="f-product"><span class="plus" aria-hidden="true">+</span><strong>Add product photos</strong><small>Drop, paste or click. One to four.</small></label>
-          <input id="f-product" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
-          <ul class="thumbs"></ul>
-          <p class="error" role="alert"></p>
+<main id="main" tabindex="-1">
+  <section id="drop" class="screen" aria-labelledby="drop-h">
+    <h1 id="drop-h" tabindex="-1">What are you selling?</h1>
+    <p class="sub">Drop in a link, a photo or a few words. You get a short vertical video with an AI presenter or voice. You see the price before it is filmed.</p>
+    <form id="intake" class="card" autocomplete="off" novalidate>
+      <fieldset id="given">
+        <legend class="vh">What you have</legend>
+        <div class="box">
+          <label class="vh" for="words">A link to the product, or a few words about it</label>
+          <textarea id="words" rows="3" dir="auto" maxlength="6000" placeholder="Paste a link to the product, or a few words about it"></textarea>
+          <ul class="attached" id="attached" aria-label="Added"></ul>
+          <div class="boxbar">
+            <button type="button" id="add"><span aria-hidden="true">+</span> Add</button>
+            <button type="button" id="mic" aria-pressed="false">Record</button>
+            <span id="rectime" role="status"></span>
+          </div>
         </div>
-        <label class="field">Product description<small id="desc-hint">Size, material and price help.</small><textarea name="description" rows="5" required maxlength="3000" dir="auto" placeholder="Paste the text from your shop page" aria-describedby="desc-hint err-description"></textarea></label>
-        <p class="error" id="err-description" role="alert"></p>
+        <input type="file" id="f-any" multiple class="vh" tabindex="-1" aria-hidden="true">
+        <label class="field" id="link-row" hidden>Shop link<input type="url" id="link" inputmode="url" maxlength="2000" placeholder="https://"></label>
+        <label class="field" id="reviews-row" hidden>Customer reviews<small>Paste what buyers wrote. Names and numbers are taken out.</small><textarea id="reviews" rows="4" maxlength="4000" dir="auto"></textarea></label>
+        <ul class="can" aria-label="What you can add">
+          <li><button type="button" class="link" data-can="link">Shop link</button></li>
+          <li><button type="button" class="link" data-can="photo">Photo</button></li>
+          <li><button type="button" class="link" data-can="screenshot">Screenshot</button></li>
+          <li><button type="button" class="link" data-can="voice">Voice note</button></li>
+          <li><button type="button" class="link" data-can="reviews">Customer reviews</button></li>
+          <li><button type="button" class="link" data-can="video">A video you like</button></li>
+        </ul>
+      </fieldset>
+      <div class="go">
+        <p class="error" id="drop-error" role="alert"></p>
+        <div id="reading" hidden>
+          <p role="status" id="reading-what"></p>
+          <button type="button" id="cancel">Cancel</button>
         </div>
-        <div class="col">
-        <fieldset class="settings kinds"><legend>Kind of video</legend>
+        <button class="primary" id="continue" type="submit">Continue</button>
+        <button type="button" id="byhand" hidden>Fill it in myself</button>
+        <p class="hint">Your text, photos, voice note and video are sent to outside AI services (through OpenRouter). This studio saves your product details, photos and finished videos. A voice note or a video you add is not saved, only what was read from it.</p>
+      </div>
+    </form>
+    <p class="sample"><button type="button" id="sample">Try the sample product</button></p>
+    <p class="hint limits" id="limits"></p>
+  </section>
+
+  <section id="confirm" class="screen" aria-labelledby="confirm-h" hidden>
+    <h1 id="confirm-h" tabindex="-1">Is this right?</h1>
+    <p class="sub">Correct anything that is wrong. Only what is written here is said.</p>
+    <form id="brief" class="card" autocomplete="off" novalidate>
+      <div class="drop" data-group="product" data-max="4">
+        <ul class="thumbs"></ul>
+        <label for="f-product"><strong>Add product photos</strong><small id="photo-ask">One to four. The first one is the main one.</small></label>
+        <input id="f-product" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
+        <p class="error" role="alert"></p>
+      </div>
+      <label class="field"><span id="l-name">Name</span><input name="name" maxlength="160" dir="auto" required aria-describedby="err-name"></label>
+      <p class="error" id="err-name" role="alert"></p>
+      <label class="field"><span id="l-price">Price</span><input name="price" maxlength="40" dir="auto" placeholder="Optional, for example 249 DH"></label>
+      <label class="field"><span id="l-fact">Main benefit</span><input name="fact" maxlength="300" dir="auto" placeholder="Optional"></label>
+      <fieldset class="settings" aria-describedby="err-language"><legend>Language spoken in the video</legend>
+        <div class="seg" id="langs"></div>
+        <label class="field" id="other-row" hidden><span class="vh">Which language</span><input name="otherLanguage" maxlength="60" placeholder="Which language?" dir="auto"></label>
+        <p class="error" id="err-language" role="alert"></p>
+      </fieldset>
+      <ul class="notes" id="notes" hidden></ul>
+      <fieldset class="settings" id="voices-row" hidden><legend>Words from your buyers</legend><ul class="voices" id="voices"></ul></fieldset>
+      <p class="followed" id="reference-row" hidden><span>We will follow the rhythm of the video you sent.</span> <button type="button" class="link" id="drop-reference">Remove</button></p>
+
+      <details class="more" id="read-panel"><summary>Text we read</summary>
+        <label class="field">Product text<textarea name="description" rows="6" maxlength="3000" dir="auto"></textarea></label>
+        <label class="field">Size<input name="size" maxlength="60" dir="auto"></label>
+      </details>
+
+      <details class="more" id="options"><summary>Adjust<small>Optional. The studio chooses for you.</small></summary>
+        <fieldset class="settings kinds"><legend class="shown">Kind of video</legend>
           <div class="types" id="types" role="radiogroup" aria-label="Kind of video"></div>
           <p class="hint" id="needs"></p>
           <label class="field" id="say-row" hidden>What they say<small>Optional. Said word for word.</small><input name="say" id="f-say" maxlength="600" dir="auto" aria-describedby="say-count"></label>
           <p class="hint" id="say-count" hidden></p>
         </fieldset>
-        <fieldset class="settings"><legend>Your video</legend>
-          <div class="set tall">
-            <span id="lengths-label">Length</span>
-            <div>
-              <p class="hint">You get one script for each length and choose the one to film.</p>
-              <ul class="lengths" id="lengths" aria-labelledby="lengths-label"></ul>
-            </div>
-          </div>
-          <div class="set">
-            <span id="shape-label">Shape</span>
-            <div class="seg" id="shapes" role="radiogroup" aria-labelledby="shape-label"></div>
-          </div>
-        </fieldset>
-        <details class="more" id="options"><summary>Person, place and extras<small>Optional. The studio chooses for you.</small></summary>
+        <div class="set">
+          <span id="shape-label">Shape</span>
+          <div class="seg" id="shapes" role="radiogroup" aria-labelledby="shape-label"></div>
+        </div>
         <fieldset class="settings" id="who"><legend>Who and where</legend>
           <label class="check" id="reuse-row" hidden><input type="checkbox" name="reuse" id="f-reuse"> Use my saved person (no new picture to pay)</label>
           <div id="person-picks"></div>
@@ -79,12 +126,12 @@
         </fieldset>
         <div class="set">
           <span id="camera-label">Camera</span>
-            <div class="seg" role="radiogroup" aria-labelledby="camera-label">
-              <label class="pick"><input type="radio" name="camera" value="auto" checked><span>Auto</span></label>
-              <label class="pick"><input type="radio" name="camera" value="tripod"><span>Tripod</span></label>
-              <label class="pick"><input type="radio" name="camera" value="handheld"><span>Handheld</span></label>
-            </div>
+          <div class="seg" role="radiogroup" aria-labelledby="camera-label">
+            <label class="pick"><input type="radio" name="camera" value="auto" checked><span>Auto</span></label>
+            <label class="pick"><input type="radio" name="camera" value="tripod"><span>Tripod</span></label>
+            <label class="pick"><input type="radio" name="camera" value="handheld"><span>Handheld</span></label>
           </div>
+        </div>
         <div class="row">
           <div class="drop small" data-group="character" data-max="3">
             <label for="f-character"><strong>Model photo</strong><small>Optional. Style only: a new person is invented.</small></label>
@@ -99,26 +146,25 @@
             <p class="error" role="alert"></p>
           </div>
         </div>
-          <label class="field">Anything else?<small>For example: show the clasp.</small><input name="direction" maxlength="400" dir="auto"></label>
-          <label class="field">Spoken language<input name="language" maxlength="60" placeholder="Same as the description" list="langs"></label>
-          <datalist id="langs"><option>English</option><option>French</option><option>Moroccan Darija</option><option>Arabic</option><option>Spanish</option></datalist>
-        </details>
-        </div>
-        </div>
-        <div class="go">
-          <p class="error" id="err-form" role="alert"></p>
+        <label class="field">Anything else?<small>For example: show the clasp.</small><input name="direction" maxlength="400" dir="auto"></label>
+      </details>
+      <div class="go">
+        <p class="error" id="err-form" role="alert"></p>
+        <div class="gorow">
+          <button type="button" id="back">Back</button>
           <button class="primary" id="start" type="submit"></button>
-          <p class="hint">Saved on the computer that runs this studio and sent to OpenRouter to make your video.</p>
         </div>
       </div>
     </form>
   </section>
-  <section class="stage" aria-labelledby="result-head">
-    <h2 id="result-head" tabindex="-1">Your video</h2>
+
+  <section id="job" class="screen stage" aria-labelledby="result-head" hidden>
+    <h1 id="result-head" tabindex="-1">Your video</h1>
     <p id="status" class="status" role="status"></p>
     <div id="result"></div>
   </section>
 </main>
+<p class="vh" id="announce" role="status"></p>
 </div>
 
 <dialog id="relock" aria-labelledby="relock-title">

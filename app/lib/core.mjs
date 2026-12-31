@@ -11,7 +11,7 @@ export const SECONDS = { min: 4, max: 20 }; // Muse Video 2 makes 4 to 30 second
  * as the shop reads it; `arc` is the same for whoever writes the words.
  */
 export const LENGTHS = [
-  { id: 'short', label: 'Short', seconds: 6, brief: 'One hook that already says the benefit', arc: 'ONE idea only: a hook that already names the benefit or fact. No second point, no build-up.' },
+  { id: 'short', label: 'Short', seconds: 6, brief: 'One hook that already says the benefit', arc: 'Room for one idea: open in whatever way suits this product and reach its benefit or fact at once.' },
   { id: 'medium', label: 'Medium', seconds: 10, brief: 'Hook, the benefit, why it matters', arc: 'Three beats that run into each other: a hook, then the benefit or fact, then why it matters in the viewer\'s day.' },
   { id: 'long', label: 'Long', seconds: 20, brief: 'Hook, the product, an everyday moment, a detail, the reason to want it', arc: 'Five beats of about the same length, one for each shot: 1. a hook; 2. what the product is, with its main benefit or fact; 3. the moment of the viewer\'s day it is for; 4. another fact the shop gave, or how or when it is used; 5. why it is worth having, as a full thought that lands. Each beat says something new. With few facts, tell more of the viewer\'s day: never make up a fact and never say one twice.' },
 ];
@@ -562,5 +562,19 @@ export const isCare = (job) => job.product?.care === true || job.type === 'beaut
 /** The sentence the person says, as the finished prompt carries it: shot by shot. Older scripts hold it in one line. */
 export const spokenIn = (prompt) => /exactly these words and nothing else: "([^"]*)"/.exec(prompt)?.[1]
   ?? String(prompt ?? '').split('\n').flatMap((l) => (/^[\d.]+s to /.test(l) ? / Says: "([^"]*)"/.exec(l)?.[1] ?? [] : [])).join(' ');
+// A number beside a currency is a price. A corrected price must not be spoken or posted from the old description.
+const digitsOf = (s) => String(s ?? '').replace(/[\u0660-\u0669]/g, (d) => d.charCodeAt(0) - 0x660).replace(/(\d)[\s,](?=\d{3}(?!\d))/g, '$1');
+const CURRENCY = '(?:(?:dhs?|mad|dirhams?|euros?|usd)(?!\\p{L})|درهم|دراهم|€|\\$)';
+const PRICED = new RegExp(`(\\d+(?:[.,]\\d+)?)\\s*${CURRENCY}|${CURRENCY}\\s*(\\d+(?:[.,]\\d+)?)`, 'giu');
+const numbers = (s) => digitsOf(s).match(/\d+(?:[.,]\d+)?/g) ?? [];
+const prices = (s) => [...digitsOf(s).matchAll(PRICED)].map((m) => m[1] ?? m[2]);
+/** Why these words give a price that is no longer the price, or null. */
+export function stalePrice(words, job) {
+  if (!numbers(job.product.price).length) return null;
+  const allowed = new Set(numbers([job.product.price, job.product.fact, job.product.size, job.direction].join(' ')));
+  const old = new Set(prices(job.product.description).filter((n) => !allowed.has(n)));
+  const bad = prices(words).find((n) => !allowed.has(n)) ?? numbers(words).find((n) => old.has(n));
+  return bad ? `${bad} is not the price now (${job.product.price}).` : null;
+}
 /** The shop's words about its own product. */
 export const ownWords = (job) => `${job.product.name ?? ''}. ${job.product.description ?? ''}${job.confirmed ? ` ${job.product.fact}` : ''}`;

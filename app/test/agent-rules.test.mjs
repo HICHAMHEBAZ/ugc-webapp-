@@ -94,7 +94,7 @@ test('the line writer is not told both to order and not to order, nor to admit t
   await fc.assert(fc.asyncProperty(fc.integer({ min: 4, max: 20 }), async (seconds) => {
     const out = (await sent((a) => a.lines({ job: jobOf({ seconds }) }))).system;
     assert.equal(/one hook that already carries the benefit/.test(out), core.spokenMin(seconds) < 12);
-    assert.ok(out.includes(`never under ${core.spokenMin(seconds)}, never over ${core.spokenLimit(seconds)}`));
+    assert.ok(out.includes(`never under ${core.spokenFloor(seconds)}, never over ${core.spokenLimit(seconds)}`));
   }));
 });
 

@@ -1,4 +1,7 @@
-// One page, no framework. The server holds the truth; this renders the current job.
+// One page, no framework. The server holds the truth; this renders one decision at a time:
+// what is sold, is this right, which angle, the script and its price, filming, finishing.
+import { shrink, shrinkUrl, crop, splitLink, videoUrl, voiceWav, record, MAX_VOICE_SECONDS } from './intake.js';
+
 const $ = (s, el = document) => el.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -8,16 +11,67 @@ const el = (tag, props = {}, ...kids) => {
 const usd = (n) => `$${n.toFixed(2)}`;
 const photos = { product: [], character: [], environment: [] };
 const form = $('#brief');
-let config, job = null, timer = null, typeId = 'auto', drawn = '';
+let config, typeId = 'auto';
+let mode = 'drop';        // 'drop' | 'confirm' | 'job'
+let job = null, pack = []; // the job in hand and, for three openings of one product, all of them
+let view = null;          // a step the shop went back to; null follows the job
+let solo = false;         // one video of a pack, opened alone
+let timer = null, drawn = '';
 
-async function api(url, body) {
-  const res = await fetch(url, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+async function api(url, body, signal) {
+  const res = await fetch(url, body === undefined ? { signal } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
   const json = await res.json().catch(() => ({ error: 'The app did not answer.' }));
   if (res.status === 401) relock();
+  if (json.money) showMoney(json.money);
   if (!res.ok) throw Object.assign(new Error(json.error), { status: res.status });
   return json;
 }
+/** Everything the studio has counted as spent, over all its videos. Nothing is billed in demo. */
+function showMoney({ spent, cap }) {
+  const line = $('#spend');
+  line.hidden = config?.demo !== 'none';
+  line.textContent = `Studio spending so far: ${usd(spent)} of a ${usd(cap)} limit`;
+}
+/** Whether money was taken for a try that failed, as far as the studio's record can tell. */
+function chargeText(c) {
+  if (config.demo !== 'none') return 'Demo: nothing was charged.';
+  if (c?.status === 'none') return 'Nothing was charged.';
+  if (c?.status === 'charged') return `You were charged ${usd(c.usd)}.`;
+  if (c?.status === 'unreported') return 'The video service reported no charge, so none is counted.';
+  if (c?.status === 'unknown') return `We cannot tell if you were charged. ${usd(c.usd)} is counted as spent until someone checks.`;
+  return 'We cannot tell from this record if you were charged.';
+}
+const why = (e) => (e.status ? e.message : 'The studio did not answer.');
 const say = (text, bad = false) => { const s = $('#status'); if (s.textContent !== text) s.textContent = text; s.classList.toggle('bad', bad); };
+
+// The status line can be far off screen, so an error is put by what was just used. One at a time.
+let used = null;
+addEventListener('click', (e) => { used = e.target.closest?.('button, input') ?? used; }, true);
+function calm() {
+  $('#oops')?.remove();
+  for (const f of document.querySelectorAll('[aria-describedby="oops"]')) { f.removeAttribute('aria-describedby'); f.removeAttribute('aria-invalid'); }
+}
+function oops(text, near = used) {
+  calm();
+  const box = $('#result');
+  const at = near?.isConnected && box.contains(near) ? near : box.lastElementChild ?? box;
+  const note = el('p', { id: 'oops', className: 'error oops', role: 'alert' });
+  const field = at.matches('textarea, input:not([type=radio], [type=checkbox])');
+  // A bar that stays on screen takes the message inside, above its button.
+  const bar = at.closest('.approve, .save');
+  if (field) {
+    at.setAttribute('aria-invalid', 'true');
+    at.setAttribute('aria-describedby', note.id);
+    (at.closest('label') ?? at).after(note);
+    at.addEventListener('input', calm, { once: true });
+    at.focus();
+  } else if (bar) bar.prepend(note);
+  else if (at.closest('.decisions li')) at.closest('li').append(note);
+  else (at.closest('.actions, .back-angle, .remove, .sheet, .cuts, .finish-head, .nothing') ?? at).after(note);
+  // Filled once it is on the page, so it is read out.
+  note.textContent = text;
+  note.scrollIntoView({ block: 'nearest' });
+}
 
 // ---------- access ----------
 let account = null;
@@ -38,8 +92,8 @@ $('#relock-form').addEventListener('submit', async (e) => {
     input.value = ''; error.textContent = '';
     $('#relock').close();
     // Nothing that failed is sent again by itself: it may have been a payment.
-    if (name !== account) { showAccount(name); newVideo(true); history(); } else { say(statusLine()); follow(); }
-  } catch (err) { error.textContent = err.status ? err.message : 'The studio did not answer.'; input.select(); }
+    if (name !== account) { showAccount(name); newVideo(true); listVideos(); } else if (mode === 'job') { say(statusLine()); follow(); }
+  } catch (err) { error.textContent = why(err); input.select(); }
 });
 function showAccount(name) {
   account = name;
@@ -48,75 +102,391 @@ function showAccount(name) {
 }
 $('#signout').addEventListener('click', async () => {
   if (!keepEdits()) return;
-  try { await api('/api/leave', {}); } finally { location.assign('/'); }
+  try { await api('/api/leave', {}); } finally { forgetDraft(); location.assign('/'); }
 });
 
-// ---------- attachments ----------
-async function shrink(file) {
-  const img = await createImageBitmap(file);
-  const k = Math.min(1, 1536 / Math.max(img.width, img.height));
-  const c = el('canvas', { width: Math.round(img.width * k), height: Math.round(img.height * k) });
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.9);
+// ---------- screens and steps ----------
+const STEP_OF = { drop: 'product', confirm: 'product', angles: 'angles', video: 'video', finish: 'finish' };
+const filming = (j) => ['submitting', 'rendering'].includes(j.video.status);
+/** The videos on screen together: the three of a pack, or the one in hand. */
+const group = () => (pack.length > 1 && !solo ? pack : [job]);
+function natural() {
+  const all = group();
+  if (all.length > 1) return all.every((j) => j.video.status === 'done') ? 'finish' : 'video';
+  if (filming(job)) return 'video';
+  if (job.video.status === 'done') return 'finish';
+  if (!job.angles) return 'video';
+  return job.picked || job.script.status !== 'none' || job.video.status !== 'idle' ? 'video' : 'angles';
 }
-const dropError = (group, text) => { $(`.drop[data-group="${group}"] .error`).textContent = text; };
-async function add(group, files) {
-  const max = Number($(`.drop[data-group="${group}"]`).dataset.max);
+/** Which steps this video can show now. */
+function open(step) {
+  if (step === 'angles') return Boolean(job.angles) && job.brief.status === 'ready' && job.direct?.status === 'ready';
+  if (step === 'video') return !job.angles || Boolean(job.picked) || job.script.status !== 'none' || job.video.status !== 'idle';
+  if (step === 'finish') return group().some((j) => j.video.status === 'done');
+  return false;
+}
+const screenNow = () => (mode !== 'job' ? mode : view && open(view) && !group().some(filming) ? view : natural());
+let shownScreen = 'drop';
+function showScreen() {
+  const name = screenNow(), changed = name !== shownScreen;
+  shownScreen = name;
+  document.body.dataset.screen = name;
+  $('#drop').hidden = name !== 'drop';
+  $('#confirm').hidden = name !== 'confirm';
+  $('#job').hidden = mode !== 'job';
+  for (const b of document.querySelectorAll('.steps button')) {
+    const step = b.dataset.step, current = step === STEP_OF[name];
+    if (current) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+    b.disabled = !current && !(mode === 'job' && open(step));
+  }
+  return changed;
+}
+const HEADS = { drop: '#drop-h', confirm: '#confirm-h' };
+/** A new screen starts at its top, with the keyboard on its heading. */
+function arrive() {
+  scrollTo({ top: 0 });
+  $(HEADS[shownScreen] ?? '#result-head').focus({ preventScroll: true });
+}
+$('.steps').addEventListener('click', (e) => {
+  const step = e.target.closest('button')?.dataset.step;
+  if (!step || mode !== 'job' || step === STEP_OF[screenNow()] || !open(step) || !keepEdits()) return;
+  go(step);
+});
+function go(step) {
+  view = step === natural() ? null : step;
+  drawn = '';
+  draw();
+  arrive();
+}
+
+// ---------- attachments of the confirm card ----------
+const dropError = (name, text) => { $(`.drop[data-group="${name}"] .error`).textContent = text; };
+async function add(name, files) {
+  const max = Number($(`.drop[data-group="${name}"]`).dataset.max);
   for (const file of files) {
     if (!file.type.startsWith('image/')) continue;
-    if (photos[group].length >= max) { dropError(group, `At most ${max} photos there.`); break; }
-    try { photos[group].push(await shrink(file)); dropError(group, ''); } catch { dropError(group, `Could not read ${file.name}. Use JPG, PNG or WebP.`); }
+    if (photos[name].length >= max) { dropError(name, `At most ${max} photos there.`); break; }
+    try { photos[name].push(await shrink(file)); dropError(name, ''); } catch { dropError(name, `Could not read ${file.name}. Use JPG, PNG or WebP.`); }
   }
-  thumbs(group);
+  thumbs(name);
+  keepDraft();
 }
-function thumbs(group) {
-  const list = $(`.drop[data-group="${group}"] .thumbs`);
-  list.replaceChildren(...photos[group].map((src, i) =>
-    el('li', {}, el('img', { src, alt: `${group} photo ${i + 1}` }),
-      el('button', { type: 'button', className: 'x', ariaLabel: `Remove ${group} photo ${i + 1}`, textContent: '×', onclick: () => { photos[group].splice(i, 1); dropError(group, ''); thumbs(group); } }))));
-  if (config && group === 'environment') showPicks();
+function thumbs(name) {
+  const list = $(`.drop[data-group="${name}"] .thumbs`);
+  list.replaceChildren(...photos[name].map((src, i) =>
+    el('li', {}, el('img', { src, alt: `${name} photo ${i + 1}` }),
+      el('button', { type: 'button', className: 'x', ariaLabel: `Remove ${name} photo ${i + 1}`, textContent: '×', onclick: () => { photos[name].splice(i, 1); dropError(name, ''); thumbs(name); keepDraft(); $(`#f-${name}`).focus(); } }),
+      name !== 'product' ? null : i === 0 ? el('span', { className: 'main-mark' }, 'Main photo')
+        : el('button', { type: 'button', className: 'link', textContent: 'Make main', ariaLabel: `Make photo ${i + 1} the main one`, onclick: () => { photos.product.unshift(...photos.product.splice(i, 1)); thumbs(name); keepDraft(); $(`#f-${name}`).focus(); } }))));
+  if (config && name === 'environment') showPicks();
   price();
 }
 for (const drop of document.querySelectorAll('.drop')) {
-  const group = drop.dataset.group;
+  const name = drop.dataset.group;
   const input = $('input', drop);
-  input.addEventListener('change', () => { add(group, [...input.files]); input.value = ''; });
+  input.addEventListener('change', () => { add(name, [...input.files]); input.value = ''; });
   for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); });
   for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, () => drop.classList.remove('over'));
-  drop.addEventListener('drop', (e) => { e.preventDefault(); add(group, [...e.dataTransfer.files]); });
+  drop.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); add(name, [...e.dataTransfer.files]); });
 }
-addEventListener('paste', (e) => { if (e.clipboardData.files.length) add('product', [...e.clipboardData.files]); });
 
-// ---------- tabs ----------
-function showTab(tab) {
-  document.body.dataset.tab = tab;
-  for (const [id, name] of [['tab-req', 'req'], ['tab-video', 'video']]) {
-    if (name === tab) $(`#${id}`).setAttribute('aria-current', 'page'); else $(`#${id}`).removeAttribute('aria-current');
-  }
+// ---------- drop: anything the shop has ----------
+const words_ = $('#words'), linkField = $('#link'), reviewsField = $('#reviews');
+const MAX_IMAGES = 6;
+let attached = []; // { kind: 'photo' | 'screenshot' | 'voice' | 'video', data, name, seconds }
+let reading = null, recording = null, recordTick = null;
+const dropFail = (text) => { $('#drop-error').textContent = text; };
+const images = () => attached.filter((a) => a.kind === 'photo' || a.kind === 'screenshot');
+const linkNow = () => linkField.value.trim() || splitLink(words_.value).url;
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const KINDS = { photo: 'Photo', screenshot: 'Screenshot', voice: 'Voice note', video: 'Video you like' };
+
+function chips() {
+  const url = splitLink(words_.value).url;
+  const remove = (label, onclick) => el('button', { type: 'button', className: 'x', textContent: '×', ariaLabel: `Remove ${label}`, onclick: () => { onclick(); chips(); keepDraft(); $('#add').focus(); } });
+  $('#attached').replaceChildren(
+    ...(url ? [el('li', {}, el('span', { className: 'what' }, el('strong', {}, 'Link'), el('small', { dir: 'ltr' }, url.replace(/^https?:\/\//, ''))),
+      remove('the link', () => { words_.value = words_.value.replace(url, '').trim(); }))] : []),
+    ...attached.map((a, i) => el('li', {},
+      a.kind === 'photo' || a.kind === 'screenshot' ? el('img', { src: a.data, alt: '' }) : null,
+      el('span', { className: 'what' }, el('strong', {}, a.kind === 'voice' ? `${KINDS.voice} ${clock(a.seconds)}` : KINDS[a.kind]), a.name ? el('small', { dir: 'auto' }, a.name) : null),
+      remove(`${KINDS[a.kind].toLowerCase()} ${i + 1}`, () => attached.splice(i, 1)))));
 }
-$('#tab-req').addEventListener('click', () => showTab('req'));
-$('#tab-video').addEventListener('click', () => showTab('video'));
-const nothingYet = () => el('div', { className: 'nothing' }, el('p', {}, 'No video yet. Add your product first.'),
-  el('button', { type: 'button', className: 'primary', textContent: 'Go to Requirements', onclick: () => showTab('req') }));
+/** One place for every file: a picture, a voice note or a video is told apart by what it is. */
+async function attach(files, as = 'photo') {
+  dropFail('');
+  for (const file of files) {
+    try {
+      if (file.type.startsWith('image/')) {
+        if (images().length >= MAX_IMAGES) throw new Error(`At most ${MAX_IMAGES} pictures.`);
+        attached.push({ kind: as === 'screenshot' ? 'screenshot' : 'photo', data: await shrink(file).catch(() => { throw new Error(`Could not read ${file.name}. Use JPG, PNG or WebP.`); }), name: '' });
+      } else if (file.type.startsWith('audio/')) {
+        setOne({ kind: 'voice', ...(await voiceWav(file)), name: '' });
+      } else if (file.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(file.name)) {
+        setOne({ kind: 'video', data: await videoUrl(file), name: file.name });
+      } else throw new Error(`${file.name} is not a photo, a voice note or a video.`);
+    } catch (e) { dropFail(e.message); }
+  }
+  chips();
+  keepDraft();
+}
+/** One voice note and one video: a new one takes the place of the old. */
+const setOne = (item) => { attached = [...attached.filter((a) => a.kind !== item.kind), item]; };
+
+function pickFiles(accept, as) {
+  const input = $('#f-any');
+  input.accept = accept;
+  input.dataset.as = as;
+  input.click();
+}
+$('#f-any').addEventListener('change', (e) => { attach([...e.target.files], e.target.dataset.as); e.target.value = ''; });
+$('#add').addEventListener('click', () => pickFiles('image/*,video/mp4,video/webm,video/quicktime,audio/*', 'photo'));
+
+async function stopRecording() {
+  if (!recording) return;
+  const r = recording;
+  recording = null;
+  clearInterval(recordTick);
+  $('#mic').textContent = 'Record';
+  $('#mic').setAttribute('aria-pressed', 'false');
+  $('#rectime').textContent = '';
+  try { setOne({ kind: 'voice', ...(await r.stop()), name: '' }); chips(); keepDraft(); }
+  catch (e) { dropFail(e.message); }
+}
+let asking = false;
+async function toggleRecording() {
+  if (recording) return stopRecording();
+  if (asking) return;
+  asking = true;
+  dropFail('');
+  try {
+    recording = await record(stopRecording);
+    const from = Date.now();
+    const tick = () => { $('#rectime').textContent = `Recording ${clock(Math.floor((Date.now() - from) / 1000))} of ${clock(MAX_VOICE_SECONDS)}`; };
+    tick();
+    recordTick = setInterval(tick, 500);
+    $('#mic').textContent = 'Stop';
+    $('#mic').setAttribute('aria-pressed', 'true');
+    $('#mic').focus();
+  } catch { dropFail('The microphone could not be used. Allow it in the browser, or add a voice file.'); }
+  asking = false;
+}
+$('#mic').addEventListener('click', toggleRecording);
+
+const CAN = {
+  link: () => { $('#link-row').hidden = false; linkField.focus(); },
+  photo: () => pickFiles('image/jpeg,image/png,image/webp,image/avif', 'photo'),
+  screenshot: () => pickFiles('image/jpeg,image/png,image/webp', 'screenshot'),
+  voice: toggleRecording,
+  reviews: () => { $('#reviews-row').hidden = false; reviewsField.focus(); },
+  video: () => pickFiles('video/mp4,video/webm,video/quicktime', 'video'),
+};
+for (const b of document.querySelectorAll('[data-can]')) b.addEventListener('click', CAN[b.dataset.can]);
+words_.addEventListener('input', () => { dropFail(''); chips(); keepDraft(); });
+for (const f of [linkField, reviewsField]) f.addEventListener('input', keepDraft);
+
+// Drag, paste and drop work anywhere on the page.
+addEventListener('dragover', (e) => { e.preventDefault(); if (mode === 'drop') $('.box').classList.add('over'); });
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('.box').classList.remove('over'); });
+addEventListener('drop', (e) => {
+  e.preventDefault(); // otherwise the browser leaves the page to show the file
+  $('.box').classList.remove('over');
+  const files = [...e.dataTransfer.files];
+  if (mode === 'confirm') return add('product', files);
+  if (mode !== 'drop' || reading) return;
+  if (files.length) return attach(files);
+  const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+  if (text) { words_.value = `${words_.value} ${text}`.trim(); words_.dispatchEvent(new Event('input')); }
+});
+addEventListener('paste', (e) => {
+  const files = [...e.clipboardData.files];
+  if (files.length) {
+    e.preventDefault();
+    if (mode === 'confirm') add('product', files); else if (mode === 'drop' && !reading) attach(files);
+    return;
+  }
+  if (mode === 'drop' && !reading && !e.target.closest?.('input, textarea')) {
+    const text = e.clipboardData.getData('text/plain');
+    if (text) { words_.value = `${words_.value} ${text}`.trim(); words_.dispatchEvent(new Event('input')); }
+  }
+});
+
+// ---------- sample product ----------
+const SAMPLE = 'Silver necklace in two strands: one with amber-coloured stone chips, one chain with flat silver charms (a hand, a key and Amazigh signs). Toggle clasp at the front.';
+$('#sample').addEventListener('click', async () => {
+  if (reading) return;
+  if ((attached.length || words_.value.trim()) && !confirm('Replace what you added with the sample?')) return;
+  try {
+    const blob = await (await fetch('/img/sample.jpg')).blob();
+    attached = [];
+    linkField.value = '';
+    words_.value = SAMPLE;
+    await attach([new File([blob], 'sample.jpg', { type: 'image/jpeg' })]);
+    $('#continue').focus();
+  } catch { dropFail('The sample did not load. Try again.'); }
+});
+
+// ---------- reading ----------
+function doing(input) {
+  return [input.url && 'Reading the shop page', input.images.length && (input.images.length > 1 ? 'Looking at the pictures' : 'Looking at the photo'), input.voice && 'Listening',
+    input.reference && 'Watching your video', input.reviews && 'Reading the reviews', input.text && 'Reading your words'].filter(Boolean);
+}
+function readingState(on) {
+  $('#given').disabled = on;
+  $('#reading').hidden = !on;
+  $('#continue').hidden = $('#sample').hidden = on;
+  if (on) $('#byhand').hidden = true;
+}
+$('#cancel').addEventListener('click', () => reading?.abort());
+$('#intake').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (reading) return;
+  dropFail('');
+  if (recording) await stopRecording();
+  const found = splitLink(words_.value), typed = linkField.value.trim();
+  const input = {
+    url: typed || found.url, text: typed ? words_.value.trim() : found.text, images: images().map((a) => a.data), reviews: reviewsField.value.trim(),
+    voice: attached.find((a) => a.kind === 'voice')?.data, reference: attached.find((a) => a.kind === 'video')?.data,
+  };
+  for (const [k, v] of Object.entries(input)) if (!v) delete input[k];
+  input.images ??= [];
+  if (!Object.entries(input).some(([k, v]) => (k === 'images' ? v.length : true))) { dropFail('Add a photo, a link or a few words first.'); return words_.focus(); }
+  reading = new AbortController();
+  const steps = doing(input);
+  let at = 0;
+  const show = () => { $('#reading-what').textContent = `${steps[at % steps.length]}…`; at++; };
+  show();
+  const turn = setInterval(show, 2500);
+  readingState(true);
+  $('#cancel').focus();
+  try {
+    if (!input.images.length) delete input.images;
+    const { draft } = await api('/api/read', input, reading.signal);
+    const made = await photosFrom(draft, input.images ?? [], reading.signal);
+    reading.signal.throwIfAborted();
+    photos.product = made;
+    toConfirm({ ...draft, voices: draft.voices ?? [], reference: draft.reference ?? '', notes: draft.notes ?? [] });
+  } catch (err) {
+    if (err.name !== 'AbortError') { dropFail(why(err)); $('#byhand').hidden = false; }
+  } finally {
+    clearInterval(turn);
+    reading = null;
+    readingState(false);
+    if (mode === 'drop') ($('#drop-error').textContent ? $('#byhand') : $('#continue')).focus();
+  }
+});
+/** The product photos of a draft: the ones it kept, then the parts of screenshots that show the product. */
+async function photosFrom(draft, sent) {
+  const out = [];
+  for (const url of draft.photos ?? []) out.push(await shrinkUrl(url).catch(() => null));
+  for (const c of draft.crops ?? []) if (sent[c.image]) out.push(await crop(sent[c.image], c.box).catch(() => null));
+  return [...new Set(out.filter(Boolean))].slice(0, 4);
+}
+/** The reading failed: the card is filled with what was typed, and nothing is lost. */
+$('#byhand').addEventListener('click', () => {
+  photos.product = images().slice(0, 4).map((a) => a.data);
+  toConfirm({ description: words_.value.trim().slice(0, 3000), voices: [], reference: '', notes: [] });
+});
+
+// ---------- confirm ----------
+const LANGS = ['Moroccan Darija', 'French', 'Arabic', 'English'];
+let card = { voices: [], reference: '', notes: [], missing: [] };
+const ASK = { name: ['Name', 'What is it called?'], price: ['Price', 'What does it cost?'], fact: ['Main benefit', 'What is the one thing buyers like most about it?'] };
+const language = () => {
+  const chosen = form.querySelector('input[name="lang"]:checked')?.value ?? '';
+  return chosen === 'other' ? form.elements.otherLanguage.value.trim() : chosen;
+};
+function setLanguage(value) {
+  const known = LANGS.find((l) => l.toLowerCase() === value?.toLowerCase());
+  const radio = form.querySelector(`input[name="lang"][value="${known ?? (value ? 'other' : '')}"]`);
+  if (radio) radio.checked = true;
+  else for (const r of form.querySelectorAll('input[name="lang"]')) r.checked = false;
+  form.elements.otherLanguage.value = known ? '' : value ?? '';
+  $('#other-row').hidden = Boolean(known) || !value;
+}
+$('#langs').replaceChildren(...[...LANGS.map((l) => [l, l]), ['other', 'Other']].map(([value, text]) =>
+  el('label', { className: 'pick' }, el('input', { type: 'radio', name: 'lang', value }), el('span', {}, text))));
+$('#langs').addEventListener('change', () => { $('#other-row').hidden = !form.querySelector('input[name="lang"][value="other"]').checked; });
+
+function drawCardExtras() {
+  for (const [key, [label, question]] of Object.entries(ASK)) $(`#l-${key}`).textContent = card.missing?.includes(key) && !form.elements[key].value ? question : label;
+  $('#photo-ask').textContent = photos.product.length ? 'One to four. The first one is the main one.' : 'Add one photo of the product. The video copies it from the photo.';
+  // A note that asks for the price is old news once one is written.
+  const notes = card.notes.filter((n) => !(form.elements.price.value.trim() && /price/i.test(n)));
+  $('#notes').hidden = !notes.length;
+  $('#notes').replaceChildren(...notes.map((n) => el('li', { dir: 'auto' }, n)));
+  $('#voices-row').hidden = !card.voices.length;
+  $('#voices').replaceChildren(...card.voices.map((v, i) => el('li', {}, el('span', { dir: 'auto' }, v),
+    el('button', { type: 'button', className: 'x', textContent: '×', ariaLabel: `Remove the words: ${v}`, onclick: () => { card.voices.splice(i, 1); drawCardExtras(); keepDraft(); ($('#voices button') ?? $('#f-product')).focus(); } }))));
+  $('#reference-row').hidden = !card.reference;
+}
+$('#drop-reference').addEventListener('click', () => { card.reference = ''; drawCardExtras(); keepDraft(); $('#f-product').focus(); });
+
+function toConfirm(draft) {
+  card = { voices: draft.voices ?? [], reference: draft.reference ?? '', notes: draft.notes ?? [], missing: draft.missing ?? [] };
+  form.reset();
+  typeId = 'auto';
+  for (const k of ['name', 'price', 'fact', 'size', 'description']) form.elements[k].value = draft[k] ?? '';
+  form.elements.direction.value = draft.direction ?? '';
+  setLanguage(draft.language ?? '');
+  for (const id of ['#err-name', '#err-language', '#err-form']) $(id).textContent = '';
+  $('#read-panel').open = $('#options').open = false;
+  showMode('confirm');
+}
+function showMode(next) {
+  mode = next;
+  if (next === 'confirm') { pickType(typeId); thumbs('product'); drawCardExtras(); }
+  showScreen();
+  $('#new').hidden = false;
+  keepDraft();
+  arrive();
+}
+$('#back').addEventListener('click', () => showMode('drop'));
+form.addEventListener('input', keepDraft);
+form.elements.price.addEventListener('input', () => drawCardExtras());
+form.addEventListener('input', () => { if (language()) $('#err-language').textContent = ''; });
+form.elements.name.addEventListener('input', () => { form.elements.name.removeAttribute('aria-invalid'); $('#err-name').textContent = ''; });
+
+// ---------- what survives a reload ----------
+// The words, the pictures and the card are kept in this tab. A voice note or a video can be too large to keep.
+const DRAFT = 'ugc-draft';
+let keepTimer = null;
+function keepDraft() {
+  clearTimeout(keepTimer);
+  keepTimer = setTimeout(saveDraft, 400);
+}
+function saveDraft() {
+  clearTimeout(keepTimer);
+  if (mode === 'job') return;
+  const fields = mode === 'confirm' ? { ...Object.fromEntries(['name', 'price', 'fact', 'size', 'description', 'direction'].map((k) => [k, form.elements[k].value])), language: language() } : null;
+  const state = { account, mode, words: words_.value, link: linkField.value, reviews: reviewsField.value, attached: attached.filter((a) => a.kind !== 'video'), card, fields, photos: photos.product };
+  try { sessionStorage.setItem(DRAFT, JSON.stringify(state)); }
+  catch { try { sessionStorage.setItem(DRAFT, JSON.stringify({ ...state, attached: [], photos: [] })); } catch { /* storage is off */ } }
+}
+function forgetDraft() {
+  clearTimeout(keepTimer);
+  try { sessionStorage.removeItem(DRAFT); } catch { /* storage is off */ }
+}
+addEventListener('pagehide', saveDraft);
+function restoreDraft() {
+  let d = null;
+  try { d = JSON.parse(sessionStorage.getItem(DRAFT)); } catch { /* storage is off */ }
+  if (!d || d.account !== account) return false;
+  words_.value = d.words ?? ''; linkField.value = d.link ?? ''; reviewsField.value = d.reviews ?? '';
+  $('#link-row').hidden = !linkField.value; $('#reviews-row').hidden = !reviewsField.value;
+  attached = d.attached ?? [];
+  chips();
+  if (d.mode !== 'confirm' || !d.fields) return false;
+  photos.product = d.photos ?? [];
+  toConfirm({ ...d.fields, ...d.card });
+  return true;
+}
 
 // ---------- length, shape ----------
 const SHAPES = { '9:16': 'Reels, TikTok', '3:4': 'Feed', '1:1': 'Square', '16:9': 'Wide' };
 const shapeClass = (a) => `ar-${(a ?? '9:16').replace(':', 'x')}`;
 const lengthOf = (seconds) => config.lengths.find((l) => l.seconds === seconds);
 const filmPrice = (seconds) => (config.demo === 'none' ? usd(config.prices.video[seconds]) : 'free in demo');
-
-// ---------- sample product ----------
-const SAMPLE = 'Silver necklace in two strands: one with amber-coloured stone chips, one chain with flat silver charms (a hand, a key and Amazigh signs). Toggle clasp at the front.';
-$('#sample').addEventListener('click', async () => {
-  if ((photos.product.length || description.value.trim()) && !confirm('Replace your product photos and description with the sample?')) return;
-  try {
-    const blob = await (await fetch('/img/sample.jpg')).blob();
-    photos.product.length = 0;
-    await add('product', [new File([blob], 'sample.jpg', { type: 'image/jpeg' })]);
-    description.value = SAMPLE;
-    description.dispatchEvent(new Event('input'));
-  } catch { dropError('product', 'The sample did not load. Try again.'); }
-});
 
 // ---------- who and where ----------
 const NAMES = { sex: 'Who', age: 'Age', place: 'Place', skin: 'Skin', head: 'Head', outfit: 'Outfit', nails: 'Nails' };
@@ -136,10 +506,10 @@ function showPicks() {
   $('#reuse-row').hidden = !saved || config.preset;
   if (!saved) $('#f-reuse').checked = false;
   const reuse = $('#f-reuse').checked;
-  const drawn = who !== 'none' && !reuse && !config.preset;
-  const show = { sex: drawn, age: drawn, skin: drawn, head: drawn && who === 'person', outfit: drawn && who === 'person' && typeId !== 'clothing_tryon', nails: drawn && who === 'hands', place: !photos.environment.length };
+  const drawnNew = who !== 'none' && !reuse && !config.preset;
+  const show = { sex: drawnNew, age: drawnNew, skin: drawnNew, head: drawnNew && who === 'person', outfit: drawnNew && who === 'person' && typeId !== 'clothing_tryon', nails: drawnNew && who === 'hands', place: !photos.environment.length };
   for (const [key, on] of Object.entries(show)) $(`#set-${key}`).hidden = !on;
-  $('#more-person').hidden = !drawn;
+  $('#more-person').hidden = !drawnNew;
   $('#say-row').hidden = $('#say-count').hidden = !t?.spoken;
   countWords();
 }
@@ -147,9 +517,9 @@ function showPicks() {
 const words = (s) => s.replace(/(\p{L})[،,؛;؟?!…]+(?=\p{L})/gu, '$1 ').replace(/(\p{L}{2})\.+(?=\p{L}{2})/gu, '$1 ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 function countWords() {
   const n = words($('#f-say').value), fit = config.lengths.find((l) => n <= l.most), max = config.lengths.at(-1).most;
-  $('#say-count').textContent = !n ? `Up to ${max} words. They are said in the shortest video they fit; the other two are written from them.`
+  $('#say-count').textContent = !n ? `Up to ${max} words, said exactly as written.`
     : !fit ? `Too long: ${n} words, and ${max} is the most.`
-      : `${n} words: said word for word in the ${fit.label.toLowerCase()} video (${fit.seconds} s). The other two are written from them.${n < fit.least ? ` Add ${fit.least - n} more to fill it.` : ''}`;
+      : `${n} words: they fit a ${fit.seconds} s video or longer.${n < fit.least ? ` Add ${fit.least - n} more to fill ${fit.seconds} s.` : ''}`;
   $('#say-count').classList.toggle('bad', !fit);
 }
 $('#f-say').addEventListener('input', countWords);
@@ -163,6 +533,8 @@ async function loadKept() {
 const currentType = () => config.types.find((t) => t.id === (job?.type ?? typeId));
 function pickType(id) {
   typeId = id;
+  const radio = form.querySelector(`input[name="type"][value="${id}"]`);
+  if (radio) radio.checked = true;
   const t = config.types.find((x) => x.id === id);
   $('#needs').textContent = t ? `Photos that help: ${t.needs.join('; ')}.` : '';
   showPicks();
@@ -172,127 +544,185 @@ function price() {
   if (!config) return;
   const noPerson = config.preset || $('#f-reuse').checked || config.types.find((x) => x.id === typeId)?.who === 'none';
   const sheets = config.demo === 'none' ? (noPerson ? 0 : config.prices.sheet[0]) + config.prices.sheet[photos.environment.length] : 0;
-  $('#start').textContent = `Make my 3 scripts · ${sheets ? `about ${usd(sheets)}` : 'no image cost'}`;
+  $('#start').textContent = `Show me 3 angles · ${sheets ? `${usd(sheets)} for pictures` : 'no image cost'}`;
 }
 
-const description = form.elements.description;
-description.addEventListener('input', () => { description.removeAttribute('aria-invalid'); $('#err-description').textContent = ''; });
 let sending = false;
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (sending) return;
   $('#err-form').textContent = '';
-  if (!description.value.trim()) {
-    description.setAttribute('aria-invalid', 'true');
-    $('#err-description').textContent = 'Paste the product description.';
-    return description.focus();
+  const name = form.elements.name;
+  if (!name.value.trim()) {
+    name.setAttribute('aria-invalid', 'true');
+    $('#err-name').textContent = 'Give the product a name.';
+    return name.focus();
+  }
+  // Left empty, the video would be spoken in English without anyone having chosen it.
+  if (!language()) {
+    $('#err-language').textContent = 'Choose the language spoken in the video.';
+    return (form.querySelector('input[name="lang"]:checked')?.value === 'other' ? form.elements.otherLanguage : form.querySelector('input[name="lang"]')).focus();
   }
   if (!photos.product.length) {
     dropError('product', 'Add at least one photo of the product.');
     return $('#f-product').focus();
   }
-  if (!keepEdits()) return;
   const f = new FormData(form);
   const get = (k) => f.get(k) ?? '';
   sending = true;
   $('#start').setAttribute('aria-disabled', 'true');
   try {
-    say('Saving…');
-    ({ job } = await api('/api/jobs', {
-      type: typeId, aspect: get('aspect'), camera: get('camera'), description: get('description'), direction: get('direction'),
-      product: { language: get('language') }, notes: { character: $('#more-person').hidden ? '' : get('character'), environment: get('environment') }, photos,
+    const made = (await api('/api/jobs', {
+      angles: true, confirmed: true,
+      type: typeId, aspect: get('aspect'), camera: get('camera'), description: get('description').trim(), direction: get('direction'),
+      product: { name: get('name').trim(), price: get('price').trim(), fact: get('fact').trim(), size: get('size').trim(), language: language() },
+      voices: card.voices, reference: card.reference,
+      notes: { character: $('#more-person').hidden ? '' : get('character'), environment: get('environment') }, photos,
       presenter: Object.fromEntries(['sex', 'age', 'skin', 'head', 'outfit', 'nails'].filter((k) => !$(`#set-${k}`).hidden).map((k) => [k, chosen(k)])),
       place: $('#set-place').hidden ? '' : chosen('place'), reuse: $('#f-reuse').checked, say: $('#say-row').hidden ? '' : get('say'),
-    }));
-    draw();
-    follow();
-    showTab('video');
-    $('#result-head').focus();
-    scrollTo({ top: 0 });
-  } catch (err) { $('#err-form').textContent = err.message; say(statusLine()); }
+    })).job;
+    clearDrop();
+    show(made);
+    listVideos();
+  } catch (err) { $('#err-form').textContent = why(err); }
   sending = false;
   $('#start').removeAttribute('aria-disabled');
 });
 
-// ---------- phases ----------
-function phase(j) {
-  if (!j) return 'empty';
-  if (j.brief.status === 'failed' || j.direct?.photoUnusable) return 'blocked';
-  if (['submitting', 'rendering'].includes(j.video.status)) return 'rendering';
-  if (j.video.status === 'done') return 'done';
-  if (j.script.status === 'ready' || j.script.status === 'failed' || j.video.status !== 'idle') return 'review';
-  return working(j) ? 'working' : 'review';
+/** A blank first screen. The card's fields are reset when it is filled again. */
+function clearDrop() {
+  forgetDraft();
+  reading?.abort();
+  attached = [];
+  words_.value = linkField.value = reviewsField.value = '';
+  $('#link-row').hidden = $('#reviews-row').hidden = true;
+  $('#byhand').hidden = true;
+  dropFail('');
+  chips();
+  for (const k of Object.keys(photos)) { photos[k] = []; thumbs(k); dropError(k, ''); }
 }
-let shown = 'empty';
-function layout() {
-  const now = phase(job);
-  $('#new').hidden = !job;
-  $('#result-head').textContent = job ? job.product.name || job.product.description.slice(0, 60) : 'Your video';
-  for (const b of $('#history ul').querySelectorAll('button')) b.setAttribute('aria-current', String(b.dataset.id === job?.id));
-  $('#dot').hidden = !['working', 'rendering', 'done'].includes(now);
-  $('#dot').classList.toggle('ready', now === 'done');
-  if (now === shown) return;
-  shown = now;
-  document.body.dataset.phase = now;
+
+// ---------- the job in hand ----------
+function setHash(id) { window.history.replaceState(null, '', id ? `#${id}` : location.pathname); }
+/** Puts a job on screen. Its pack is fetched when it has one and it was not given. */
+function show(next, together = []) {
+  leaveFinish();
+  mode = 'job'; job = next; pack = together.length > 1 ? together : []; view = null; solo = false; drawn = ''; packNote = '';
+  setHash(job.id);
+  $('#result').replaceChildren();
+  draw();
+  follow();
+  arrive();
+  if (job.pack && !pack.length) refresh();
 }
-// Edits to the script or the facts that were never saved are not thrown away without asking.
+function takeAnswer(answer) {
+  if (answer.pack?.length > 1) pack = answer.pack;
+  else if (answer.job && !answer.job.pack) pack = [];
+  if (answer.job) {
+    job = answer.job;
+    const i = pack.findIndex((j) => j.id === job.id);
+    if (i >= 0) pack[i] = job;
+  }
+}
+/** Reads the job again, unless another one was opened meanwhile. */
+async function refresh() {
+  const id = job.id;
+  const answer = await api(`/api/jobs/${id}`);
+  if (mode !== 'job' || job?.id !== id) return false;
+  takeAnswer(answer);
+  draw();
+  return true;
+}
+// Words typed on the script screen and not yet in the script, per job. They outlast a redraw.
+const typed = new Map(); // job id -> { text, sent }
+// Edits to the script, the words or the facts that were never saved are not thrown away without asking.
 function keepEdits() {
   const area = $('#prompt');
-  const changed = (area && job?.script.prompt && area.value !== job.script.prompt) || [...document.querySelectorAll('.facts input')].some((i) => i.value !== i.defaultValue);
-  return !changed || confirm('Your unsaved changes will be lost. Carry on?');
+  const changed = mode === 'job' && ((area && job?.script.prompt && area.value !== job.script.prompt) || [...typed.values()].some((t) => !t.sent)
+    || [...document.querySelectorAll('.facts input')].some((i) => i.value !== i.defaultValue));
+  if (changed && !confirm('Your unsaved changes will be lost. Carry on?')) return false;
+  typed.clear();
+  return true;
 }
 function newVideo(force) {
-  if (force !== true && !keepEdits()) return;
+  const unsent = mode !== 'job' && (words_.value.trim() || reviewsField.value.trim() || attached.length || mode === 'confirm');
+  if (force !== true && (!keepEdits() || (unsent && !confirm('What you added here will be cleared. Carry on?')))) return;
   clearTimeout(timer);
-  job = null; drawn = '';
-  $('#result').replaceChildren(nothingYet());
-  layout();
-  say(statusLine());
-  showTab('req');
-  description.focus();
+  leaveFinish();
+  job = null; pack = []; view = null; solo = false; drawn = '';
+  setHash('');
+  $('#result').replaceChildren();
+  clearDrop();
+  mode = 'drop';
+  showScreen();
+  $('#new').hidden = true;
+  markList();
+  arrive();
 }
 $('#new').addEventListener('click', newVideo);
+// The address holds the open video, so the skip link moves the focus without changing it.
+$('.skip').addEventListener('click', (e) => { e.preventDefault(); $('#main').focus(); });
 
 // ---------- follow a job ----------
-/** The scripts of a job, shortest first: the chosen one is on the job itself, the others wait in job.cuts. */
+/** The scripts of an older job, shortest first: the chosen one is on the job itself, the others wait in job.cuts. */
 const cutsOf = (j) => (j.cuts ?? []).map((c) => (c.seconds === j.seconds ? { seconds: c.seconds, script: j.script } : c));
 const cutsBusy = (j) => cutsOf(j).some((c) => c.seconds !== j.seconds && c.script.status === 'working');
-const working = (j) => j && (cutsBusy(j) || ['none', 'working'].includes(j.brief.status) || ['none', 'working'].includes(j.direct?.status) || Object.values(j.sheets).some((s) => s.status === 'working') || j.script.status === 'working' || (j.script.status === 'none' && j.brief.status === 'ready' && Object.values(j.sheets).every((s) => s.status === 'ready')) || ['submitting', 'rendering'].includes(j.video.status));
+const sheetsOf = (j) => Object.values(j.sheets);
+const scriptDue = (j) => j.script.status === 'none' && j.brief.status === 'ready' && sheetsOf(j).every((s) => s.status === 'ready') && (!j.angles || (Boolean(j.picked) && j.direct?.status === 'ready'));
+const planning = (j) => ['none', 'working'].includes(j.brief.status) || (j.brief.status === 'ready' && ['none', 'working'].includes(j.direct?.status));
+// A later video of a pack is picked but has no pictures until the first one's are copied to it.
+const awaitsShared = (j) => {
+  const head = j.pack && pack.find((x) => x.id === j.pack.id);
+  return Boolean(head) && head !== j && Boolean(j.picked) && j.script.status === 'none' && sheetsOf(head).every((s) => s.status === 'ready');
+};
+const working = (j) => j && (awaitsShared(j) || cutsBusy(j) || planning(j) || sheetsOf(j).some((s) => s.status === 'working') || j.script.status === 'working' || scriptDue(j) || filming(j) || j.post?.status === 'working');
 let acting = false;
-async function act(action, body) {
-  if (acting) return; // one request at a time: a second click does nothing
+async function act(action, body, near) {
+  if (acting) return false; // one request at a time: a second click does nothing
   acting = true;
+  calm();
   $('#result').setAttribute('aria-busy', 'true');
-  try { ({ job } = await api(`/api/jobs/${job.id}/${action}`, body)); draw(); follow(); }
-  catch (err) { say(err.message, true); }
+  try {
+    takeAnswer(await api(`/api/jobs/${job.id}/${action}`, body));
+    draw(); follow();
+    return true;
+  }
+  catch (err) { oops(why(err), near); return false; }
   finally { acting = false; $('#result').removeAttribute('aria-busy'); }
 }
 function follow() {
   clearTimeout(timer);
-  if (!working(job)) { history(); return; }
+  if (mode !== 'job') return;
+  if (!group().some(working) && !working(job)) { listVideos(); return; }
   const id = job.id;
   timer = setTimeout(async () => {
-    try {
-      const next = (await api(`/api/jobs/${id}`)).job;
-      if (job?.id !== id) return; // another video was opened meanwhile
-      job = next; draw();
-    } catch (err) { if (err.status === 401) return; say(err.message, true); }
-    follow();
+    try { if (!(await refresh())) return; }
+    catch (err) { if (err.status === 401) return; say(why(err), true); }
+    if (job?.id === id) follow();
   }, 1000);
 }
 
 function statusLine() {
-  if (!job) return '';
+  if (mode !== 'job') return '';
   if (job.brief.status === 'failed') return `Could not read the description: ${job.brief.error}`;
-  if (job.brief.status !== 'ready') return 'Reading your description…';
-  if (['submitting', 'rendering'].includes(job.video.status)) return 'Making your video. This can take a few minutes; you can leave this open.';
-  if (job.video.status === 'done') return 'Your video is ready. Check it before you post it.';
+  if (job.brief.status !== 'ready') return 'Reading your product…';
+  if (group().some(filming)) return 'Making your video. This can take a few minutes; you can leave this open.';
   if (job.direct?.photoUnusable) return 'This photo cannot be used.';
-  if (job.direct?.status === 'working') return 'Planning the video…';
-  if (job.script.status === 'working') return 'Writing and checking the script…';
-  if (Object.values(job.sheets).some((s) => s.status === 'working')) return 'Drawing the pictures…';
-  if (job.script.status === 'ready') return !job.cuts ? 'Read the script, then approve the video.' : cutsBusy(job) ? 'This script is ready. The other lengths are still being written…' : 'Three scripts for the same product. Choose a length, read it, then approve the video.';
-  return 'A picture needs your attention.';
+  const screen = screenNow();
+  if (screen === 'finish') return 'Your video is ready. Add the words, then save it.';
+  if (job.direct?.status === 'working') return 'Planning three angles…';
+  if (screen === 'angles') return open('angles') ? 'Pick the one that sounds like your shop.' : planning(job) ? 'Planning three angles…' : 'The angles were not written.';
+  if (group().some((j) => j.script.status === 'working')) return 'Writing and checking the script…';
+  if (sheetsOf(job).some((s) => s.status === 'working')) return 'Drawing the pictures…';
+  if (group().length > 1) {
+    const ready = group().filter((j) => j.video.status === 'done').length;
+    const missing = group().flatMap((j, i) => (['failed', 'unknown'].includes(j.video.status) ? [`“${titleOf(j, i)}”`] : []));
+    if (ready || missing.length) return `${ready} of ${group().length} videos are ready.${missing.length ? ` Not made: ${missing.join(', ')}.` : ''}`;
+    return 'Three openings of one product. Read them, then approve.';
+  }
+  if (job.video.status === 'done') return 'Your video is ready.';
+  if (job.script.status === 'ready') return !job.cuts ? 'Read the words, then approve the video.' : cutsBusy(job) ? 'This script is ready. The other lengths are still being written…' : 'Three scripts for the same product. Choose a length, read it, then approve the video.';
+  return working(job) ? 'Getting the script ready…' : 'This video needs your attention.';
 }
 
 function sheetCard(kind, s) {
@@ -301,13 +731,15 @@ function sheetCard(kind, s) {
   // A new place picture is paid, so the button says what it costs.
   const cost = config.demo === 'none' ? ` · ${usd(config.prices.sheet[kind === 'environment' ? job.photos.environment.length : 0])}` : '';
   return el('figure', { className: `sheet ${s.status}` },
-    s.file ? el('img', { src: `/media/${job.id}/${s.file}`, alt: title }) : el('div', { className: 'skeleton' }, busy ? 'Drawing…' : s.error ?? 'Not made yet'),
+    s.file ? el('img', { src: `/media/${job.id}/${s.file}`, alt: title }) : el('div', { className: 'skeleton' }, busy ? (kind === 'character' ? 'Drawing your presenter' : 'Drawing the place') : s.error ?? 'Not drawn yet'),
     el('figcaption', {}, el('span', {}, title),
-      s.preset || s.status !== 'ready' || kind !== 'character' ? null : el('button', { type: 'button', disabled: Boolean(s.saved), textContent: s.saved ? 'Saved for your next videos' : 'Use this person again', onclick: () => { if (keepEdits()) act('keep', {}).then(loadKept); } }),
-      s.preset ? null : waits(el('button', { type: 'button', disabled: busy, textContent: `${s.file ? 'Redraw' : 'Try'} the ${kind === 'environment' ? 'place' : 'presenter'}${s.file ? '' : ' again'}${cost}`, onclick: () => { if (keepEdits()) act('sheet', { kind }); } }))),
-    s.setting && !busy && job.direct?.setting && s.setting !== job.direct.setting ? el('p', { className: 'hint' }, 'The place picture was made for another idea.') : null,
+      s.preset || s.status !== 'ready' || kind !== 'character' ? null : el('button', { type: 'button', disabled: Boolean(s.saved), textContent: s.saved ? 'Saved for your next videos' : 'Use this person again', onclick: async () => { if (keepEdits() && await act('keep', {})) loadKept(); } }),
+      s.shared ? el('small', {}, 'Made with the first video') : null,
+      s.preset || s.shared ? null : waits(el('button', { type: 'button', disabled: busy || filming(job) || job.script.status === 'working', textContent: `${s.file ? 'Redraw' : 'Try'} the ${kind === 'environment' ? 'place' : 'presenter'}${s.file ? '' : ' again'}${cost}`, onclick: () => { if (keepEdits()) act('sheet', { kind }); } }))),
+    !s.shared && s.setting && !busy && job.direct?.setting && s.setting !== job.direct.setting ? el('p', { className: 'hint' }, 'The place picture was made for another idea.') : null,
     s.file && s.error ? el('p', { className: 'hint' }, `No new picture was made, so this one is kept: ${s.error}`) : null,
-    s.preset ? null : el('p', { className: 'hint' }, job.cuts ? 'The scripts are written again for the new picture.' : 'The script is written again for the new picture.'));
+    s.error && s.charge ? el('p', { className: 'hint' }, chargeText(s.charge)) : null,
+    s.preset || s.shared || job.script.status === 'none' ? null : el('p', { className: 'hint' }, job.cuts ? 'The scripts are written again for the new picture.' : 'The script is written again for the new picture.'));
 }
 
 /** What each @Image number stands for, in the order the files are sent: product photos, presenter, place. */
@@ -328,7 +760,7 @@ function shotsOf(prompt) {
   const wordAt = (s) => Math.round(Math.min(1, Math.max(0, (s - from) / talk)) * line.length);
   return beats.map(([, a, b, what], i) => ({
     from: Number(a), to: Number(b),
-    seen: plainNames(what.replace(SAYS, '').replace(/^SHOT \d+\. /, '').replace(/^(The same view as shot 1\.) [^.]*\./, '$1').replace(REPEATED, '')).replace(/([.!?] )(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase()),
+    seen: plainNames(what.replace(SAYS, '').replace(/^SHOT \d+\. /, '').replace(/^(The same view as shot 1\.) [^.]*\./, '$1').replace(REPEATED, '').replace(/ ?\(?where it is normally worn\)?/g, '')).replace(/([.!?] )(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase()),
     said: SAYS.exec(what)?.[1] ?? (/ Says: "/.test(prompt) ? '' : line.slice(wordAt(Number(a)), wordAt(Number(b))).join(' ')),
     sound: new RegExp(`Shot ${i + 1}: ([^.]*)`).exec(sounds)?.[1] ?? '',
   }));
@@ -346,11 +778,11 @@ function storyboard(prompt) {
         s.sound ? el('div', {}, el('dt', {}, 'Sound'), el('dd', { dir: 'auto' }, s.sound)) : null)))));
 }
 
-// The three scripts side by side. It is redrawn alone while the others are written, so the script in hand can be read and edited.
+// An older job holds three scripts side by side. They are redrawn alone while written, so the one in hand can be read and edited.
 const picker = el('section', { className: 'cuts', ariaLabel: 'Choose a length' });
 let pickerDrawn = '';
 function drawPicker() {
-  const off = ['submitting', 'rendering'].includes(job.video.status) || job.script.status === 'working', cuts = cutsOf(job);
+  const off = filming(job) || job.script.status === 'working', cuts = cutsOf(job);
   picker.hidden = !cuts.some((c) => c.script.status === 'ready');
   const now = JSON.stringify([job.id, job.seconds, off, cuts.map(({ script: s }) => [s.status, s.prompt, s.violations?.length, s.error])]);
   if (now === pickerDrawn) return;
@@ -379,45 +811,51 @@ function holdButtons() { for (const b of $('#result').querySelectorAll('[data-wa
 let waiting = null;
 const started = new Map();
 function waitSteps(j) {
-  if (['submitting', 'rendering'].includes(j.video.status)) return ['video', ['Sending your script', 'Filming your video', 'Ready to check'], j.video.status === 'submitting' ? 0 : 1];
-  const drawing = Object.values(j.sheets).some((s) => s.status === 'working');
+  if (filming(j)) return ['video', ['Sending your script', 'Filming your video', 'Ready to check'], j.video.status === 'submitting' ? 0 : 1];
+  const drawing = sheetsOf(j).some((s) => s.status === 'working');
+  if (j.angles && !j.picked) return ['angles', ['Reading your product', 'Planning three angles'], j.brief.status === 'ready' ? 1 : 0];
+  if (j.angles) return ['script', ['Drawing the pictures', 'Writing and checking the script'], drawing ? 0 : 1];
   const at = j.brief.status !== 'ready' ? 0 : j.script.status === 'working' ? 3 : drawing ? 2 : 1;
   return ['script', ['Reading your description', 'Planning the video', 'Drawing the pictures', `Writing and checking ${j.cuts ? 'three scripts' : 'the script'}`], at];
 }
+const since = (key) => {
+  if (!started.has(key)) started.set(key, Date.now());
+  return Math.floor((Date.now() - started.get(key)) / 1000);
+};
 function waitingScreen(j) {
   const [kind, steps, at] = waitSteps(j);
   const key = `${j.id}/${kind}`;
   if (waiting?.dataset.key !== key) {
-    if (!started.has(key)) started.set(key, Date.now());
+    since(key);
     // The product on a phone screen of the shape that was chosen.
     const art = el('div', { className: `finder ${shapeClass(j.aspect)}`, ariaHidden: 'true' }, el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' }),
       el('span', { className: 'rec' }, kind === 'video' ? 'Filming' : 'Writing'));
     waiting = el('div', { className: `wait ${kind}` }, art,
       el('p', { className: 'now-step' }), el('ol', { className: 'progress' }, ...steps.map((s) => el('li', {}, el('span', {}, s)))),
-      el('p', { className: 'clock' }), el('p', { className: 'hint' }, kind === 'video' ? 'This can take a few minutes. You can leave this page open and come back.' : 'Usually a minute or two. Nothing is filmed until you approve the price.'));
+      el('p', { className: 'clock' }), el('p', { className: 'hint' }, kind === 'video' ? 'This can take a few minutes. You can leave this page open and come back.' : 'Usually under a minute. Nothing is filmed until you approve the price.'));
     waiting.dataset.key = key;
   }
   [...$('.progress', waiting).children].forEach((li, i) => { li.className = i < at ? 'done' : i === at ? 'now' : ''; });
   $('.now-step', waiting).textContent = steps[at];
+  $('.clock', waiting).textContent = clock(since(key));
   return waiting;
 }
 setInterval(() => {
-  if (!waiting?.isConnected) return;
-  const s = Math.floor((Date.now() - started.get(waiting.dataset.key)) / 1000);
-  $('.clock', waiting).textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (waiting?.isConnected) $('.clock', waiting).textContent = clock(since(waiting.dataset.key));
 }, 500);
 
 // What was chosen for this video, by the shop or for it.
 function decisions() {
   const by = (name) => (name === 'you' ? 'Chosen by you' : 'Chosen for you');
   const d = job.direct, s = job.script;
-  const busy = job.video.status === 'submitting' || job.video.status === 'rendering' || s.status === 'working';
+  const busy = filming(job) || s.status === 'working';
   const row = (what, value, note, extra) => el('li', {}, el('span', {}, what), el('strong', { dir: 'auto' }, value), note ? el('em', {}, note) : null, extra ?? null);
   const use = (action, index) => (action === 'line' ? (b) => b : waits)(el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Use this', title: 'Writes the script again. No picture or video is paid for.', onclick: () => { if (keepEdits()) act(action, { index }); } }));
-  const rows = [row('Kind of video', currentType().label, by(job.brief.pickedBy ?? 'you'))];
+  const rows = [row('Kind of video', currentType()?.label ?? '', by(job.brief.pickedBy ?? 'you'))];
   if (d?.status === 'ready') {
     if (d.idea) rows.push(row('Idea', d.idea, by(d.ideaBy)));
-    if (s.status === 'ready') (d.concepts ?? []).forEach((c, i) => { if (c.idea !== d.idea) rows.push(row('Other idea', c.idea, null, use('idea', i))); });
+    // With angles, the other ideas are on the angle screen.
+    if (s.status === 'ready' && !job.angles) (d.concepts ?? []).forEach((c, i) => { if (c.idea !== d.idea) rows.push(row('Other idea', c.idea, null, use('idea', i))); });
     if (s.status === 'ready' && job.filming) rows.push(row('Camera', job.filming === 'tripod' ? 'On a tripod' : 'Handheld', by(['tripod', 'handheld'].includes(job.camera) ? 'you' : null)));
     rows.push(row('What happens', config.styles[d.pattern] ?? 'The usual steps for this kind', d.pattern ? by(d.patternBy) : null,
       waits(el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Try another', title: `Writes ${job.cuts ? 'all three scripts' : 'the script'} again. No picture or video is paid for.`, onclick: () => { if (keepEdits()) act('style', {}); } }))));
@@ -436,18 +874,16 @@ function decisions() {
     });
   }
   if (s.status === 'ready') rows.push(row('Claim check', s.violations.length ? `${s.violations.length} to fix` : 'Passed'));
-  return el('section', { className: 'decisions', ariaLabel: 'Decisions' }, el('h3', {}, 'Decisions'), el('ul', {}, ...rows));
+  return el('details', { className: 'panel' }, el('summary', {}, 'Decisions'), el('div', { className: 'decisions' }, el('ul', {}, ...rows)));
 }
 
 // What was read from the shop's text. A wrong price or fact is corrected here, before anything is paid.
 function understood() {
   const d = job.direct, s = job.script, p = job.product;
-  const busy = ['submitting', 'rendering'].includes(job.video.status) || !['ready', 'failed'].includes(s.status);
-  const gaps = d?.unresolved ?? [];
+  const busy = filming(job) || !['ready', 'failed'].includes(s.status);
   const field = (key, label, max, hint) => el('label', { className: 'field' }, label, hint ? el('small', {}, hint) : null, el('input', { name: key, defaultValue: p[key] ?? '', maxLength: max, disabled: busy, dir: 'auto' }));
   const error = el('p', { className: 'error', role: 'alert' });
-  const box = el('details', { className: 'facts', open: s.status === 'failed' || s.violations?.length > 0 }, el('summary', {}, gaps.length ? `What we understood · ${gaps.length} to check` : 'What we understood'),
-    gaps.length ? el('ul', {}, ...gaps.map((x) => el('li', {}, x))) : null,
+  const box = el('details', { className: 'panel facts', open: s.status === 'failed' || s.violations?.length > 0 }, el('summary', {}, 'What we understood'),
     field('name', 'Product', 160), field('fact', 'Main fact', 300),
     el('div', { className: 'row' }, field('size', 'Size', 300), field('price', 'Price', 80, 'Said only if you give one.')),
     field('language', 'Spoken language', 60), error,
@@ -461,162 +897,655 @@ function understood() {
   return box;
 }
 
-// Checks ticked and panels opened survive a redraw.
-const ticked = new Set(), opened = new Map();
-function remember() {
-  for (const d of $('#result').querySelectorAll('details')) opened.set(d.firstElementChild.textContent, d.open);
+/** What the studio had to guess, said where the money is approved. */
+function gapsNote(facts) {
+  const gaps = job.direct?.unresolved ?? [];
+  if (!gaps.length) return null;
+  return el('div', { className: 'gaps' }, el('strong', {}, 'Check before you pay:'), el('ul', {}, ...gaps.map((x) => el('li', { dir: 'auto' }, x))),
+    el('button', { type: 'button', className: 'link', textContent: 'Check the facts', onclick: () => {
+      facts.open = true;
+      facts.scrollIntoView({ block: 'start' });
+      $('summary', facts).focus({ preventScroll: true });
+    } }));
 }
 
-function draw() {
-  layout();
-  say(statusLine());
-  // Redraw only on real change, so typing in the script and playing the video are never interrupted.
-  // The other lengths have their own place on the page.
-  if (job.brief.status === 'ready') drawPicker();
-  const stamp = JSON.stringify({ ...job, cuts: null });
-  if (stamp === drawn) { holdButtons(); return; }
-  drawn = stamp;
-  remember();
-  const focused = $('#result').contains(document.activeElement) ? document.activeElement.textContent : null;
-  const video = $('#result video');
-  if (job.brief.status !== 'ready') {
-    $('#result').replaceChildren(job.brief.status === 'failed'
-      ? el('button', { type: 'button', textContent: 'Try again', onclick: () => act('script', {}) })
-      : waitingScreen(job));
-    return;
-  }
-  const picked = el('p', { className: 'chips' }, el('span', {}, `${job.seconds} s · ${job.aspect ?? '9:16'} · ${config.resolution}`), el('span', {}, job.product.language));
+/** Good or bad, kept with this script. It changes nothing by itself. */
+function ratingRow() {
+  const pick = (verdict, label) => {
+    const b = el('button', { type: 'button', textContent: label, ariaPressed: String(job.script.rating === verdict), onclick: () => act('rate', { verdict }) });
+    b.dataset.key = `rate-${verdict}`;
+    return b;
+  };
+  return el('div', { className: 'actions rating', role: 'group', ariaLabel: 'Rate this script' }, el('span', {}, 'Is this script good?'), pick('good', 'Good'), pick('bad', 'Bad'));
+}
+
+/** One spoken word is changed here, without opening the full instructions. */
+function wordsEditor(line, gate) {
+  const id = job.id, most = lengthOf(job.seconds)?.most;
+  const area = el('textarea', { rows: 4, id: 'said', value: typed.get(id)?.text ?? line, maxLength: 600, dir: 'auto' });
+  area.dataset.key = 'said';
+  const count = el('p', { className: 'hint', id: 'said-count' });
+  const use = el('button', { type: 'button', textContent: 'Use these words', onclick: async () => {
+    const full = $('#prompt');
+    if (full && full.value !== job.script.prompt && !confirm('Your unsaved changes to the full instructions will be lost. Carry on?')) return;
+    const mine = typed.get(id) ?? { text: area.value };
+    typed.set(id, { ...mine, sent: true });
+    rewording = id;
+    if (!await act('say', { text: area.value }, area)) { rewording = null; typed.set(id, { ...mine, sent: false }); }
+  } });
+  use.dataset.key = 'use-words';
+  const sync = () => {
+    const n = words(area.value), changed = area.value !== line;
+    count.textContent = most ? `${n} of ${most} words for ${job.seconds} seconds.` : `${n} words.`;
+    count.classList.toggle('bad', n > most);
+    use.disabled = !changed;
+    gate();
+  };
+  area.addEventListener('input', () => { if (area.value === line) typed.delete(id); else typed.set(id, { text: area.value, sent: false }); sync(); });
+  sync();
+  return el('details', { className: 'panel wordsedit', open: typed.has(id) }, el('summary', {}, 'Change the words said'),
+    el('label', { className: 'field' }, 'Words said', area), count,
+    el('div', { className: 'actions' }, use), el('p', { className: 'hint' }, `Writes the script again with exactly these words. No picture or video is paid for.`));
+}
+
+const pictures = () => el('details', { className: 'panel', open: sheetsOf(job).some((s) => s.status === 'failed') }, el('summary', {}, 'Pictures'),
+  el('div', { className: 'sheets' }, ...Object.entries(job.sheets).map(([k, s]) => sheetCard(k, s))));
+// Every take was paid for, so the older ones stay within reach.
+function takes() {
+  const old = job.takes ?? [];
+  return old.length ? el('details', { className: 'note' }, el('summary', {}, `Earlier takes (${old.length})`),
+    el('ul', {}, ...old.map((t, i) => el('li', {}, el('a', { href: `/media/${job.id}/${t.file}`, download: `${job.type}-take-${i + 1}.${t.file.split('.').pop()}` }, `Download take ${i + 1}`), ` · ${t.seconds} s`)))) : null;
+}
+/** The video paid for before, kept within sight while a newer try is unsettled or has failed. */
+function earlierVideo() {
+  const t = job.video.status === 'done' || filming(job) ? null : job.takes?.at(-1);
+  if (!t) return null;
+  const src = `/media/${job.id}/${t.file}`, ext = t.file.split('.').pop();
+  return el('section', { className: 'earlier', ariaLabel: 'Your earlier video' }, el('h3', {}, 'Your earlier video'),
+    ext === 'svg' ? el('img', { src, alt: 'Your earlier video' }) : el('video', { src, controls: true, preload: 'metadata', playsInline: true }),
+    el('p', {}, el('a', { href: src, download: `${job.type}-video.${ext}`, className: 'button' }, 'Download it')));
+}
+/** A new take that failed, said beside the video that is still there. */
+function failedTake() {
+  const f = job.failure, s = job.script;
+  if (!f) return null;
+  const retry = s.status === 'ready' && !s.violations.length ? el('button', { type: 'button', className: 'primary', textContent: `Try again · ${s.price ? usd(s.price) : 'free in demo'}`, onclick: async () => {
+    if (await act('video', { key: job.script.key })) { view = null; drawn = ''; draw(); }
+  } }) : null;
+  if (retry) retry.dataset.key = 'retry';
+  return el('div', { className: 'alert failed-take' }, el('p', {}, el('strong', {}, 'The new video failed. Your earlier video is still here.')),
+    el('p', {}, f.error ?? ''), el('p', {}, chargeText(f.charge)), retry ? el('div', { className: 'actions' }, retry) : null);
+}
+const removeRow = () => el('p', { className: 'remove' }, el('button', { type: 'button', className: 'link', textContent: 'Remove from my list', onclick: remove }),
+  el('small', { className: 'hint' }, ' This only hides it. Its photos, videos and text stay saved.'));
+
+// ---------- angles ----------
+const chosenAngle = new Map(); // what is selected on the angle screen, per job, across redraws
+const TONE_WORDS = { excited: 'Excited', teasing: 'Teasing', surprised: 'Surprised', confiding: 'Like telling a friend', matter_of_fact: 'Plain and sure' };
+const titleOf = (j, i) => j.direct?.title ?? config.angles?.[j.direct?.angle] ?? `Video ${i + 1}`;
+const radio = (name, value, checked, disabled, onchange) => {
+  const input = el('input', { type: 'radio', name, value, checked, disabled, onchange });
+  input.dataset.key = `${name}-${value}`;
+  return input;
+};
+function anglesScreen() {
   const d = job.direct;
-  const unknown = d?.photoUnusable && d.unresolved.length ? el('details', { className: 'note' }, el('summary', {}, `Not said in your text (${d.unresolved.length})`), el('ul', {}, ...d.unresolved.map((x) => el('li', {}, x)))) : null;
-  if (d?.photoUnusable) {
-    $('#result').replaceChildren(el('p', { className: 'alert' }, 'The photo does not show the product. Add a clear photo of it and make the script again. No image was paid for.'), ...(unknown ? [unknown] : []));
-    return;
+  const presenter = job.sheets.character ? ['character', job.sheets.character] : Object.entries(job.sheets)[0];
+  const strip = presenter ? el('div', { className: 'presenter' }, sheetCard(...presenter)) : null;
+  if (job.brief.status === 'failed') return [el('p', { className: 'alert' }, `Could not read your product: ${job.brief.error}`), el('button', { type: 'button', textContent: 'Try again', onclick: () => act('script', {}) }), removeRow()];
+  if (d?.photoUnusable) return [el('p', { className: 'alert' }, 'The photo does not show the product. Start a new video with a clear photo of it. No image was paid for.'), removeRow()];
+  if (planning(job)) return [waitingScreen(job)];
+  const concepts = d?.concepts ?? [];
+  if (d?.status !== 'ready' || !concepts.length) return [el('p', { className: 'alert' }, `The angles were not written.${d?.error ? ` ${d.error}` : ''}`), el('button', { type: 'button', className: 'primary', textContent: 'Try again', onclick: () => act('script', {}) }), strip, removeRow()];
+
+  const most = (s) => lengthOf(s).most, own = job.sayFirst ?? job.say, said = own ? words(own) : 0;
+  const lengths = config.lengths.map((l) => l.seconds).filter((s) => said <= most(s));
+  const together = concepts.length >= 3;
+  const sel = chosenAngle.get(job.id) ?? { at: job.picked?.angles.length > 1 && together ? 'all' : String(job.picked?.angles[0] ?? 0), seconds: job.picked?.seconds ?? job.seconds ?? 6 };
+  if (!lengths.includes(sel.seconds)) sel.seconds = lengths[0] ?? config.lengths.at(-1).seconds;
+  if (sel.at !== 'all' && !concepts[sel.at]) sel.at = '0';
+  chosenAngle.set(job.id, sel);
+  const busy = filming(job) || job.script.status === 'working';
+
+  const packPrice = el('span', {}), button = el('button', { type: 'button', className: 'primary', disabled: busy, onclick: pickAngles });
+  button.dataset.key = 'pick';
+  const sync = () => {
+    const s = sel.seconds, total = config.packPrice?.[s] ?? config.prices.video[s] * 3;
+    packPrice.textContent = `3 videos of ${s} s · ${config.demo === 'none' ? usd(total) : 'free in demo'}`;
+    button.textContent = sel.at === 'all' ? 'Write all three' : 'Write this video';
+  };
+  const seconds = el('div', { className: 'seg', role: 'radiogroup', ariaLabel: 'Length' }, ...lengths.map((s) =>
+    el('label', { className: 'pick' }, radio('len', s, s === sel.seconds, busy, () => { sel.seconds = s; sync(); }), el('span', {}, `${s} s · ${filmPrice(s)}`))));
+  const choose = (value) => () => {
+    sel.at = value;
+    // Three openings are compared best short; another length can still be chosen.
+    if (value === 'all' && lengths.includes(6)) { sel.seconds = 6; $('input[name="len"][value="6"]').checked = true; }
+    sync();
+  };
+  const cards = concepts.map((c, i) => el('label', { className: 'angle' }, radio('angle', String(i), sel.at === String(i), busy, choose(String(i))),
+    el('span', {}, el('strong', {}, c.title ?? config.angles?.[c.angle] ?? `Angle ${i + 1}`),
+      // No checked line yet, the shop's own words, or a video without speech: the idea stands in for the quote.
+      c.line ? el('q', { dir: 'auto' }, c.line) : el('span', { className: 'idea', dir: 'auto' }, c.idea), c.tone ? el('small', {}, TONE_WORDS[c.tone] ?? c.tone) : null,
+      c.problems?.length ? el('small', c.line ? { className: 'bad' } : {}, c.line ? 'This opening will be written again' : 'The opening is written after you pick it') : null)));
+  if (together) cards.push(el('label', { className: 'angle all' }, radio('angle', 'all', sel.at === 'all', busy, choose('all')),
+    el('span', {}, el('strong', {}, 'All three openings'), packPrice, el('small', {}, 'Post all three and keep the one that sells.'))));
+  sync();
+  return [strip,
+    el('fieldset', { className: 'angles' }, el('legend', { className: 'vh' }, 'Angle'), ...cards),
+    el('div', { className: 'set length' }, el('span', {}, 'Length'), seconds),
+    own ? el('p', { className: 'hint' }, 'Your own words are said, whichever angle you choose.') : null,
+    el('div', { className: 'approve' }, el('span', { className: 'hint' }, 'Writing is free. You approve the price of the video next.'), button),
+    removeRow()];
+}
+async function pickAngles() {
+  if (acting) return;
+  const sel = chosenAngle.get(job.id);
+  const angles = sel.at === 'all' ? [0, 1, 2] : [Number(sel.at)];
+  solo = false; packNote = '';
+  view = null;
+  // A finished video stays finished while its new script is written, so the script screen is asked for.
+  if (await act('pick', { angles, seconds: sel.seconds })) go('video');
+}
+
+// ---------- script and price ----------
+function scriptScreen() {
+  if (job.brief.status !== 'ready') {
+    return job.brief.status === 'failed'
+      ? [el('button', { type: 'button', textContent: 'Try again', onclick: () => act('script', {}) }), removeRow()]
+      : [waitingScreen(job)];
   }
-  const pictures = el('div', { className: 'sheets' }, ...Object.entries(job.sheets).map(([k, s]) => sheetCard(k, s)));
-  const s = job.script, v = job.video;
-  const inFlight = ['submitting', 'rendering'].includes(v.status);
-  const again = v.status === 'done' || v.status === 'failed';
+  if (job.cuts) drawPicker();
+  const d = job.direct, s = job.script, v = job.video;
+  const unknown = d?.photoUnusable && d.unresolved?.length ? el('details', { className: 'note' }, el('summary', {}, `Not said in your text (${d.unresolved.length})`), el('ul', {}, ...d.unresolved.map((x) => el('li', {}, x)))) : null;
+  if (d?.photoUnusable) return [el('p', { className: 'alert' }, 'The photo does not show the product. Add a clear photo of it and make the script again. No image was paid for.'), unknown, removeRow()];
+  const picked = el('p', { className: 'chips' }, job.direct?.title ? el('span', {}, job.direct.title) : null, el('span', {}, `${job.seconds} s · ${job.aspect ?? '9:16'} · ${config.resolution}`), el('span', {}, job.product.language));
+  const inFlight = filming(job), done = v.status === 'done', failed = v.status === 'failed';
+  const other = job.angles && !inFlight ? el('p', { className: 'back-angle' }, el('button', { type: 'button', textContent: 'Other angle or length', disabled: !open('angles') || s.status === 'working', onclick: () => { if (keepEdits()) go('angles'); } }),
+    pack.length > 1 && solo ? el('button', { type: 'button', textContent: 'Back to the pack of three', onclick: () => { if (!keepEdits()) return; solo = false; go('video'); } }) : null) : null;
   const alerts = [], script = [];
   let approveBar = null;
+  const facts = understood();
+  // A script that is in the textarea as it was written no longer needs the words kept aside.
+  // After a try that failed they are still not in it.
+  const kept = typed.get(job.id);
+  if (s.status === 'ready' && kept?.sent) { if (s.error) kept.sent = false; else typed.delete(job.id); }
 
   if (s.status === 'failed') alerts.push(el('p', { className: 'alert' }, `The script failed: ${s.error}`), el('button', { type: 'button', onclick: () => act('script', {}), textContent: 'Write it again' }));
   if (s.status === 'ready' && s.error) alerts.push(el('p', { className: 'alert' }, `The new script failed, so the earlier one is kept: ${s.error}`));
+  if (s.status === 'none' && !working(job)) alerts.push(el('p', { className: 'alert' }, sheetsOf(job).some((x) => x.shared) ? 'The script is waiting for the pictures of the first video. Redo them there.' : 'The script is waiting for a picture. Draw it again below.'));
   if (s.status === 'ready') {
     const area = el('textarea', { rows: 12, value: s.prompt, readOnly: inFlight, id: 'prompt', spellcheck: false, dir: 'auto' });
-    const approve = el('button', { type: 'button', className: again ? '' : 'primary', disabled: inFlight || s.violations.length > 0 || v.status === 'unknown',
-      textContent: `${again ? 'Make another take' : 'Make the video'} · ${s.price ? usd(s.price) : 'free in demo'}`,
-      onclick: () => act('video', { key: s.key }) });
-    const why = el('span', { className: 'hint' }, s.violations.length ? 'Fix the points above first.' : again ? 'This is paid again.' : `${job.seconds} s · ${config.resolution} · ${job.aspect ?? '9:16'}`);
+    const approve = el('button', { type: 'button', className: done ? '' : 'primary', disabled: inFlight || s.violations.length > 0 || v.status === 'unknown',
+      textContent: `${done ? 'Make another take' : failed ? 'Try again' : 'Make the video'} · ${s.price ? usd(s.price) : 'free in demo'}`,
+      onclick: async () => { if (await act('video', { key: job.script.key })) { view = null; drawn = ''; draw(); } } });
+    approve.dataset.key = 'approve';
+    const whyNot = () => (s.violations.length ? 'Fix the points above first.' : done || failed ? 'This is paid again.' : `${job.seconds} s · ${config.resolution} · ${job.aspect ?? '9:16'}`);
+    const note = el('span', { className: 'hint' }, whyNot());
     const save = el('button', { type: 'button', hidden: true, textContent: 'Check and save my changes', onclick: () => act('script', { prompt: area.value }) });
-    area.addEventListener('input', () => {
-      const changed = area.value !== s.prompt;
+    // The price on screen is for the script as it is saved: anything typed and not yet in it holds the button.
+    const gate = () => {
+      const changed = area.value !== s.prompt, newWords = typed.has(job.id);
       save.hidden = !changed;
-      approve.disabled = inFlight || changed || s.violations.length > 0 || v.status === 'unknown';
-      why.textContent = changed ? 'Save your changes first.' : s.violations.length ? 'Fix the points above first.' : `${job.seconds} s · ${config.resolution} · ${job.aspect ?? '9:16'}`;
-    });
+      approve.disabled = inFlight || changed || newWords || s.violations.length > 0 || v.status === 'unknown';
+      note.textContent = changed ? 'Save your changes first.' : newWords ? 'Use your new words first.' : whyNot();
+    };
+    area.addEventListener('input', gate);
     if (s.violations.length) alerts.push(el('div', { className: 'alert' }, el('strong', {}, 'Fix these first:'), el('ul', {}, ...s.violations.map((x) => el('li', {}, x))),
       s.unchecked ? el('button', { type: 'button', textContent: 'Check it again', onclick: () => { if (keepEdits()) act('script', { prompt: s.prompt }); } }) : null));
-    script.push(storyboard(s.prompt), el('details', { open: s.violations.length > 0 }, el('summary', {}, 'Edit the script'),
+    const line = spokenIn(s.prompt);
+    const editor = line && !inFlight && currentType()?.spoken ? wordsEditor(line, gate) : null;
+    script.push(line ? el('blockquote', { className: 'words' }, el('p', { dir: 'auto' }, line)) : null, editor, storyboard(s.prompt));
+    if (!inFlight) script.push(gapsNote(facts));
+    if (!inFlight) approveBar = el('div', { className: done ? 'actions retake' : 'approve' }, note, approve);
+    script.push(approveBar, el('details', { className: 'panel', open: s.violations.length > 0 }, el('summary', {}, 'Advanced: the full instructions'),
       el('label', { htmlFor: 'prompt', className: 'hint' }, 'You can edit it. Changes are checked again before you can pay.'), area,
       el('div', { className: 'actions' }, save, el('button', { type: 'button', className: 'link', disabled: inFlight, textContent: 'Write a new script', onclick: () => { if (keepEdits()) act('script', {}); } }))));
-    approveBar = el('div', { className: again ? 'actions retake' : 'approve' }, why, approve);
   }
-  if (v.status === 'failed') alerts.push(el('p', { className: 'alert' }, `The video failed: ${v.error}`));
+  if (failed) alerts.push(el('div', { className: 'alert' }, el('p', {}, `The video failed: ${v.error}`), el('p', {}, chargeText(v.charge))));
+  if (done && job.failure) alerts.push(failedTake());
   if (v.status === 'unknown') {
-    alerts.push(el('div', { className: 'alert' }, el('p', {}, v.error),
+    alerts.push(el('div', { className: 'alert' }, el('p', {}, v.error), el('p', {}, chargeText(v.charge)),
       el('div', { className: 'actions' },
         v.pollingUrl ? el('button', { type: 'button', textContent: 'Check again (free)', onclick: () => act('resolve', { action: 'resume' }) }) : null,
         el('button', { type: 'button', textContent: 'I checked, let me try again', onclick: () => act('resolve', { action: 'acknowledge' }) }))));
   }
-
-  // Every take was paid for, so the older ones stay within reach.
-  const old = job.takes ?? [];
-  const takes = old.length ? el('details', { className: 'note' }, el('summary', {}, `Earlier takes (${old.length})`),
-    el('ul', {}, ...old.map((t, i) => el('li', {}, el('a', { href: `/media/${job.id}/${t.file}`, download: `${job.type}-take-${i + 1}.${t.file.split('.').pop()}` }, `Download take ${i + 1}`), ` · ${t.seconds} s`)))) : null;
-  // The script comes first: it is what gets approved. What led to it is under it.
   const pick = job.cuts ? picker : null;
-  const work = [picked, ...script, decisions(), understood(), pictures];
+  if (s.status === 'failed' && !inFlight) alerts.push(gapsNote(facts));
+  if (s.status === 'ready' && !inFlight) script.splice(script.indexOf(approveBar), 0, ratingRow());
+  alerts.push(earlierVideo());
+  const panels = [facts, decisions(), pictures()];
   let out;
-  if (inFlight) {
-    out = [waitingScreen(job), takes, el('details', {}, el('summary', {}, 'Script and pictures'), ...[pick, ...work].filter(Boolean))];
-  } else if (working(job) && s.status !== 'ready') {
-    out = [...alerts, pick, decisions(), waitingScreen(job), takes];
-  } else if (v.status === 'done') {
-    const src = `/media/${job.id}/${v.file}`;
-    const media = !v.file.endsWith('.mp4') ? el('img', { src, alt: 'Demo placeholder, no video was generated', className: `phone ${shapeClass(job.aspect)}` })
-      : video?.getAttribute('src') === src ? video : el('video', { src, controls: true, playsInline: true, className: `phone ${shapeClass(job.aspect)}` });
-    const note = el('input', { placeholder: 'What is wrong? (optional)', maxLength: 500, value: job.feedback?.note ?? '', ariaLabel: 'What is wrong with this take', dir: 'auto' });
-    const rate = (verdict) => el('button', { type: 'button', ariaPressed: String(job.feedback?.verdict === verdict), textContent: verdict === 'good' ? 'Good to post' : 'Not right', onclick: () => act('feedback', { verdict, note: note.value }) });
-    const rejected = job.feedback?.verdict === 'bad';
-    const redo = el('button', { type: 'button', className: rejected ? 'primary' : '', textContent: 'Rewrite with this note', title: 'Writes the script again. No picture or video is paid for.', onclick: async () => {
-      const words = note.value.trim();
-      if (!words) { note.focus(); say('Write what is wrong first.', true); return; }
-      if (!keepEdits()) return;
-      await act('feedback', { verdict: 'bad', note: words });
-      if (job.feedback?.note === words) await act('script', { note: words });
-    } });
-    const checks = currentType().checks;
-    const done = el('span', { className: 'hint' });
-    const count = () => { done.textContent = `${checks.filter((c) => ticked.has(`${job.id}/${v.file}/${c}`)).length} of ${checks.length} checked`; };
-    count();
-    const check = (c) => {
-      const id = `${job.id}/${v.file}/${c}`;
-      return el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: ticked.has(id), onchange: (e) => { ticked[e.target.checked ? 'add' : 'delete'](id); count(); } }), ` ${c}`);
-    };
-    out = [el('div', { className: `take ${job.aspect === '16:9' ? 'wide' : ''}` }, media,
-      el('div', {}, el('div', { className: 'checklist' }, el('h3', {}, 'Check before posting'), done, ...checks.map(check),
-        el('p', { className: 'hint' }, 'Turn on the AI-generated label when you post it.')),
-      note, el('div', { className: 'actions' }, rate('good'), rate('bad'), redo, el('a', { href: src, download: `${job.type}.${v.file.split('.').pop()}`, className: rejected ? 'button' : 'button primary' }, 'Download')))),
-      pick && el('h3', { className: 'cuts-title' }, 'Film another length'), pick, ...alerts, takes, el('details', {}, el('summary', {}, 'Script and pictures'), ...work.filter(Boolean)), approveBar];
-  } else {
-    out = [pick, ...alerts, takes, ...work, approveBar];
+  if (inFlight) out = [waitingScreen(job), takes(), el('details', { className: 'panel' }, el('summary', {}, 'Script and pictures'), ...[picked, ...script, ...panels].filter(Boolean))];
+  else if (working(job) && s.status !== 'ready') out = [other, ...alerts, pick, waitingScreen(job), takes()];
+  else out = [other, ...alerts, pick, picked, ...script, ...panels, takes()];
+  if (!inFlight && !working(job)) out.push(removeRow());
+  return out;
+}
+
+// ---------- three openings ----------
+let packNote = '';
+function stateOf(j) {
+  const v = j.video.status, s = j.script;
+  if (v === 'submitting') return ['Sending', ''];
+  if (v === 'rendering') return ['Filming', ''];
+  if (v === 'done') return j.failure ? ['Ready. The new try failed.', 'bad'] : ['Ready', ''];
+  if (v === 'unknown') return ['Needs a check. Open it.', 'bad'];
+  if (v === 'failed') return ['The video failed. It can be made again.', 'bad'];
+  if (s.status === 'failed') return ['Not written. Open it to try again.', 'bad'];
+  if (s.status !== 'ready') return [working(j) ? 'Writing…' : 'Waiting for a picture', ''];
+  return s.violations.length ? [`${s.violations.length} to fix. Open it.`, 'bad'] : ['Ready to film', ''];
+}
+const openAlone = (j) => { if (!keepEdits()) return; job = j; solo = true; drawn = ''; setHash(j.id); go('video'); };
+function packScreen() {
+  const all = pack, busy = all.some(filming);
+  const todo = all.filter((j) => j.script.status === 'ready' && ['idle', 'failed'].includes(j.video.status));
+  const left = all.filter((j) => j.video.status !== 'done' && !filming(j));
+  const cols = el('div', { className: 'pack' }, ...all.map((j, i) => {
+    const s = j.script, [state, bad] = stateOf(j), line = spokenIn(s.prompt);
+    const b = el('button', { type: 'button', textContent: 'Open alone', ariaLabel: `Open ${titleOf(j, i)} alone`, onclick: () => openAlone(j) });
+    b.dataset.key = `open-${j.id}`;
+    return el('section', { ariaLabel: titleOf(j, i) },
+      el('h3', {}, titleOf(j, i)),
+      line ? el('p', { className: 'line', dir: 'auto' }, line) : null,
+      el('p', { className: `state ${bad}` }, state, filming(j) ? el('span', { className: 'clock' }, ` ${clock(since(`${j.id}/video`))}`) : null),
+      j.video.status === 'failed' ? el('p', { className: 'hint' }, `${j.video.error} ${chargeText(j.video.charge)}`) : null,
+      j.video.status === 'unknown' ? el('p', { className: 'hint' }, chargeText(j.video.charge)) : null,
+      j.video.status === 'done' && j.failure ? el('p', { className: 'hint' }, `${j.failure.error} ${chargeText(j.failure.charge)}`) : null,
+      s.status === 'ready' && s.violations.length ? el('ul', { className: 'problems' }, ...s.violations.map((x) => el('li', {}, x))) : null,
+      s.status === 'ready' || s.status === 'failed' || j.video.status !== 'idle' ? b : null);
+  }));
+  const total = todo.reduce((t, j) => t + (j.script.price ?? 0), 0);
+  const blocked = left.length !== todo.length || todo.some((j) => j.script.violations.length);
+  const approve = el('button', { type: 'button', className: 'primary', disabled: busy || blocked || acting,
+    textContent: `Make ${todo.length === 1 ? '1 video' : `${todo.length} videos`} · ${total ? usd(total) : 'free in demo'}`, onclick: () => approvePack(todo) });
+  approve.dataset.key = 'approve';
+  const one = todo[0]?.script.price;
+  const each = todo.length === 1 ? `1 video of ${todo[0].seconds} s, ${one ? usd(one) : 'free in demo'}. It is paid when it is sent.`
+    : `${todo.length} videos of ${todo[0]?.seconds} s, ${one ? `${usd(one)} each` : 'free in demo'}. Each is paid when it is sent.`;
+  // Why the last try stopped, said above the button that was pressed.
+  const refused = packNote ? el('p', { className: 'error oops', role: 'alert' }, packNote) : null;
+  return [
+    el('p', { className: 'back-angle' }, el('button', { type: 'button', textContent: 'Other angle or length', disabled: busy || !open('angles') || all.some((j) => j.script.status === 'working'), onclick: () => go('angles') })),
+    cols,
+    !busy && open('finish') ? el('p', { className: 'back-angle' }, el('button', { type: 'button', textContent: 'Finish the ones that are ready', onclick: () => go('finish') })) : null,
+    busy ? el('p', { className: 'hint' }, 'This can take a few minutes. You can leave this page open and come back.') : null,
+    todo.length && !busy ? el('div', { className: 'approve' }, refused, el('span', { className: 'hint' }, blocked ? 'Every script must be ready and clean first.' : each), approve) : refused,
+    ...(busy || all.some(working) ? [] : [removeRow()])];
+}
+/** One after another, each with its own approval. The first refusal stops the rest. */
+async function approvePack(todo) {
+  if (acting) return;
+  acting = true;
+  packNote = '';
+  const sent = [];
+  const first = job.id;
+  for (const j of todo) {
+    const title = titleOf(j, pack.findIndex((x) => x.id === j.id));
+    try {
+      const answer = await api(`/api/jobs/${j.id}/video`, { key: j.script.key });
+      const i = pack.findIndex((x) => x.id === j.id);
+      if (i >= 0) pack[i] = answer.job;
+      if (job?.id === answer.job.id) job = answer.job;
+      sent.push(title);
+    } catch (err) {
+      packNote = `${sent.length ? `Started: ${sent.join(', ')}. ` : 'Nothing was started. '}“${title}” was not started: ${why(err)}`;
+      break;
+    }
   }
-  if (!inFlight && !working(job)) {
-    out.push(el('p', { className: 'remove' }, el('button', { type: 'button', className: 'link', textContent: 'Remove from my list', onclick: remove })));
+  acting = false;
+  if (mode !== 'job' || job?.id !== first) return;
+  drawn = '';
+  await refresh().catch(() => draw());
+  follow();
+}
+
+// ---------- finish and post ----------
+let finish = null; // the finishing screen of one take: { key, node, player, state, ... }
+const CTAS = ['Order on WhatsApp', 'Link in bio', 'Cash on delivery'];
+const CTAS_DARIJA = ['طلبي دابا فواتساب', 'الدفع عند الاستلام', 'الرابط فالبيو'];
+const slug = (s) => String(s ?? '').normalize('NFKC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'video';
+const saidOf = (j) => j.video.said ?? spokenIn(j.script.prompt);
+
+/** What this video was finished with; else what the first of the pack got, with its own words; else the defaults. */
+function finishOf(j) {
+  const first = pack.length > 1 && !solo ? pack[0] : null;
+  const from = j.finish ?? (first?.finish && first !== j ? { ...first.finish, text: undefined } : {});
+  const price = from.price ?? j.product.price ?? '', cta = from.cta ?? '';
+  return { captions: from.captions ?? true, look: from.look ?? 'bold', text: from.text ?? saidOf(j), price, cta, end: from.end ?? Boolean(price || cta) };
+}
+const saves = new Map(); // job id -> the settings waiting to be saved
+async function flush(id) {
+  const waiting_ = saves.get(id);
+  if (!waiting_) return;
+  clearTimeout(waiting_.timer);
+  saves.delete(id);
+  const tell = (text) => { if (finish?.id === id) finish.saved.textContent = text; };
+  try {
+    const { job: next } = await api(`/api/jobs/${id}/finish`, waiting_.settings);
+    for (const j of [job, ...pack]) if (j?.id === id) j.finish = next?.finish ?? waiting_.settings;
+    if (!saves.has(id)) tell('Your choices are saved.');
+  } catch (err) { tell(''); if (mode === 'job') oops(`Your finishing choices were not saved: ${why(err)}`, $('.save .actions')); }
+}
+function keepFinish(j, settings) {
+  j.finish = { ...settings };
+  clearTimeout(saves.get(j.id)?.timer);
+  saves.set(j.id, { settings: { ...settings }, timer: setTimeout(() => flush(j.id), 800) });
+  if (finish?.id === j.id) finish.saved.textContent = 'Saving your choices…';
+}
+function leaveFinish() {
+  if (!finish) return;
+  for (const id of [...saves.keys()]) flush(id);
+  finish.stop?.abort();
+  finish.player?.destroy();
+  finish = null;
+}
+
+function buildFinish(key) {
+  const j = job, v = j.video, src = `/media/${j.id}/${v.file}`, ext = v.file.split('.').pop();
+  const state = finishOf(j);
+  let endChosen = j.finish?.end !== undefined;
+  const me = { key, id: j.id, state, player: null, stop: null };
+  let resting = true; // the preview waits on a frame that has a caption, so a change of look is seen; playing starts from the beginning
+  const plain = el('a', { href: src, download: `${slug(j.product.name)}-plain.${ext}`, className: 'button' }, 'Without captions');
+  const canvas = el('canvas', { className: shapeClass(j.aspect), role: 'img', ariaLabel: 'Preview of your video with its captions' });
+  const play = el('button', { type: 'button', textContent: 'Play', disabled: true, onclick: () => {
+    if (me.player.playing) return me.player.pause();
+    if (resting) me.player.seek(0);
+    resting = false;
+    me.player.play();
+  } });
+  const range = el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: 0, disabled: true, ariaLabel: 'Position in the video', oninput: () => { resting = false; me.player.pause(); me.player.seek(Number(range.value)); } });
+  const time = el('span', { className: 'time' }, '0:00');
+  const exportNote = el('p', { className: 'hint', role: 'status' });
+  const save = el('button', { type: 'button', className: 'primary', textContent: 'Save the video', disabled: true, onclick: saveVideo });
+  const cancel = el('button', { type: 'button', textContent: 'Cancel', hidden: true, onclick: () => me.stop?.abort() });
+
+  const change = () => {
+    if (!endChosen) { state.end = Boolean(state.price || state.cta); end.checked = state.end; }
+    for (const b of ctas.children) b.setAttribute('aria-pressed', String(b.textContent === state.cta));
+    me.player?.set({ ...state });
+    keepFinish(j, state);
+  };
+  const tick = (label, checked, onchange) => {
+    const input = el('input', { type: 'checkbox', checked, onchange: () => onchange(input.checked) });
+    return [el('label', { className: 'check' }, input, label), input];
+  };
+  const [captions] = tick('Captions', state.captions, (on) => { state.captions = on; change(); });
+  const [endRow, end] = tick('End card: two seconds with the price and your call to action', state.end, (on) => { endChosen = true; state.end = on; change(); });
+  const looks = el('div', { className: 'seg', role: 'radiogroup', ariaLabel: 'Caption look' }, ...Object.entries({ bold: 'Bold', clean: 'Clean', box: 'Box' }).map(([id, label]) =>
+    el('label', { className: 'pick' }, el('input', { type: 'radio', name: 'look', value: id, checked: state.look === id, onchange: () => { state.look = id; change(); } }), el('span', {}, label))));
+  const text = el('textarea', { rows: 3, value: state.text, maxLength: 600, dir: 'auto', oninput: () => { state.text = text.value; change(); } });
+  const priceField = el('input', { value: state.price, maxLength: 40, dir: 'auto', oninput: () => { state.price = priceField.value; change(); } });
+  const darija = /darija|دارج/i.test(j.product.language ?? '');
+  const ctaField = el('input', { value: state.cta, maxLength: 60, dir: 'auto', oninput: () => { state.cta = ctaField.value; change(); } });
+  const ctas = el('div', { className: 'seg ctas', role: 'group', ariaLabel: 'Ready-made calls to action' }, ...(darija ? [...CTAS_DARIJA, ...CTAS] : CTAS).map((words_) =>
+    el('button', { type: 'button', dir: 'auto', textContent: words_, ariaPressed: String(state.cta === words_), onclick: () => { state.cta = state.cta === words_ ? '' : words_; ctaField.value = state.cta; change(); } })));
+
+  me.saved = el('p', { className: 'hint', role: 'status' });
+  const settings = el('div', { className: 'finish-set' },
+    captions,
+    el('div', { className: 'set' }, el('span', {}, 'Look'), looks),
+    el('label', { className: 'field' }, 'Caption text', el('small', {}, 'Drawn exactly as written here.'), text),
+    el('label', { className: 'field' }, 'Price', priceField),
+    el('label', { className: 'field' }, 'Call to action', ctaField), ctas,
+    endRow, me.saved,
+    el('div', { className: 'save' }, exportNote, el('div', { className: 'actions' }, save, cancel, plain)));
+  const preview = el('div', { className: 'preview' }, canvas, el('div', { className: 'controls' }, play, range, time));
+
+  const onchange = () => {
+    const p = me.player;
+    play.textContent = p.playing ? 'Pause' : 'Play';
+    range.max = p.duration;
+    range.value = p.time;
+    time.textContent = `${clock(Math.floor(p.time))} / ${clock(Math.round(p.duration))}`;
+  };
+  import('./finish.js').then(async (lib) => {
+    if (finish !== me) return;
+    const still = !/\.(mp4|webm)$/.test(v.file);
+    me.player = lib.createFinisher({ ...(still ? { still: src } : { src }), seconds: v.seconds ?? j.seconds, aspect: j.aspect ?? '9:16', canvas });
+    me.player.onchange(onchange);
+    me.player.set({ ...state });
+    await me.player.ready;
+    if (finish !== me) return;
+    me.player.seek(1);
+    play.disabled = range.disabled = false;
+    onchange();
+    const can = lib.canExport();
+    save.disabled = !can.ok;
+    if (!can.ok) exportNote.textContent = `This browser cannot save captions: ${can.reason} Save the plain file instead.`;
+  }).catch((e) => { if (finish === me) exportNote.textContent = `The preview did not load: ${e.message} You can still save the plain file.`; });
+
+  async function saveVideo() {
+    if (me.stop) return;
+    me.stop = new AbortController();
+    save.disabled = true;
+    cancel.hidden = false;
+    settings.classList.add('saving');
+    const progress = (part, paused) => { exportNote.textContent = paused ? 'Paused. Come back to this tab to carry on.' : `Adding your captions, ${Math.round(part * 100)}%. Keep this tab open.`; };
+    progress(0);
+    try {
+      const { blob, ext: made } = await me.player.render({ signal: me.stop.signal, onprogress: (part, more) => progress(part, more?.paused) });
+      const url = URL.createObjectURL(blob);
+      const a = el('a', { href: url, download: `${slug(j.product.name)}-${slug(j.direct?.title ?? j.type)}.${made}` });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      exportNote.textContent = `Saved as ${a.download}`;
+    } catch (e) {
+      exportNote.textContent = e.name === 'AbortError' ? 'Saving was cancelled.' : `The video was not saved: ${e.message}`;
+    }
+    me.stop = null;
+    save.disabled = false;
+    cancel.hidden = true;
+    settings.classList.remove('saving');
   }
-  $('#result').replaceChildren(...out.filter(Boolean)); // a bare null would print as "null"
-  for (const d of $('#result').querySelectorAll('details')) if (opened.has(d.firstElementChild.textContent) && !s.violations?.length) d.open = opened.get(d.firstElementChild.textContent);
+
+  me.head = el('div', { className: 'finish-head' });
+  me.after = el('div', { className: 'finish-after' });
+  me.alert = el('div', {});
+  me.node = el('div', { className: 'finish' }, me.head, me.alert, el('div', { className: `take ${j.aspect === '16:9' ? 'wide' : ''}` }, preview, settings), me.after);
+  return me;
+}
+
+/** The text posted with the video. */
+function postBox() {
+  const p = job.post;
+  const write = el('button', { type: 'button', disabled: p?.status === 'working', textContent: p?.status === 'ready' ? 'Write it again' : p?.status === 'working' ? 'Writing…' : 'Write it',
+    onclick: async () => { await flush(job.id); act('post', {}); } });
+  write.dataset.key = 'post';
+  const all = p?.status === 'ready' ? [p.caption, (p.hashtags ?? []).map((h) => `#${h.replace(/^#/, '')}`).join(' ')].filter(Boolean).join('\n\n') : '';
+  const copy = el('button', { type: 'button', textContent: 'Copy', onclick: async () => {
+    try { await navigator.clipboard.writeText(all); copy.textContent = 'Copied'; }
+    catch { getSelection().selectAllChildren($('.post-text')); oops('Select the text and copy it.', copy); }
+  } });
+  copy.dataset.key = 'copy';
+  return el('section', { className: 'post', ariaLabel: 'Text for the post' }, el('h3', {}, 'Text for the post'),
+    p?.status === 'failed' ? el('p', { className: 'alert' }, `The text was not written: ${p.error}`) : null,
+    all ? el('p', { className: 'post-text', dir: 'auto' }, all) : null,
+    el('div', { className: 'actions' }, write, all ? copy : null));
+}
+const notes = new Map(); // job id -> the open "something is wrong" note
+function afterRows() {
+  const j = job, v = j.video, s = j.script;
+  const checks = currentType()?.checks ?? [];
+  const count = el('span', { className: 'hint' });
+  const tally = () => { count.textContent = `${checks.filter((c) => ticked.has(`${j.id}/${v.file}/${c}`)).length} of ${checks.length} checked`; };
+  tally();
+  const check = (c) => {
+    const id = `${j.id}/${v.file}/${c}`;
+    const input = el('input', { type: 'checkbox', checked: ticked.has(id), onchange: () => { ticked[input.checked ? 'add' : 'delete'](id); keepTicks(); tally(); } });
+    input.dataset.key = id;
+    return el('label', { className: 'check' }, input, c);
+  };
+  const open_ = notes.has(j.id);
+  const note = el('input', { maxLength: 500, value: notes.get(j.id) ?? '', dir: 'auto', placeholder: 'For example: the clasp looks wrong', oninput: () => notes.set(j.id, note.value) });
+  note.dataset.key = 'note';
+  const wrong = el('button', { type: 'button', textContent: 'Something is wrong', ariaExpanded: String(open_), onclick: () => {
+    if (open_) notes.delete(j.id); else notes.set(j.id, j.feedback?.note ?? '');
+    draw(true);
+    $('.wrong-note input')?.focus();
+  } });
+  wrong.dataset.key = 'wrong';
+  const more = el('button', { type: 'button', textContent: 'This one worked, make more like it', onclick: async () => {
+    if (acting) return;
+    acting = true;
+    more.setAttribute('aria-disabled', 'true');
+    try { await flush(j.id); show((await api(`/api/jobs/${j.id}/more`, {})).job); listVideos(); }
+    catch (err) { oops(why(err), more); more.removeAttribute('aria-disabled'); }
+    acting = false;
+  } });
+  more.dataset.key = 'more';
+  const redo = el('button', { type: 'button', textContent: 'Rewrite with this note', title: 'Writes the script again. No picture or video is paid for.', onclick: async () => {
+    const why_ = note.value.trim();
+    if (!why_) return oops('Write what is wrong first.', note);
+    if (!await act('feedback', { verdict: 'bad', note: why_ })) return;
+    notes.delete(j.id);
+    if (await act('script', { note: why_ })) { solo = pack.length > 1; go('video'); }
+  } });
+  redo.dataset.key = 'redo';
+  const take = s.status === 'ready' && !s.violations.length ? el('button', { type: 'button', textContent: `Make another take · ${s.price ? usd(s.price) : 'free in demo'}`, onclick: async () => {
+    if (await act('video', { key: job.script.key })) { view = null; draw(); }
+  } }) : null;
+  if (take) take.dataset.key = 'take';
+  return [
+    postBox(),
+    el('section', { className: 'checklist', ariaLabel: 'Check before posting' }, el('h3', {}, 'Check before posting'), count, ...checks.map(check),
+      el('p', { className: 'hint' }, 'Turn on the AI-generated label when you post it.')),
+    el('div', { className: 'actions' }, more, wrong),
+    open_ ? el('div', { className: 'wrong-note' }, el('label', { className: 'field' }, 'What is wrong?', note), redo) : null,
+    el('div', { className: 'actions quiet' }, take, job.cuts ? el('button', { type: 'button', textContent: 'Film another length', onclick: () => go('video') }) : null),
+    takes(), removeRow()];
+}
+function finishScreen() {
+  // In a pack the finished videos are switched between; an unfinished one is seen on the Video step.
+  const all = group();
+  if (all.length > 1 && job.video.status !== 'done') job = all.find((j) => j.video.status === 'done') ?? job;
+  const key = `${job.id}/${job.video.file}`;
+  if (finish?.key !== key) { leaveFinish(); finish = buildFinish(key); }
+  const inPack = all.length > 1;
+  finish.head.hidden = !inPack;
+  finish.head.replaceChildren(...(inPack ? [el('div', { className: 'thumbsw', role: 'group', ariaLabel: 'Which video' }, ...all.map((j, i) => {
+    const b = el('button', { type: 'button', ariaPressed: String(j.id === job.id), disabled: j.video.status !== 'done', onclick: () => { job = j; setHash(j.id); drawn = ''; draw(); } },
+      el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' }), el('span', {}, titleOf(j, i)));
+    b.dataset.key = `video-${j.id}`;
+    return b;
+  })), el('button', { type: 'button', textContent: 'Use the same finish for all three', onclick: () => {
+    const from = finish.state;
+    for (const j of all) if (j.id !== job.id) { keepFinish(j, { ...from, text: j.finish?.text ?? saidOf(j) }); flush(j.id); }
+    say('The same captions look, price and call to action are now on all three.');
+  } })] : []));
+  finish.alert.replaceChildren(...[failedTake()].filter(Boolean));
+  finish.after.replaceChildren(...afterRows().filter(Boolean));
+  return [finish.node];
+}
+
+// ---------- drawing ----------
+// Checks ticked and panels opened survive a redraw.
+// The ticks are also kept in this browser, so a reload does not lose them.
+const TICKS = 'ugc-ticks';
+const ticked = new Set((() => { try { return JSON.parse(localStorage.getItem(TICKS)) ?? []; } catch { return []; } })()), opened = new Map();
+const keepTicks = () => { try { localStorage.setItem(TICKS, JSON.stringify([...ticked].slice(-300))); } catch { /* storage is off */ } };
+const HEAD = { angles: 'Pick an angle', finish: 'Finish and post' };
+// The post box is rebuilt on each redraw, so what happened to it is told in a line that stays on the page.
+let postWriting = null;
+function announcePost() {
+  const line = $('#announce');
+  if (job.post?.status === 'working') { postWriting = job.id; line.textContent = ''; }
+  else if (postWriting === job.id) { postWriting = null; if (job.post?.status === 'ready') line.textContent = 'The text is written.'; }
+}
+// A focused control that is disabled for a moment (the post text is being written) gets the focus back later.
+let wanted = null;
+let rewording = null; // the job whose words are being replaced: the keyboard goes back to them afterwards
+function draw(force = false) {
+  if (mode !== 'job') return;
+  const was = shownScreen, screen = screenNow();
+  const moved = showScreen();
+  $('#new').hidden = false;
+  $('#result-head').textContent = HEAD[screen] ?? (job.product.name || job.product.description.slice(0, 60));
+  announcePost();
+  markList();
+  say(statusLine());
+  // Redraw only on real change, so typing in the script and playing the video are never interrupted.
+  // The other lengths of an older job have their own place on the page.
+  if (screen === 'video' && job.cuts && job.brief.status === 'ready') drawPicker();
+  const stamp = JSON.stringify([screen, solo, job.id, packNote, group().map((j) => ({ ...j, cuts: null, finish: null }))]);
+  if (stamp === drawn && !force) { holdButtons(); return; }
+  drawn = stamp;
+  const box = $('#result');
+  for (const d of box.querySelectorAll('details')) opened.set(d.firstElementChild.textContent, d.open);
+  const active = box.contains(document.activeElement) ? document.activeElement : null;
+  const held = active ? { key: active.dataset.key, text: active.textContent, caret: active.selectionStart }
+    : !moved && wanted?.id === job.id && document.activeElement === document.body ? wanted : null;
+  wanted = null;
+  if (screen !== 'finish') leaveFinish();
+  const out = (screen === 'angles' ? anglesScreen() : screen === 'finish' ? finishScreen() : group().length > 1 ? packScreen() : scriptScreen()).filter(Boolean); // a bare null would print as "null"
+  box.className = `on-${screen}`;
+  // The finishing screen is kept as it is: moving it would stop the preview.
+  if (!(out.length === 1 && box.firstChild === out[0] && box.childNodes.length === 1)) box.replaceChildren(...out);
+  for (const d of box.querySelectorAll('details')) if (opened.has(d.firstElementChild.textContent) && !job.script.violations?.length) d.open = opened.get(d.firstElementChild.textContent);
   holdButtons();
-  if (focused) [...$('#result').querySelectorAll('button, summary')].find((b) => b.textContent === focused)?.focus();
+  if (held && document.activeElement !== active) {
+    const again = held.key ? box.querySelector(`[data-key="${CSS.escape(held.key)}"]`) : [...box.querySelectorAll('button, summary')].find((b) => b.textContent === held.text);
+    again?.focus({ preventScroll: true });
+    if (again?.disabled) wanted = { ...held, id: job.id };
+    if (again && held.caret != null && again.type === 'text') again.setSelectionRange(held.caret, held.caret);
+  }
+  // Writing the script swaps the screen for a moment, which would leave the keyboard nowhere.
+  if (rewording === job.id && !working(job) && $('#said')) { rewording = null; $('#said').focus({ preventScroll: true }); return; }
+  // A screen that moved on by itself (the script is filmed, the video is ready) starts at its top.
+  if (moved && was !== 'drop' && was !== 'confirm' && (document.activeElement === document.body || !document.activeElement)) arrive();
 }
 
 // Taken off the list, not erased: the files stay, so it can be put back.
 async function remove() {
   if (!keepEdits()) return;
-  const id = job.id;
-  try { await api(`/api/jobs/${id}/hide`, { hidden: true }); }
-  catch (err) { say(err.message, true); return; }
+  const ids = group().map((j) => j.id);
+  try { for (const id of ids) await api(`/api/jobs/${id}/hide`, { hidden: true }); }
+  catch (err) { oops(why(err)); return; }
   clearTimeout(timer);
-  job = null; drawn = '';
+  leaveFinish();
+  drawn = '';
   const undo = el('button', { type: 'button', textContent: 'Undo', onclick: async () => {
     try {
-      ({ job } = await api(`/api/jobs/${id}/hide`, { hidden: false }));
-      $('#result').replaceChildren();
-      draw(); history(); $('#result-head').focus();
-    } catch (err) { say(err.message, true); }
+      let back;
+      for (const id of ids) back = (await api(`/api/jobs/${id}/hide`, { hidden: false })).job;
+      const main = ids.length > 1 ? (await api(`/api/jobs/${ids[0]}`)).job : back;
+      show(main); listVideos();
+    } catch (err) { oops(why(err), undo); }
   } });
-  $('#result').replaceChildren(el('div', { className: 'nothing' }, el('p', {}, 'Removed from your list. Its files are not deleted.'), undo));
-  layout();
+  $('#result-head').textContent = 'Removed';
+  $('#result').replaceChildren(el('div', { className: 'nothing' }, el('p', {}, 'Removed from your list. Nothing is deleted: its photos, videos and text stay saved.'), undo));
+  job = null; pack = []; mode = 'job'; setHash('');
+  for (const b of document.querySelectorAll('.steps button')) b.disabled = true;
   say('');
   undo.focus();
-  history();
+  listVideos();
 }
 
 const day = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
-async function history() {
+function markList() {
+  for (const b of $('#history ul').querySelectorAll('button')) b.setAttribute('aria-current', String(b.dataset.id === job?.id));
+}
+async function listVideos() {
   let jobs;
   try { ({ jobs } = await api('/api/jobs')); }
   catch { $('#history ul').replaceChildren(el('li', { className: 'empty' }, 'Your videos could not be listed. Reload the page.')); return; }
   if (!jobs.length) { $('#history ul').replaceChildren(el('li', { className: 'empty' }, 'Your videos will be listed here.')); return; }
+  const focused = $('#history').contains(document.activeElement) ? document.activeElement.dataset.id : null;
   $('#history ul').replaceChildren(...jobs.map((j) => {
-    const state = j.video.status === 'done' ? 'Ready' : ['submitting', 'rendering'].includes(j.video.status) ? 'Filming' : j.script.status === 'ready' ? 'Waiting for you' : 'Draft';
-    const b = el('button', { type: 'button', onclick: () => { if (!keepEdits()) return; job = j; drawn = ''; $('#result').replaceChildren(); draw(); follow(); showTab('video'); $('#result-head').focus(); } },
+    const state = j.video.status === 'done' ? (j.failure ? 'Ready, new try failed' : 'Ready') : filming(j) ? 'Filming' : j.video.status === 'failed' ? 'Video failed' : j.video.status === 'unknown' ? 'Needs a check' : j.script.status === 'ready' ? 'Waiting for you' : j.angles && !j.picked && j.direct?.status === 'ready' ? 'Pick an angle' : 'Draft';
+    const b = el('button', { type: 'button', onclick: () => openJob(j) },
       j.photos.product.length ? el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' }) : el('span', {}),
-      el('span', {}, el('strong', {}, j.product.name || j.product.description.slice(0, 40)), el('small', {}, `${state} · ${day.format(new Date(j.createdAt))}`)));
+      el('span', {}, el('strong', {}, j.product.name || j.product.description.slice(0, 40)), el('small', {}, `${state}${j.pack ? ` · ${j.direct?.title ?? config.angles?.[j.direct?.angle] ?? `${j.pack.at} of ${j.pack.of}`}` : ''} · ${day.format(new Date(j.createdAt))}`)));
     b.dataset.id = j.id;
     b.setAttribute('aria-current', String(j.id === job?.id));
     return el('li', {}, b);
   }));
+  if (focused) $(`#history button[data-id="${focused}"]`)?.focus();
+}
+function openJob(j) {
+  if (!keepEdits()) return;
+  if (mode !== 'job') saveDraft(); // what was being added is kept for later
+  show(j);
 }
 
 // ---------- start ----------
@@ -629,6 +1558,13 @@ catch (err) {
   $('#banner').textContent = 'The studio did not answer. Check that it is running, then reload this page.';
   throw err;
 }
+showMoney(config.money);
+$('#limits').textContent = [
+  `Videos are ${config.lengths.map((l) => l.seconds).join(', ').replace(/, (?=\d+$)/, ' or ')} seconds.`,
+  `You can add up to ${MAX_IMAGES} pictures, a voice note of up to ${MAX_VOICE_SECONDS / 60 === 1 ? '1 minute' : `${MAX_VOICE_SECONDS} seconds`} and a video under 18 MB.`,
+  config.codeVideos != null ? `Your code makes ${config.codeVideos} video${config.codeVideos === 1 ? '' : 's'}, with up to ${config.codeVideos * config.tries.draws} pictures and ${config.codeVideos * config.tries.writes} scripts.` : '',
+  config.demo === 'none' ? `The studio stops spending at ${usd(config.money.cap)} in all.` : '',
+].filter(Boolean).join(' ');
 if (config.preset) $('.drop[data-group="character"]').hidden = true;
 if (config.demo !== 'none') {
   $('#banner').hidden = false;
@@ -637,11 +1573,10 @@ if (config.demo !== 'none') {
     : 'No OpenRouter key: pictures and video are placeholders. Add OPENROUTER_API_KEY to the .env file and restart.';
 }
 $('#types').replaceChildren(...[{ id: 'auto', label: 'Auto', bestFor: 'The agents decide from your text' }, ...config.types].map((t) => el('label', { className: 'type' },
-  el('input', { type: 'radio', name: 'type', value: t.id, checked: t.id === typeId, onchange: () => pickType(t.id) }),
+  el('input', { type: 'radio', name: 'type', value: t.id, defaultChecked: t.id === 'auto', onchange: () => pickType(t.id) }),
   el('span', {}, el('strong', {}, t.label), el('small', {}, t.bestFor)))));
-$('#lengths').replaceChildren(...config.lengths.map((l) => el('li', {}, el('strong', {}, l.label), el('span', {}, `${l.seconds} s · ${l.shots} shots · ${filmPrice(l.seconds)}`), el('small', {}, l.brief))));
 $('#shapes').replaceChildren(...config.aspects.map((a, i) => el('label', { className: 'shape' },
-  el('input', { type: 'radio', name: 'aspect', value: a, checked: i === 0 }),
+  el('input', { type: 'radio', name: 'aspect', value: a, defaultChecked: i === 0 }),
   el('span', {}, el('i', { className: shapeClass(a), ariaHidden: 'true' }), el('strong', {}, a), el('small', {}, SHAPES[a] ?? '')))));
 $('#person-picks').replaceChildren(picks('sex'), picks('age'));
 $('#place-picks').replaceChildren(picks('place'));
@@ -649,6 +1584,17 @@ $('#more-picks').replaceChildren(...['skin', 'head', 'outfit', 'nails'].map(pick
 if (config.preset) $('#person-picks').hidden = true;
 await loadKept();
 price();
-say(statusLine());
-$('#result').replaceChildren(nothingYet());
-await history();
+$('#new').hidden = true;
+const asked = /^#([a-f0-9]{12})$/.exec(location.hash)?.[1];
+let resumed = false;
+if (asked) {
+  try {
+    const answer = await api(`/api/jobs/${asked}`);
+    if (!answer.job.hidden) {
+      show(answer.job, answer.pack ?? []);
+      resumed = true;
+    }
+  } catch { setHash(''); }
+}
+if (!resumed && !restoreDraft()) { showScreen(); $('#new').hidden = !(words_.value || attached.length); }
+await listVideos();

@@ -6,18 +6,24 @@
 <meta name="robots" content="noindex">
 <meta property="og:type" content="website">
 <meta property="og:title" content="UGC studio: turn a product photo into a short video">
-<meta property="og:description" content="Get three scripts, pick one, approve the price, and get a video of 6, 10 or 20 seconds.">
+<meta property="og:description" content="Turn a product photo into a short video. Pick one of three angles, approve the cost, then add captions, your price and a call to action.">
+<meta property="og:image" content="/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Drop Your Product. Get a Short Video. Two videos made in UGC studio.">
+<meta name="twitter:card" content="summary_large_image">
 <title>UGC studio: turn a product photo into a short video</title>
-<meta name="description" content="Paste a product description and a photo. Get three scripts, pick one, approve the price, and get a video of 6, 10 or 20 seconds, tall, square or wide.">
+<meta name="description" content="Turn a product photo into a short video. Pick one of three angles, approve the cost, then add captions, your price and a call to action.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='3' width='18' height='24' rx='6' fill='%23f07f1c'/><path d='M9 7l8 5-8 5z' fill='%23fff'/></svg>">
-<link rel="preload" href="/fonts/Gloock.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/Montserrat-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/Gloock-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/Montserrat-400-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/landing.css">
 <script src="/landing.js" type="module"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<button type="button" id="pause">Pause videos</button>
 <main id="main">
 
 <div class="hero">
@@ -25,38 +31,40 @@
   <header class="nav">
     <a class="logo" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" width="18" height="24" rx="6" fill="#f07f1c"/><path d="M9 7l8 5-8 5z" fill="#fff"/></svg><span>ugc studio</span></a>
     <nav aria-label="Page"><a href="#control">Control</a><a href="#formats">Formats</a><a href="#prices">Prices</a><a href="#examples">Examples</a><a href="#questions">Questions</a></nav>
-    <a class="button primary" id="navcta" href="#enter">Get Started</a>
+    <a class="button primary" id="navcta" href="#enter">Enter Your Key</a>
   </header>
   <p class="tag rating" aria-hidden="true">9:16 &middot; 720p</p>
   <p class="tag r1">From $0.48 a video</p>
-  <h1>Paste Your Product. <br>Get a Short Video.</h1>
-  <p class="lead">Add a description and a photo. Pick one of three scripts, approve the price, and get a 6, 10 or 20 second video.</p>
+  <h1>Drop Your Product. <br>Get a Short Video.</h1>
+  <p class="lead">Drop a link, photo or screenshot. Pick one of three angles, approve the cost, then add captions, your price and a call to action.</p>
   <form id="enter" method="post" action="/api/enter" novalidate>
     <p class="notice" id="nokeys" hidden>No keys have been made yet. Make one with <code>npm run key -- "Shop name"</code></p>
     <div id="signin" class="keyrow">
-      <label for="key" class="sr">Your access key</label>
-      <input id="key" name="key" type="password" placeholder="Your access key" autocomplete="current-password" autocapitalize="off" spellcheck="false" required aria-describedby="key-hint key-error">
-      <button type="button" id="show" aria-pressed="false" aria-controls="key">Show</button>
+      <label for="key">Access key</label>
+      <input id="key" name="key" type="password" placeholder="Paste your key" autocomplete="current-password" autocapitalize="off" spellcheck="false" required aria-describedby="key-hint key-error">
+      <button type="button" id="show" aria-controls="key">Show</button>
       <button type="submit" id="go" class="primary">Enter the studio</button>
     </div>
     <div id="signedin" hidden>
       <a class="button primary" href="/studio" id="continue">Continue</a>
       <button type="button" id="other">Use another key</button>
     </div>
-    <p class="error" id="key-error" role="alert"></p>
-    <p class="nokey" id="key-hint">No key yet? <span id="contact">Ask the person who runs this studio.</span></p>
+    <div class="keynotes">
+      <p class="error" id="key-error" role="alert"></p>
+      <p class="nokey" id="key-hint">No key yet? <span id="contact">Ask the person who runs this studio.</span></p>
+    </div>
     <noscript><p class="error">This page needs JavaScript to check your key.</p></noscript>
   </form>
-  <ul class="fan" id="fan" aria-label="Example AI videos from X, not made in this studio"><li class="fc c1"><video src="/ex/skin.mp4" poster="/ex/skin.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span><span class="name">Beauty</span></li><li class="fc c2"><video src="/ex/coffee.mp4" poster="/ex/coffee.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span><span class="name">Food and drink</span></li><li class="fc c3"><video src="/ex/gummies.mp4" poster="/ex/gummies.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span><span class="name">Talking creator</span></li><li class="fc c4"><video src="/ex/jacket.mp4" poster="/ex/jacket.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span><span class="name">Unboxing</span></li><li class="fc c5"><video src="/ex/serum.mp4" poster="/ex/serum.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span><span class="name">Close-up</span></li></ul>
+  <ul class="fan" id="fan" aria-label="Example AI videos: two made in this studio, five from X and not made here"><li class="fc c6 mine"><video src="/ex/vitc.mp4" poster="/ex/vitc.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Made here</span><span class="name">Morning skincare</span></li><li class="fc c7 mine"><video src="/ex/a5.mp4" poster="/ex/a5.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Made here</span><span class="name">Serum close-up</span></li><li class="fc c1"><video src="/ex/skin.mp4" poster="/ex/skin.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>From X</span><span class="name">Cream jar</span></li><li class="fc c2"><video src="/ex/coffee.mp4" poster="/ex/coffee.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>From X</span><span class="name">Protein coffee</span></li><li class="fc c3"><video src="/ex/gummies.mp4" poster="/ex/gummies.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>From X</span><span class="name">Gummies</span></li><li class="fc c4"><video src="/ex/jacket.mp4" poster="/ex/jacket.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>From X</span><span class="name">Jacket try-on</span></li><li class="fc c5"><video src="/ex/serum.mp4" poster="/ex/serum.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>From X</span><span class="name">Spray bottle</span></li></ul>
 </div>
 
 <section class="made" id="made" aria-labelledby="h-m">
   <h2 id="h-m">Product Photo, <br>Script, Video</h2>
-  <p class="lead">A real run from our UGC lab, made before this studio existed. The same three steps happen here.</p>
+  <p class="lead">A real run made in this studio: one product photo, the words, the finished video.</p>
   <ol class="flow">
-    <li><h3>1. Product photos</h3><div class="shots"><img src="/img/sample.jpg" alt="Silver and amber necklace" loading="lazy"><img src="/img/proof-earrings.jpg" alt="Silver triangle earrings" loading="lazy"><img src="/img/proof-cuff.jpg" alt="Wide silver cuff" loading="lazy"></div></li>
-    <li><h3>2. Script you read</h3><blockquote><p>Mid-laugh, she catches the earring swinging against her jaw and the laugh settles into a private smile. The necklaces and cuff follow with calmer reactions.</p><p class="pen">three shots, cuts at 3.5 s and 6.5 s</p></blockquote></li>
-    <li><h3>3. Finished video</h3><video src="/ex/own.mp4" poster="/ex/own.jpg" muted loop playsinline preload="none" aria-label="A woman wearing the earrings, necklaces and cuff from the photos, 10 seconds, no sound"></video></li>
+    <li><h3>1. Product photo</h3><div class="shots"><img src="/img/product-vitc.jpg" alt="Amber dropper bottle of La Roche-Posay vitamin C serum" width="800" height="800" loading="lazy"></div></li>
+    <li><h3>2. Script you read</h3><blockquote><p class="said" dir="rtl" lang="ar">واش وجهك كيبان طافي فالصباح؟ شوفي هاد السيروم، فيه الفيتامين سي، كينور البشرة وكيخلي التجاعيد الصغار يبانو قل...</p><p class="gist">In English: face looking dull in the morning? This vitamin C serum brightens and makes small wrinkles look less.</p><p class="pen">three shots, cuts at 3.3 s and 6.7 s</p></blockquote></li>
+    <li><h3>3. Finished video</h3><div class="play"><video id="spoken" src="/ex/vitc-sound.mp4" data-poster="/ex/vitc.jpg" width="540" height="960" muted loop playsinline preload="none" aria-label="A woman in a cream robe shows the serum bottle in a bathroom and speaks in Darija, 10 seconds"></video><button type="button" id="sound" hidden>Hear it in Darija</button></div></li>
   </ol>
 </section>
 
@@ -65,8 +73,8 @@
   <p class="lead">The studio writes and checks. You decide what gets made <br>and what gets posted.</p>
   <a class="button primary cta" href="#enter">Enter your key</a>
   <ul class="trio">
-    <li class="pastel mint"><h3 class="green">A Script You <br>Can Read</h3><p>See every word before the video is made. Change it if you like.</p><p class="demo line" aria-hidden="true"><strong>First shot, 0 to 3.5 s</strong> Mid-laugh, she catches the earring swinging against her jaw.</p></li>
-    <li class="pastel peach"><h3 class="orange">You Approve <br>the Price</h3><p>The button shows the cost. Nothing is made until you press it.</p><p class="demo" aria-hidden="true"><span class="fake">Make the video &middot; $0.48</span></p></li>
+    <li class="pastel mint"><h3 class="green">A Script You <br>Can Read</h3><p>See every word before the video is made. Change it if you like.</p><p class="demo line" aria-hidden="true"><strong>First shot, 0 to 3.3 s</strong> <span dir="rtl" lang="ar">واش وجهك كيبان طافي فالصباح؟</span></p></li>
+    <li class="pastel peach"><h3 class="orange">You Approve <br>the Price</h3><p>The button shows the cost. Nothing is filmed until you press it.</p><p class="demo" aria-hidden="true"><span class="fake">Make the video &middot; $0.48</span></p></li>
     <li class="pastel blue"><h3 class="azure">A Check Before <br>You Post</h3><p>Each take comes with a short list: the label, the size, the hands.</p><ul class="demo ticks" aria-hidden="true"><li>AI label turned on</li><li>Size matches the photo</li><li>Hands look right</li></ul></li>
   </ul>
 </section>
@@ -78,76 +86,91 @@
   <p class="lead">Demo, unboxing, try-on, close-up and more. Pick one, <br>or let the studio choose from your text.</p>
   <a class="button primary cta" href="#enter">Enter your key</a>
   <div class="portrait">
-    <img class="person" src="/img/cutout.webp" alt="An invented presenter made with this studio" width="640" height="720" loading="lazy">
+    <img class="person" src="/img/cutout.webp" alt="An invented presenter made with this studio" width="958" height="1080" loading="lazy">
     <p class="say s1">Show me the unboxing</p>
     <p class="say s2">Try it on camera</p>
-    <figure class="snap a"><video src="/ex/coffee.mp4" poster="/ex/coffee.jpg" muted loop playsinline preload="none" aria-hidden="true"></video></figure>
-    <figure class="snap b"><video src="/ex/jar.mp4" poster="/ex/jar.jpg" muted loop playsinline preload="none" aria-hidden="true"></video></figure>
-    <figure class="snap c"><video src="/ex/pouch.mp4" poster="/ex/pouch.jpg" muted loop playsinline preload="none" aria-hidden="true"></video></figure>
+    <figure class="snap a"><video src="/ex/coffee.mp4" data-poster="/ex/coffee.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><figcaption>From X: protein coffee</figcaption></figure>
+    <figure class="snap b"><video src="/ex/jar.mp4" data-poster="/ex/jar.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><figcaption>From X: face cream</figcaption></figure>
+    <figure class="snap c"><video src="/ex/pouch.mp4" data-poster="/ex/pouch.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><figcaption>From X: pizza pouch</figcaption></figure>
   </div>
 </section>
 
 <section class="together" id="prices" aria-labelledby="h-p">
-  <h2 id="h-p">Where Your Product <br>Comes to Life</h2>
-  <p class="lead">You pay for what you approve. Prices are list prices <br>in US dollars on 29 December 2026.</p>
+  <h2 id="h-p">What a Video Costs</h2>
+  <p class="lead">Nothing is filmed until you approve its price. Prices are list prices <br>in US dollars on 29 December 2026.</p>
+  <p class="lead"><strong>Not sure which length? Start with 6 seconds, $0.48:</strong> one hook that already says the benefit. The studio picks it first. 10 seconds adds why it matters; 20 seconds adds an everyday moment and a detail.</p>
   <a class="button primary cta" href="#enter">Enter your key</a>
   <ul class="trio">
     <li class="feat f1">
       <div class="art">
         <div class="mini">Talking creator<img class="" src="/ex/gummies.jpg" alt="" loading="lazy"><span class="chip"><i></i>9:16</span></div>
         <img class="tilt" src="/ex/jar.jpg" alt="" loading="lazy"></div>
-      <p>One to four photos and the text from your shop page.</p>
+      <p>A link, a screenshot, or one to four photos.</p>
       <h3>Start From Your <br>Own Photos</h3>
     </li>
     <li class="feat f2">
       <div class="art"><div class="wallet"><dl class="rates"><div><dt>6 seconds</dt><dd>$0.48</dd></div><div><dt>10 seconds</dt><dd>$0.80</dd></div><div><dt>20 seconds</dt><dd>$1.60</dd></div></dl><p class="faces"><img class="" src="/ex/skin.jpg" alt="" loading="lazy"><img class="" src="/ex/coffee.jpg" alt="" loading="lazy"><img class="" src="/ex/gummies.jpg" alt="" loading="lazy"><img class="" src="/ex/jacket.jpg" alt="" loading="lazy"><img class="" src="/ex/talk.jpg" alt="" loading="lazy"></p></div></div>
-      <p>$0.08 for each second of video.</p>
+      <p>$0.08 a second. A pack is three 6 second videos of one product, each with a different opening: $1.44.</p>
       <h3>Pay Only When <br>You Approve</h3>
     </li>
     <li class="feat f3">
-      <div class="art"><img class="ph one" src="/ex/mountain.jpg" alt="" loading="lazy"><img class="ph two" src="/ex/pouch.jpg" alt="" loading="lazy"><div class="pink"><dl class="rates"><div><dt>Place picture</dt><dd>$0.02</dd></div><div><dt>Each place photo</dt><dd>+$0.008</dd></div></dl></div></div>
-      <p>Paid with the script, before any video.</p>
+      <div class="art"><img class="ph one" src="/ex/mountain.jpg" alt="" loading="lazy"><img class="ph two" src="/ex/pouch.jpg" alt="" loading="lazy"><div class="pink"><dl class="rates"><div><dt>Presenter picture</dt><dd>$0.02</dd></div><div><dt>Place picture</dt><dd>$0.02</dd></div><div><dt>Each place photo</dt><dd>+$0.008</dd></div></dl></div></div>
+      <p>Pictures of the presenter and the place are paid when you ask for your three angles, before the video. The button shows the cost.</p>
       <h3>See the Place <br>Before the Video</h3>
     </li>
   </ul>
+  <p class="lead">A video that fails is charged only if the video service bills it. This page takes no payment: ask the person who runs the studio how to pay.</p>
 </section>
 
 <section class="proof" id="examples" aria-labelledby="h-e">
-  <h2 id="h-e" class="sr">Examples of AI video from X</h2>
+  <h2 id="h-e" class="sr">Examples of AI video, made in this studio and from X</h2>
   <p class="watermark" aria-hidden="true">EXAMPLES</p>
   <div class="stack" id="stack">
-    <article class="example">
-      <video src="/ex/machine.mp4" poster="/ex/machine.jpg" muted loop playsinline preload="none" aria-hidden="true"></video>
-      <div><p class="big">Product at work</p><p class="from">From X</p>
+    <article class="example vitc">
+      <video src="/ex/vitc.mp4" data-poster="/ex/vitc.jpg" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <div><p class="big">Morning skincare</p><p class="from ours">Made in this studio</p>
+      <p>A 10 second serum video in three shots, spoken in Darija, from one product photo.</p></div>
+    </article>
+    <article class="example a5" hidden>
+      <video src="/ex/a5.mp4" data-poster="/ex/a5.jpg" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <div><p class="big">Up close</p><p class="from ours">Made in this studio</p>
+      <p>A 10 second serum video with an invented presenter who brings the label up close.</p></div>
+    </article>
+    <article class="example" hidden>
+      <video src="/ex/machine.mp4" data-poster="/ex/machine.jpg" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <div><p class="big">Coffee machine</p><p class="from">From X</p>
       <p>AI video from X, not made in this studio. It shows the kind of video you can ask for.</p></div>
     </article>
     <article class="example" hidden>
-      <video src="/ex/mountain.mp4" poster="/ex/mountain.jpg" muted loop playsinline preload="none" aria-hidden="true"></video>
-      <div><p class="big">Outdoors</p><p class="from">From X</p>
+      <video src="/ex/mountain.mp4" data-poster="/ex/mountain.jpg" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <div><p class="big">Soda on a mountain</p><p class="from">From X</p>
       <p>AI video from X, not made in this studio. It shows the kind of video you can ask for.</p></div>
     </article>
     <article class="example" hidden>
-      <video src="/ex/talk.mp4" poster="/ex/talk.jpg" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <video src="/ex/talk.mp4" data-poster="/ex/talk.jpg" muted loop playsinline preload="none" aria-hidden="true"></video>
       <div><p class="big">Talking to camera</p><p class="from">From X</p>
       <p>AI video from X, not made in this studio. It shows the kind of video you can ask for.</p></div>
     </article>
     <article class="example" hidden>
-      <video src="/ex/jacket.mp4" poster="/ex/jacket.jpg" muted loop playsinline preload="none" aria-hidden="true"></video>
-      <div><p class="big">Unboxing</p><p class="from">From X</p>
+      <video src="/ex/jacket.mp4" data-poster="/ex/jacket.jpg" muted loop playsinline preload="none" aria-hidden="true"></video>
+      <div><p class="big">Jacket try-on</p><p class="from">From X</p>
       <p>AI video from X, not made in this studio. It shows the kind of video you can ask for.</p></div>
     </article>
   </div>
   <button type="button" id="next-example">Next example</button>
+  <p class="sr" id="example-status" aria-live="polite"></p>
 </section>
 
 <section class="closing" aria-label="Start">
   <figure class="face l"><span><img class="" src="/ex/skin.jpg" alt="" loading="lazy"></span><figcaption>Read it first</figcaption></figure>
-  <figure class="big-card"><video src="/ex/jacket.mp4" poster="/ex/jacket.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>Example</span></figure>
+  <figure class="big-card"><video src="/ex/jacket.mp4" data-poster="/ex/jacket.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><span class="chip"><i></i>From X</span><span class="name">Jacket try-on</span></figure>
   <figure class="face r"><span><img class="" src="/ex/serum.jpg" alt="" loading="lazy"></span><figcaption>Then press make</figcaption></figure>
 </section>
 
 <section class="faq" id="questions" aria-labelledby="h-q">
   <h2 id="h-q">Before You Start</h2>
+  <details name="faq"><summary>Am I charged if a video fails?</summary><p>If the video service refuses the request, nothing is charged. If it reports that the video failed, it costs money only if the service bills it. If the studio cannot tell whether a video was made, it counts it as paid and tells you to ask the person who runs the studio before making another. A one-video code gets its video back when a video fails. Pictures already drawn stay paid. A finished video you do not like is still paid, and a new take is paid again.</p></details>
+  <details name="faq"><summary>How do I pay?</summary><p>This page and the studio take no payment. Ask the person who runs the studio what a key costs and how to pay for videos.</p></details>
   <details name="faq"><summary>Will my product look exactly right?</summary><p>Not always. The video model is told to copy your photos, but it can change details. That is why each take comes with a list to check.</p></details>
   <details name="faq"><summary>Who is in the video?</summary><p>An invented adult, or only hands, or nobody. You can choose man or woman, age range and place, or leave them to the studio. A person you liked can be saved and used again.</p></details>
   <details name="faq"><summary>What does the video look like?</summary><p>6, 10 or 20 seconds at 720p, tall, square or wide. It looks like a real iPhone video, on a tripod or in the hand.</p></details>
@@ -162,6 +185,5 @@
   <div><h3>Your data</h3><p>Your text and photos are saved on the computer that runs this studio and sent to OpenRouter and the AI models behind it.</p></div>
   <p class="watermark" aria-hidden="true">UGC VIDEO</p>
 </footer>
-<button type="button" id="pause" aria-pressed="false">Pause videos</button>
 </body>
 </html>

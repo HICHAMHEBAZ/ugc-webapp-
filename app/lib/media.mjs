@@ -22,12 +22,12 @@ export function openrouter(key, doFetch = fetch) {
         redirect: 'error',
       });
     } catch (e) {
-      throw Object.assign(new Error(`No answer from OpenRouter (${e.message}).`), { maybeBilled: true });
+      throw Object.assign(new Error(`No answer from the AI service (${e.message}).`), { maybeBilled: true });
     }
     const json = await res.json().catch(() => null);
     if (!res.ok || !json) {
       const clear = res.status >= 400 && res.status < 500 && res.status !== 408;
-      throw Object.assign(new Error(`OpenRouter ${res.status}: ${json?.error?.message ?? 'unreadable answer'}`), { maybeBilled: !clear });
+      throw Object.assign(new Error(`The AI service answered ${res.status}: ${json?.error?.message ?? 'unreadable answer'}`), { maybeBilled: !clear });
     }
     return json;
   }
@@ -37,12 +37,12 @@ export function openrouter(key, doFetch = fetch) {
     async sheet({ prompt, refs }) {
       const json = await call('/api/v1/images', { model: IMAGE_MODEL, prompt, aspect_ratio: '16:9', resolution: '1K', input_references: refs.map(ref) });
       const b64 = json.data?.[0]?.b64_json;
-      if (typeof b64 !== 'string' || !b64) throw Object.assign(new Error('OpenRouter returned no image.'), { maybeBilled: true });
+      if (typeof b64 !== 'string' || !b64) throw Object.assign(new Error('The AI service returned no image.'), { maybeBilled: true });
       return { bytes: Buffer.from(b64, 'base64'), cost: json.usage?.cost };
     },
     async submit({ prompt, refs, seconds, aspect = '9:16' }) {
       const json = await call('/api/v1/videos', { model: VIDEO_MODEL, prompt, duration: seconds, resolution: RESOLUTION, aspect_ratio: aspect, input_references: refs.map(ref) });
-      if (!json.id) throw Object.assign(new Error('OpenRouter accepted the request but gave no job id.'), { maybeBilled: true });
+      if (!json.id) throw Object.assign(new Error('The AI service accepted the request but gave no job id.'), { maybeBilled: true });
       return { remoteId: json.id, pollingUrl: json.polling_url ?? `/api/v1/videos/${encodeURIComponent(json.id)}` };
     },
     async poll(pollingUrl) {
