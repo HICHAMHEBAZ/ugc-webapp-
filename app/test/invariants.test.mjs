@@ -11,8 +11,7 @@ import { assemblePrompt } from '../lib/core.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { mkdtempSync, rmSync, readdirSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as core from '../lib/core.mjs';
 import { TYPES } from '../lib/types.mjs';
@@ -22,6 +21,7 @@ import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { createJev } from '../lib/jev.mjs';
 import { createApp } from '../server.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 // ---------- the video state machine, checked over every reachable state ----------
 test('every path: only a user submit starts a paid call, and "unknown" is never resent by itself', async () => {
@@ -141,7 +141,7 @@ const jpg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2,
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
 const brief = { type: 'jewelry', seconds: 8, product: { name: 'ring' }, photos: { product: [jpg] } };
 function setup({ submit, cap = 5 } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'ugc-'));
+  const dir = tempDir('ugc-');
   const sent = [];
   const media = {
     async sheet() { return { bytes: png, cost: 0.02 }; },
@@ -277,7 +277,7 @@ test('no video type skeleton has a hole in it', async () => {
 });
 
 test('a model photo is never sent to the image model', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ugc-'));
+  const dir = tempDir('ugc-');
   const drawn = [];
   const media = { async sheet(x) { drawn.push(x.refs.length); return { bytes: png, cost: 0.02 }; } };
   const studio = createStudio({ dir, agents: demoAgents, media });
@@ -381,7 +381,7 @@ test('no product photo, no job', async () => {
 });
 
 test('a refused script is retried once with the reasons, and the mistake is kept as a lesson', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ugc-'));
+  const dir = tempDir('ugc-');
   const asked = [];
   const agents = { ...demoAgents, async write(x) { asked.push(x.problems); const p = await demoAgents.write(x); return asked.length === 1 ? { ...p, scene: 'the chain is not worn' } : p; } };
   const studio = createStudio({ dir, agents, media: demoMedia });
@@ -428,7 +428,7 @@ test('a cleaned sheet prompt never names an absent object', async () => {
 });
 
 test('from a pasted description to the video request: what is sent matches what was approved', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ugc-'));
+  const dir = tempDir('ugc-');
   const calls = [];
   const doFetch = async (url, init) => {
     const body = init?.body ? JSON.parse(init.body) : null;
@@ -467,7 +467,7 @@ test('a sheet never draws the product, whoever asked for it', async () => {
 });
 
 test('a photo that does not show the product blocks payment', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ugc-'));
+  const dir = tempDir('ugc-');
   const agents = { ...demoAgents, async direct() { return { idea: 'i', photo_shows_product: false, unresolved: [] }; } };
   const paid = [];
   const studio = createStudio({ dir, agents, media: { ...demoMedia, async sheet() { paid.push(1); return demoMedia.sheet(); } } });
@@ -498,7 +498,7 @@ test('hands are only named for a person when the shot uses them', async () => {
 test('a ready-made character is used as is: nothing drawn, nothing paid', async () => {
   const drawn = [];
   const media = { demo: false, async sheet() { drawn.push(1); return { bytes: png, cost: 0.02 }; } };
-  const studio = createStudio({ dir: mkdtempSync(join(tmpdir(), 'ugc-')), agents: demoAgents, media, character: YELLI });
+  const studio = createStudio({ dir: tempDir('ugc-'), agents: demoAgents, media, character: YELLI });
   const job = studio.create({ description: 'silver hoop', photos: { product: [jpg] } });
   await studio.run(job.id);
   assert.equal(job.sheets.character.preset, true);

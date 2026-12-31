@@ -52,7 +52,7 @@ const retry = (problems) => (problems?.length ? `Your last answer was refused. F
 
 const URL = 'https://openrouter.ai/api/v1/chat/completions';
 
-const EXTRA = new Set(['parts', 'reaction', 'who']);
+const EXTRA = new Set(['parts', 'reaction', 'who', 'ambience']);
 
 /** What is wrong with an answer, or null. Lists that are too long are cut here rather than refused. */
 function misfit(value, schema) {
@@ -156,6 +156,7 @@ export function createAgents(key, doFetch = fetch) {
           photo_shows_product: { type: 'boolean' }, insight: str,
           options: { type: 'array', items: obj({ idea: str, line: str, tone: TONE, preset: pickOne(ways.map((p) => p.id)) }), minItems: 1, maxItems: 3 },
           ...(type.who === 'person' ? { reaction: { type: 'string', description: 'The one small honest reaction the person has at the end, under 12 words, for example: a brow lifts, then a small pleased smile' } } : {}),
+          ambience: { type: 'string', description: 'The background sounds of this exact place and moment, 2 or 3, under 15 words, for example: a kettle heating, a moped passing under the window' },
           ...(acts ? { use: { type: 'string', description: 'What the right hand does with this product in its one use, starting with a verb, under 14 words, for example: presses the garlic through it onto the board' } } : {}),
           ...(free ? { place: pickOne([...Object.keys(PLACES), 'other']), place_words: str } : {}),
           ...(job.direction ? { wish_changes_shots: { type: 'boolean', description: "true only when the shop's wish asks to SEE something that no preset shows" } } : {}),

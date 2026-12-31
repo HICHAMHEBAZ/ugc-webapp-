@@ -2,9 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import * as core from '../lib/core.mjs';
 import { TYPES } from '../lib/types.mjs';
 import { newPerson } from '../lib/persona.mjs';
@@ -14,10 +12,11 @@ import { demoMedia } from '../lib/media.mjs';
 import { TONES, presetsFor } from '../lib/presets.mjs';
 import { PLACES } from '../lib/places.mjs';
 import { createStudio } from '../lib/studio.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]);
 const photo = `data:image/png;base64,${png.toString('base64')}`;
-const temp = () => mkdtempSync(join(tmpdir(), 'ugc-rules-'));
+const temp = () => tempDir('ugc-rules-');
 const settle = () => new Promise((r) => setTimeout(r, 20));
 const words = (n, w = 'word') => Array.from({ length: n }, (_, i) => `${w}${i}`).join(' ');
 const jobOf = (o = {}) => ({

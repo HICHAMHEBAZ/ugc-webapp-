@@ -1,4 +1,5 @@
 // Pure rules. No I/O, so every invariant here can be tested exhaustively or by property.
+import { FEELINGS, breathLine, feelingLine, loudLine, backgroundSounds } from './sound.mjs';
 import { createHash } from 'node:crypto';
 import { TYPES } from './types.mjs';
 
@@ -53,10 +54,10 @@ const delivery = (job, seconds, line, shots) => {
   return [
     voiceOf(job),
     `TEMPO: the first word lands at ${from}s and the last one ends at ${to}s: ${words} words in ${cents(to - from)} seconds, like a yapper on Snapchat, very fast and casual, one sentence tumbling into the next.`,
-    shots > 1 ? `About ${Math.round(words / shots)} words fall in each shot and the voice runs straight across the cuts.` : '',
-    'The only gaps are quick audible breaths between two thoughts. The pitch jumps up on the key words and drops at the end of a thought, short words run together the way people really talk, and a smile is heard in the voice.',
+    shots > 1 ? `About ${Math.round(words / shots)} words fall in each shot and the voice carries on over the cuts.` : '',
+    'The pitch jumps up on the key words and drops at the end of a thought, and short words run together the way people really talk.',
     /moroc|maroc|dar[ie]?d?ji?a|مغرب|دارجة/i.test(language) ? 'Accent: a young Moroccan from Casablanca talking to a friend, everyday street Darija, never the accent of the news or of another Arab country.' : 'Accent: the everyday accent of a native speaker talking to a friend, never an announcer.',
-    "Recorded by the phone's own microphone at arm's length, with the sound of the room in it.",
+    "Recorded by the phone's own microphone at arm's length, with every breath and the sound of the room in it.",
   ].filter(Boolean).join(' ');
 };
 /** Longest spoken text kept, in characters: a 20 second line has twice the words of a 10 second one. */
@@ -175,6 +176,14 @@ function sizeLine(size, hidden) {
     if (next.length <= 200) out = next;
   }
   return out;
+}
+
+// Never behind the voice: talk, music, a silent room, the film crew. Nor anything the gates below would refuse.
+const UNHEARD = /\b(music|radio|songs?|sing\w*|speech|voices?|talk\w*|speak\w*|tv|television|quiet|silen\w*|phone|camera|lens|wall|no|not|without|undefined|null|nan)\b|reference image|\d/i;
+/** What was said about this video's background, one sound at a time, with everything unusable left out. */
+function heardSounds(job, text) {
+  return soundLine(String(text ?? '').replace(/[^\p{L}\p{M}\p{N} ,.;:'-]/gu, ' '), '').split(', ')
+    .filter((c) => /\p{L}{3}/u.test(c) && c.length <= 70 && !UNHEARD.test(c) && !FILM.test(c) && !riskyWords(c, ownWords(job), isCare(job)));
 }
 
 /** The code states the room, the speech and the music once; the writer's copies of them are removed. */
@@ -330,7 +339,11 @@ function build(job, plan, share) {
   const sfx = multi && planned.length === beats.length && planned.every((x) => soundLine(x.sfx, ''))
     ? planned.map((x, i) => `Shot ${i + 1}: ${soundLine(x.sfx, '')}.`).join(' ')
     : `${soundLine(planned.map((x) => x.sfx).filter(Boolean).join(', ') || plan.sound)}.`;
-  const ambient = soundLine(job.scenes?.ambient || plan.ambient, '');
+  // The shop's wish first, then the director's ear for this video, and the list of its place behind both.
+  const said0 = [job.scenes?.ambient, job.direct?.ambience, plan.ambient].map((text) => heardSounds(job, text)).find((list) => list.length) ?? [];
+  const sounds = backgroundSounds({ said: said0, place: plan.place ?? job.place ?? job.direct?.place, outdoors, seed: job.id ?? job.product.name });
+  const tone = [job.line?.tone, job.direct?.tone].find((t) => Object.hasOwn(FEELINGS, t ?? '')) ?? 'excited';
+  const shotsHeard = multi ? beats.length : 1;
   const speaker = type.who === 'person' ? 'The person says' : `Off camera, ${type.who === 'hands' ? 'the person whose hands these are' : 'the person holding the phone'} says`;
   const said = line ? splitSaid(line, times) : [];
   const cast = job.type === 'clothing_tryon' ? TRY_ON : type.who === 'hands' && mode === 'handheld' && plan.pattern ? ONE_HAND : WHO[type.who];
@@ -357,11 +370,16 @@ function build(job, plan, share) {
     'SHOTS:',
     ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${multi ? `SHOT ${i + 1}. ` : ''}${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750 * share)}${said[i] ? ` Says: "${said[i]}"` : ''}`),
     ...(human.length ? ['HUMAN DETAILS:', ...human] : []),
-    `AMBIENT: phone microphone, ${outdoors ? 'open air' : 'quiet room'}${ambient ? `, ${ambient}, low under the voice from the first frame to the last${multi ? ' and across the cuts' : ''}` : ''}. No music.`,
+    `AMBIENT: phone microphone, ${outdoors ? 'open air' : 'lived-in room'}, ${sounds.join(', ')}, heard from the first frame to the last${multi ? ' and across the cuts' : ''}, in every breath and pause, never dead silence, quieter than the voice. No music.`,
     `SFX: ${sfx} Each sound lands exactly when the action is seen, close and dry, quieter than the voice.`,
-    line ? `VOICE: ${speaker} only the quoted words of the shots, in ${clip(job.product.language, 60)}, in order, once each, as one unbroken sentence that carries across the cuts. ${mouth} ${delivery(job, seconds, line, multi ? beats.length : 1)}` : 'VOICE: none.',
+    line ? `VOICE: ${speaker} only the quoted words of the shots, in ${clip(job.product.language, 60)}, in order, once each, as one flow that carries across the cuts. ${mouth} ${delivery(job, seconds, line, shotsHeard)}` : 'VOICE: none.',
+    ...(line ? [
+      `BREATHS: ${breathLine(multi ? times.slice(1).map(([at]) => at) : [])}`,
+      `FEELING: ${feelingLine(FEELINGS[tone], shotsHeard)}`,
+      `LOUDNESS: ${loudLine(FEELINGS[tone], shotsHeard)}`,
+    ] : []),
     `LOCKS: the same product shape, colour and parts${type.who === 'none' ? '' : type.who === 'hands' ? ', the same hands' : ', the same face, hair and clothes'}, the same room and the same light from the first frame to the last.`,
-    `AVOID: ${type.who === 'none' ? 'extra products' : 'extra hands or products'}, a product that changes shape or colour, objects that float or jump${type.who === 'person' ? ', a face that changes between shots, airbrushed skin, exaggerated acting' : ''}.`,
+    `AVOID: ${type.who === 'none' ? 'extra products' : 'extra hands or products'}, a product that changes shape or colour, objects that float or jump${type.who === 'person' ? ', a face that changes between shots, airbrushed skin, stiff or theatrical acting' : ''}, a flat read at one volume, dead silence behind the voice.`,
     END,
   ].join('\n');
 }
@@ -448,7 +466,12 @@ export function unreal(job, prompt) {
   if (type.who !== 'none') need(part('BEHAVIOUR').length >= 200, `how the ${type.who === 'person' ? 'person moves' : 'hands move'}`);
   need(part('PRODUCT MOVEMENT').length >= 100, 'how the product moves');
   need(/iPhone/.test(part('LOOK')) && part('CAMERA').length >= 60, 'how it is filmed');
-  need(/(quiet room|open air),? (?!No music)\p{L}/u.test(part('AMBIENT')), 'what the room sounds like');
+  need(/(lived-in room|open air), [^,]+, [^,]+,.*never dead silence/.test(part('AMBIENT')), 'what the room sounds like');
+  if (type.spoken) {
+    need(/breath in before the first word/.test(part('BREATHS')), 'where the speaker breathes');
+    need(part('FEELING').length >= 150, 'what the voice feels as it goes');
+    need(/\bloud\b/.test(part('LOUDNESS')) && /\bsoft\b/.test(part('LOUDNESS')), 'where the voice gets loud and soft');
+  }
   const shots = lines.filter((l) => /^[\d.]+s to [\d.]+s: SHOT \d/.test(l)).length;
   need(part('SFX').length >= 60 && (shots < 2 || (part('SFX').match(/Shot \d:/g) ?? []).length >= shots), 'the sound of each action');
   return out;

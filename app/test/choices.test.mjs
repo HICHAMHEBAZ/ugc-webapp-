@@ -1,19 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { newPerson, CHOICES, cleanChoices, refuseNote } from '../lib/persona.mjs';
 import { riskyWords, lintSheet, assemblePrompt } from '../lib/core.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const any = (k) => fc.option(fc.constantFrom(...Object.keys(CHOICES[k])), { nil: undefined });
 const choices = fc.record({ sex: any('sex'), age: any('age'), skin: any('skin'), head: any('head'), outfit: any('outfit'), nails: any('nails') });
 const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]).toString('base64')}`;
-const studioIn = (extra = {}) => createStudio({ dir: mkdtempSync(join(tmpdir(), 'pick-')), agents: demoAgents, media: demoMedia, persona: newPerson, ...extra });
+const studioIn = (extra = {}) => createStudio({ dir: tempDir('pick-'), agents: demoAgents, media: demoMedia, persona: newPerson, ...extra });
 const mug = { type: 'talking_creator', description: 'A blue mug', product: { name: 'mug' }, photos: { product: [png] } };
 
 test('whatever is chosen is what is drawn, and the prompt passes the sheet rules', async () => {

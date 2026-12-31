@@ -273,7 +273,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const { line: _, ...chosen } = concepts[at] ?? { idea: '', tone: 'excited', pattern: ways[0] };
     job.direct = {
       status: 'ready', ...chosen, concepts, insight: text(plan.insight, 300), ideaBy: by === 'Jev' ? 'Jev' : null, patternBy: concepts.length ? 'the director' : null, tried: [chosen.pattern],
-      use: text(plan.use, 160), reaction: text(plan.reaction, 100), place: Object.hasOwn(PLACES, plan.place) ? plan.place : null, setting: Object.hasOwn(PLACES, plan.place) ? PLACES[plan.place].label : text(plan.place_words, 200),
+      use: text(plan.use, 160), reaction: text(plan.reaction, 100), ambience: text(plan.ambience, 160), place: Object.hasOwn(PLACES, plan.place) ? plan.place : null, setting: Object.hasOwn(PLACES, plan.place) ? PLACES[plan.place].label : text(plan.place_words, 200),
       wishChangesShots: plan.wish_changes_shots === true,
       photoUnusable: plan.photo_shows_product === false,
       unresolved: [...gaps, ...(Array.isArray(plan.unresolved) ? plan.unresolved.slice(0, 5) : [])].map((g) => text(g, 160)).filter(Boolean),
@@ -385,6 +385,8 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
           const made = newPlace({ place: job.place ?? job.direct.place, type: job.type, words });
           ({ layout, prompt: description } = made);
           prompt = `${made.prompt} ${core.PHOTO_LOOK}`;
+          // What the director heard belongs to its place: in another place the list of that place is used.
+          if (job.direct?.place && job.place && job.place !== job.direct.place) delete job.direct.ambience;
           job.direct && (job.direct.place = job.place ?? job.direct.place);
         } else {
           ({ prompt, layout, who: short } = await ask([]));
@@ -633,7 +635,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
           // Nothing passed: the least bad line goes in with its problems shown, for the shop to correct.
           const spare = spoken && !job.line && !plan.spoken_line ? [...(job.lines?.options ?? [])].filter((o) => o.line).sort((a, b) => a.problems.length - b.problems.length)[0] : null;
           if (spare) plan.spoken_line = spare.line;
-          if (plan.shots) job.scenes = { changed: job.scenes?.changed === true, ambient: job.scenes?.changed ? job.scenes.ambient : PLACES[job.place ?? job.direct?.place]?.sound ?? '', shots: plan.shots };
+          if (plan.shots) job.scenes = { changed: job.scenes?.changed === true, ambient: job.scenes?.changed ? job.scenes.ambient : '', shots: plan.shots };
           // Code gives the same plan for the same choices, so asking it again would change nothing.
           if (best && isDeepStrictEqual(plan, best.plan)) break;
           const draft = { plan, prompt: core.assemblePrompt({ job, plan }) };

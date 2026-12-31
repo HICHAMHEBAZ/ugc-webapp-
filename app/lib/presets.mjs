@@ -200,7 +200,8 @@ export function presetPlan(job, { changed = null } = {}) {
   const outdoors = /\b(street|outdoors?|terrace|rooftop|balcony|garden|market|park|beach|courtyard|patio)\b/i.exec([job.notes?.environment, d.setting, job.photos?.environment?.length ? job.sheets?.environment?.prompt?.slice(0, 150) : ''].filter(Boolean).join(' '))?.[0];
   return {
     pattern: preset.id,
-    ambient: outdoors ? 'light wind and faint voices far away' : (PLACES[job.place ?? d.place] ?? PLACES[usualPlace(job.type)]).sound,
+    // The room whose sounds are heard, when the shop or the director named none.
+    place: [job.place, d.place].find((p) => Object.hasOwn(PLACES, p ?? '')) ?? usualPlace(job.type),
     shots,
     scene: `${person ? `One adult talks to ${tripod || FULL.has(job.type) ? 'the phone' : 'their own phone'} in the place of ${where} and shows ${product}` : who === 'hands' ? `Someone films ${product} at the place of ${where} while they talk` : `${product[0].toUpperCase()}${product.slice(1)} stands at the place of ${where} while the person filming talks about it`}. ${outdoors ? `It is outdoors, a ${outdoors.toLowerCase()}. ` : ''}It is an ordinary moment of the day in a lived-in place, and the product is in the picture from the first frame. It looks like a quick story sent to friends, with a few everyday things around.`,
     layout: room(job, where),

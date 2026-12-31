@@ -1,12 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
 import { merge, SEED, MAX_LESSONS, workerOf } from '../lib/lessons.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64');
 const options = [{ line: 'Discover the ultimate serum today.', how: 'bright' }, { line: 'My nose shines by noon, every single day. You know that look? This one cuts the oil, and it lives right by the sink all day.', how: 'flat, at the mirror' }, { line: 'Shiny again before lunch? Yeah. This one takes down the oil, that is the whole point of this little bottle, nothing fancy at all, really.', how: 'a sigh' }];
@@ -19,7 +17,7 @@ async function make({ jev = null, lineAnswer = options } = {}) {
     async lines(input) { asked.push(input); return { options: structuredClone(lineAnswer) }; },
     async write(input) { return { ...(await demoAgents.write(input)), spoken_line: 'Something else the writer made up.' }; },
   };
-  const studio = createStudio({ dir: mkdtempSync(join(tmpdir(), 'lines-')), agents, media: demoMedia, jev });
+  const studio = createStudio({ dir: tempDir('lines-'), agents, media: demoMedia, jev });
   const job = studio.create({ type: 'talking_creator', description: 'Serum that reduces excess oil.', photos: { product: [png] }, seconds: 10 });
   await studio.run(job.id);
   const out = studio.get(job.id);

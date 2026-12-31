@@ -3,15 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rmSync } from 'node:fs';
 import * as core from '../lib/core.mjs';
 import { TYPES } from '../lib/types.mjs';
 import { presetPlan } from '../lib/presets.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { createAgents, demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const job = (over = {}, product = {}) => {
   const type = over.type ?? 'jewelry';
@@ -156,7 +155,7 @@ test('without people there is no behaviour or face, and hands alone have no face
 
 const jpg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0, 1]).toString('base64')}`;
 async function scripted(write, input = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'ugc-'));
+  const dir = tempDir('ugc-');
   const studio = createStudio({ dir, agents: { ...demoAgents, wantsDetail: true, write }, media: demoMedia });
   const made = studio.create({ description: 'silver pendant necklace', seconds: 4, photos: { product: [jpg] }, ...input });
   await studio.run(made.id);

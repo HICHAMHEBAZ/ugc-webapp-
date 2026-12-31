@@ -3,12 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
 import * as core from '../lib/core.mjs';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rmSync } from 'node:fs';
 import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const job = (over = {}) => ({
   type: 'jewelry', seconds: 4, aspect: '9:16',
@@ -37,14 +36,15 @@ test('the sound lines say each thing once, whatever the writer repeats', async (
   await fc.assert(fc.property(fc.array(bit, { maxLength: 8 }), (bits) => {
     const prompt = core.assemblePrompt({ job: job({ scenes: { ambient: bits.join(' '), shots: [] } }), plan: plan({ sound: bits.join(' ') }) });
     // The code's own words about how loud the sounds are, after what the writer gave.
-    const given = (key) => line(prompt, key).replace(/, low under the voice from the first frame to the last( and across the cuts)?/, '').replace(' Each sound lands exactly when the action is seen, close and dry, quieter than the voice.', '');
+    const given = (key) => line(prompt, key).replace(/, heard from the first frame to the last( and across the cuts)?, in every breath and pause, never dead silence, quieter than the voice/, '').replace(' Each sound lands exactly when the action is seen, close and dry, quieter than the voice.', '');
     for (const out of [given('AMBIENT'), given('SFX')]) {
       assert.ok(out, prompt);
       assert.ok(!/speech|voice|room tone/i.test(out), out);
       assert.ok(!/[,;:]\s*[.,;:]|\.\./.test(out), out);
       assert.ok(!/\b(with|and)\./.test(out), out);
     }
-    assert.equal(line(prompt, 'AMBIENT').match(/quiet room/gi).length, 1);
+    assert.equal(line(prompt, 'AMBIENT').match(/lived-in room/gi).length, 1);
+    assert.ok(!/\bquiet\b|room tone/i.test(line(prompt, 'AMBIENT')), line(prompt, 'AMBIENT'));
     assert.equal(line(prompt, 'AMBIENT').match(/no music/gi).length, 1);
     assert.ok(!/quiet room/i.test(line(prompt, 'SFX')));
   }));
@@ -115,7 +115,7 @@ test('thin fields are named, detailed ones pass', async () => {
 
 const jpg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0, 1]).toString('base64')}`;
 async function scripted(write) {
-  const dir = mkdtempSync(join(tmpdir(), 'ugc-'));
+  const dir = tempDir('ugc-');
   const studio = createStudio({ dir, agents: { ...demoAgents, wantsDetail: true, write }, media: demoMedia });
   const made = studio.create({ description: 'silver pendant necklace', seconds: 4, photos: { product: [jpg] } });
   await studio.run(made.id);

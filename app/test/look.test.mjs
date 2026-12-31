@@ -2,9 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import * as core from '../lib/core.mjs';
 import { TYPES } from '../lib/types.mjs';
 import { createStudio } from '../lib/studio.mjs';
@@ -12,6 +9,7 @@ import { demoAgents } from '../lib/agents.mjs';
 import { CHARTERS, compile } from '../lib/charters.mjs';
 import { demoMedia } from '../lib/media.mjs';
 import { newPerson } from '../lib/persona.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]).toString('base64')}`;
 const types = Object.keys(TYPES);
@@ -27,7 +25,7 @@ const planOf = (type, over = {}) => {
 /** Without a choice, formats that need both hands or the whole body put the phone on a stand. */
 const usual = (type) => (['talking_creator', 'hands_only', 'home_demo', 'food_taste'].includes(type) ? 'handheld' : 'tripod');
 const lineOf = (prompt, start) => prompt.split('\n').filter((l) => l.startsWith(start));
-const studioWith = (o = {}) => createStudio({ dir: mkdtempSync(join(tmpdir(), 'look-')), agents: { ...demoAgents, ...o.agents }, media: demoMedia, ...(o.persona ? { persona: o.persona } : {}), ...(o.jev ? { jev: o.jev } : {}) });
+const studioWith = (o = {}) => createStudio({ dir: tempDir('look-'), agents: { ...demoAgents, ...o.agents }, media: demoMedia, ...(o.persona ? { persona: o.persona } : {}), ...(o.jev ? { jev: o.jev } : {}) });
 const order = (o = {}) => ({ type: 'jewelry', description: 'A silver necklace', product: { name: 'necklace' }, photos: { product: [png] }, ...o });
 
 test('every script states one look and one way of holding the phone, and passes its own gate', async () => {
@@ -94,7 +92,7 @@ test('the camera chosen on the form reaches the script, and only known values ar
 test('every picture is asked for as a plain, evenly lit iPhone photo', async () => {
   for (const type of types) {
     const drawn = [];
-    const studio = createStudio({ dir: mkdtempSync(join(tmpdir(), 'look-')), agents: demoAgents, persona: newPerson, media: { ...demoMedia, sheet: async (a) => { drawn.push(a.prompt); return demoMedia.sheet(a); } } });
+    const studio = createStudio({ dir: tempDir('look-'), agents: demoAgents, persona: newPerson, media: { ...demoMedia, sheet: async (a) => { drawn.push(a.prompt); return demoMedia.sheet(a); } } });
     // The app's own words must not be refused because the product is a phone case.
     const job = studio.create(order({ type, product: { name: 'iPhone case' }, description: 'iPhone case' }));
     await studio.run(job.id);

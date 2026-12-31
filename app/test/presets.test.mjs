@@ -101,18 +101,18 @@ test('every place is drawn empty, passes the sheet rules and never names the pro
   }
 });
 
-test('every type says its tempo, voice, face, body, room sound and action sounds, so the video model guesses none', () => {
+test('every type says its tempo, voice, face, body, breaths, feeling, loudness, room sound and action sounds, so the video model guesses none', () => {
   const said = 'Look at this one right here.';
   for (const [job, p] of jobs()) {
     const { prompt } = build(job), who = TYPES[job.type].who, at = `${p.id} ${job.filming} ${job.seconds}s`;
     const line = (name) => prompt.split('\n').find((l) => l.startsWith(`${name}:`)) ?? '';
     assert.match(line('VOICE'), new RegExp(`${core.wordCount(said)} words in .* seconds.*Accent:.*phone's own microphone`), at);
-    assert.match(line('AMBIENT'), /(quiet room|open air), \p{L}+.*under the voice/u, at);
+    assert.match(line('AMBIENT'), /(lived-in room|open air), \p{L}+.*never dead silence, quieter than the voice/u, at);
     if (core.isMultiShot(job.seconds)) assert.match(line('SFX'), /Shot 1: .+ Shot 2: .+ Shot 3: .+/, at);
     if (who === 'person') { assert.match(line('FACE AND EXPRESSION'), /Lips?.*teeth/i, at); assert.ok(line('BEHAVIOUR').length > 350, at); }
     assert.deepEqual(core.unreal(job, prompt), [], at);
     // Each part is guarded: without it the script cannot be paid for.
-    for (const name of ['AMBIENT', 'SFX', 'PRODUCT MOVEMENT', ...(who === 'none' ? [] : ['BEHAVIOUR']), ...(who === 'person' ? ['FACE AND EXPRESSION'] : [])]) {
+    for (const name of ['AMBIENT', 'SFX', 'BREATHS', 'FEELING', 'LOUDNESS', 'PRODUCT MOVEMENT', ...(who === 'none' ? [] : ['BEHAVIOUR']), ...(who === 'person' ? ['FACE AND EXPRESSION'] : [])]) {
       assert.equal(core.unreal(job, prompt.replace(line(name), `${name}: natural`)).length, 1, `${at} ${name}`);
     }
   }

@@ -2,8 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { mkdtempSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { refuseNote } from '../lib/persona.mjs';
 import { parseCap, assemblePrompt, MAX_PROMPT, riskyWords } from '../lib/core.mjs';
@@ -12,10 +11,11 @@ import { createStudio } from '../lib/studio.mjs';
 import { cloudAt, fakeSupabase } from './support/fake-db.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]).toString('base64')}`;
 const mug = { type: 'talking_creator', description: 'A blue mug', product: { name: 'mug' }, photos: { product: [png] } };
-const fresh = () => mkdtempSync(join(tmpdir(), 'audit-'));
+const fresh = () => tempDir('audit-');
 const studioIn = (extra = {}, dir = fresh()) => createStudio({ dir, agents: demoAgents, media: demoMedia, ...extra });
 const slow = (ms) => new Promise((r) => setTimeout(r, ms));
 

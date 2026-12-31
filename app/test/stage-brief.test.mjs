@@ -3,15 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { createStudio } from '../lib/studio.mjs';
 import { createAgents } from '../lib/agents.mjs';
 import { createJev } from '../lib/jev.mjs';
 import { demoMedia } from '../lib/media.mjs';
 import { presetsFor } from '../lib/presets.mjs';
 import * as lessons from '../lib/lessons.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]).toString('base64')}`;
 const SAID = 'You see this necklace right here, I wear it every single day with everything, look how it sits, honestly I just never take it off.';
@@ -46,7 +44,7 @@ function rig({ concepts = [KITCHEN], noul = () => 0.01, violations, learnt = () 
     }[worker]();
     return reply({ choices: [{ message: { content: JSON.stringify(answer) } }] });
   };
-  const studio = createStudio({ dir: mkdtempSync(join(tmpdir(), 'stage-')), agents: createAgents('test-key', fake), jev: useJev ? createJev('test-key', fake) : null, media: demoMedia });
+  const studio = createStudio({ dir: tempDir('stage-'), agents: createAgents('test-key', fake), jev: useJev ? createJev('test-key', fake) : null, media: demoMedia });
   const last = (worker) => sent.filter((s) => s.worker === worker).at(-1);
   return { studio, sent, last };
 }

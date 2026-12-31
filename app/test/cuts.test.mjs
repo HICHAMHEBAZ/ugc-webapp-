@@ -1,14 +1,13 @@
 // One order gives three scripts: 6, 10 and 20 seconds. The shop films the one it chooses.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rmSync } from 'node:fs';
 import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
 import * as core from '../lib/core.mjs';
 import { presetPlan } from '../lib/presets.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const png = `data:image/png;base64,${Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64')}`;
 const order = (o = {}) => ({ type: 'talking_creator', description: 'A clay cup.', product: { name: 'clay cup' }, photos: { product: [png] }, ...o });
@@ -17,7 +16,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const say = (seconds, tag = 'w') => Array.from({ length: core.spokenLimit(seconds) }, (_, i) => `${tag}${'abcdefghij'[i % 10]}${'abcdefghij'[Math.floor(i / 10)]}`).join(' ');
 const lines = async ({ job }) => ({ options: [{ line: say(job.seconds), tone: 'excited' }, { line: say(job.seconds, 'z'), tone: 'warm' }] });
 async function made(t, { agents = {}, input = {}, media = demoMedia } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'cuts-'));
+  const dir = tempDir('cuts-');
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const open = () => createStudio({ dir, agents: { ...demoAgents, lines, ...agents }, media, pollMs: 1, maxPolls: 3 });
   const studio = open(), job = studio.create(order(input));

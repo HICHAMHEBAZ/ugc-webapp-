@@ -1,16 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rmSync } from 'node:fs';
 import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const PHOTO = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]).toString('base64')}`;
 
 test('a removed video leaves the list, stays removed after a restart, and can be put back', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'ugc-hide-'));
+  const dir = tempDir('ugc-hide-');
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const open = () => createStudio({ dir, agents: demoAgents, media: demoMedia });
   const studio = open();

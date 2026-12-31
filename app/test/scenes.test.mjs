@@ -1,14 +1,12 @@
 // Every video speaks, clips of 6 s or more have a hook, an insert and a close, and the shot plan reaches the script.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import * as core from '../lib/core.mjs';
 import { TYPES } from '../lib/types.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64');
 const LINE = 'You know that shiny look by noon, this one cuts it, and it stays right by the sink so you just grab it.';
@@ -17,7 +15,7 @@ const shots = [{ framing: 'selfie at arm length', action: 'holds it by the cheek
 async function scripted({ type = 'talking_creator', seconds = 10, scenes = async () => ({ ambient: 'birds outside', shots: structuredClone(shots) }), agents = {} } = {}) {
   const asked = [];
   const studio = createStudio({
-    dir: mkdtempSync(join(tmpdir(), 'scenes-')), media: demoMedia,
+    dir: tempDir('scenes-'), media: demoMedia,
     agents: { ...demoAgents, scenes, async direct() { return { options: [{ idea: 'by the sink', line: LINE, tone: 'excited', preset: '' }], place: 'bathroom', wish_changes_shots: true, unresolved: [] }; }, async write(x) { asked.push(x); return { ...(await demoAgents.write(x)), spoken_line: LINE }; }, ...agents },
   });
   const job = studio.create({ type, seconds, description: 'A serum that cuts oil.', product: { name: 'serum' }, photos: { product: [png] } });
@@ -29,7 +27,7 @@ test('every type is spoken, and its script carries ambient sound, effects and th
   for (const type of Object.keys(TYPES)) {
     const { job } = await scripted({ type });
     const p = job.script.prompt;
-    assert.match(p, /^AMBIENT: phone microphone, quiet room, birds outside, low under the voice from the first frame to the last and across the cuts\. No music\.$/m, type);
+    assert.match(p, /^AMBIENT: phone microphone, lived-in room, birds outside, [^,]+, heard from the first frame to the last and across the cuts, in every breath and pause, never dead silence, quieter than the voice\. No music\.$/m, type);
     assert.match(p, /^SFX: Shot 1: a soft cap click\. Shot 2: glass tapping a nail\. Shot 3: cloth rustle\. Each sound lands/m, type);
     assert.equal(core.spokenIn(p), LINE, type);
     assert.match(p, TYPES[type].who === 'person' ? /^VOICE: The person says/m : /^VOICE: Off camera, .*No face or mouth/m, type);

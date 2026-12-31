@@ -2,8 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as core from '../lib/core.mjs';
 import { createStudio } from '../lib/studio.mjs';
@@ -13,10 +12,11 @@ import { cloudAt, fakeSupabase } from './support/fake-db.mjs';
 import { createAgents, demoAgents } from '../lib/agents.mjs';
 import { refuseNote, showsChild } from '../lib/persona.mjs';
 import { openrouter } from '../lib/media.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]);
 const photo = `data:image/png;base64,${png.toString('base64')}`;
-const temp = () => mkdtempSync(join(tmpdir(), 'ugc-bugs-'));
+const temp = () => tempDir('ugc-bugs-');
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const fakeMedia = (o = {}) => ({
   sheet: async () => ({ bytes: png, cost: 0.02 }), submit: async () => ({ remoteId: '1', pollingUrl: '/v' }),

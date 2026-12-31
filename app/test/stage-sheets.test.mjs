@@ -3,14 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { newPerson, refuseNote } from '../lib/persona.mjs';
 import { lintSheet, cleanSheet, productWords, referenceMap } from '../lib/core.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { createAgents, demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]).toString('base64')}`;
 const last = (list) => list[list.length - 1];
@@ -26,7 +24,7 @@ async function drive(input, { sheet, direct, persona = newPerson } = {}) {
     async write(a) { seen.writer = a; return demoAgents.write(a); },
   };
   const media = { ...demoMedia, async sheet(a) { seen.images.push(a); return demoMedia.sheet(a); } };
-  const studio = createStudio({ dir: mkdtempSync(join(tmpdir(), 'sheets-')), agents, media, persona });
+  const studio = createStudio({ dir: tempDir('sheets-'), agents, media, persona });
   const job = studio.create({ type: 'jewelry', description: 'A silver necklace', product: { name: 'necklace' }, photos: { product: [png] }, ...input });
   await studio.run(job.id);
   return { job, ...seen };

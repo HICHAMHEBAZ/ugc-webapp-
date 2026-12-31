@@ -2,8 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as core from '../lib/core.mjs';
 import { createStudio } from '../lib/studio.mjs';
@@ -11,9 +10,10 @@ import { createApp } from '../server.mjs';
 import { createAccess } from '../lib/access.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const photo = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]).toString('base64')}`;
-const temp = () => mkdtempSync(join(tmpdir(), 'changes-'));
+const temp = () => tempDir('changes-');
 const LINES = ['My tea stays warm in this cup all morning long, I swear, every day', 'This cup keeps the tea warm while I work all day, look at it', 'You see this cup right here, my bread and tea every single morning'];
 const IDEAS = ['A cup beside the tea', 'A cup on the desk', 'A cup by the bread'].map((idea, i) => ({ idea, line: LINES[i], tone: ['excited', 'teasing', 'confiding'][i], preset: 'x' }));
 

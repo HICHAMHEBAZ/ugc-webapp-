@@ -1,14 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { FORMAL, checkDarija, isDarija, DARIJA_WRITER, spell, breathe, tidyEnd, careWords } from '../lib/darija.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import * as core from '../lib/core.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const good = 'شوف هاد الحاجة مزيانة.';
 const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]).toString('base64')}`;
@@ -43,7 +41,7 @@ async function scriptWith(lines, over = {}) {
     seen.push(input.problems);
     return { ...(await demoAgents.write(input)), spoken_line: lines[Math.min(i++, lines.length - 1)] };
   } };
-  const studio = createStudio({ dir: mkdtempSync(join(tmpdir(), 'dar-')), agents, media: demoMedia });
+  const studio = createStudio({ dir: tempDir('dar-'), agents, media: demoMedia });
   const job = studio.create({ type: 'talking_creator', seconds: 4, description: 'A blue mug', photos: { product: [png] }, product: { name: 'mug', language: 'Moroccan Darija' }, ...over });
   await studio.run(job.id);
   return { script: job.script, seen, studio, job };

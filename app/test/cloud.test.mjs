@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { CHUNK } from '../lib/cloud.mjs';
 import { cloudAt, fakeSupabase } from './support/fake-db.mjs';
+import { tempDir } from './support/tmp.mjs';
 
-const fresh = () => mkdtempSync(join(tmpdir(), 'cloud-'));
+const fresh = () => tempDir('cloud-');
 const write = (dir, path, bytes) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), bytes); };
 
 test('whatever is on disk comes back byte for byte on an empty disk', async () => {

@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createAccess, addKey, parseKeys, hostedKeys } from '../lib/access.mjs';
 import { request } from 'node:http';
@@ -10,9 +9,10 @@ import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
 import { videoPrice, sheetPrice } from '../lib/core.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 test('nothing of the studio is served without a key, and one key cannot read another key\'s job', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'gate-'));
+  const dir = tempDir('gate-');
   const file = join(dir, 'keys.json');
   const one = addKey(file, 'One'), two = addKey(file, 'Two');
   assert.ok(!readFileSync(file, 'utf8').includes(one), 'only hashes are stored');
@@ -55,7 +55,7 @@ test('wrong keys are slowed down', async () => {
 });
 
 test('the landing page and its files are public, and its prices are the real ones', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'gate-'));
+  const dir = tempDir('gate-');
   const studio = createStudio({ dir, agents: demoAgents, media: demoMedia });
   const app = createApp({ studio, demo: 'all', access: createAccess({ file: join(dir, 'keys.json') }) });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
@@ -69,7 +69,7 @@ test('the landing page and its files are public, and its prices are the real one
 });
 
 test('a one-video code is used up once, stays used after a restart, and the admin key never runs out', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'keys.json');
+  const file = join(tempDir('gate-'), 'keys.json');
   addKey(file, 'Admin');
   addKey(file, 'Code 1', 1);
   const access = createAccess({ file });
@@ -82,7 +82,7 @@ test('a one-video code is used up once, stays used after a restart, and the admi
 });
 
 test('hosted: the secret holds the keys, another host name works, the cookie survives a frame, other sites stay out', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'gate-'));
+  const dir = tempDir('gate-');
   const file = join(dir, 'keys.json');
   const admin = addKey(file, 'Admin'), code = addKey(file, 'Code 1', 1);
   const listed = parseKeys(readFileSync(file, 'utf8'));
@@ -115,7 +115,7 @@ test('the key list that goes to GitHub matches the local one', (t) => {
 });
 
 test('a wrong or old ACCESS_KEYS secret never shuts out the admin key', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'gate-')), file = join(dir, 'keys.json'), stale = join(dir, 'old.json');
+  const dir = tempDir('gate-'), file = join(dir, 'keys.json'), stale = join(dir, 'old.json');
   const admin = addKey(file, 'Admin 2');
   addKey(stale, 'Shop');
   const shared = readFileSync(file, 'utf8'), warned = [];
@@ -129,7 +129,7 @@ test('a wrong or old ACCESS_KEYS secret never shuts out the admin key', () => {
 });
 
 test('a key copied with its label or quotes is still recognised, and a longer one is not', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'keys.json');
+  const file = join(tempDir('gate-'), 'keys.json');
   const key = addKey(file, 'Admin 2'), access = createAccess({ file });
   for (const typed of [key, ` ${key}\n`, `Admin 2 (no limit): ${key}`, `"${key}"`]) assert.equal(access.enter(typed).name, 'Admin 2');
   for (const typed of [`${key}x`, key.slice(0, -1), 'Admin 2', '']) assert.throws(() => access.enter(typed), { status: 401 });
