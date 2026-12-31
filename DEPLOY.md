@@ -14,7 +14,7 @@ After publishing, the logs should say `Database: N files restored.` (0 the first
 
 1. Use the key in `app/data/my-keys.txt` ("Admin 2"). The ones in `app/data/backup` are retired.
 2. In AI Studio, Settings, Secrets: keep only `DB_SECRET`, whose value is in `app/data/ai-studio-secrets.txt` (the part after `=`).
-3. Pull the latest commit in the GitHub tab, then publish again. Secrets and code are read when the app starts.
+3. Publish again: that also brings in the latest commit. Secrets and code are read when the app starts.
 
 "That key is not recognised": points 1 and 3. The page does not open at all: point 2, and the log says `wrong database secret`.
 
@@ -34,7 +34,15 @@ Edit `app/data/studio-secrets.txt` on your computer, run `npm run set-secrets` i
 
 ## Updating a published app
 
-Do not import the repository again. Open the app you already published, go to the settings gear, GitHub tab, pull the new commits, then press Publish again. If it says "Both Changed", AI Studio's copy was edited there: read the differences before choosing, because one side will be overwritten.
+The app is https://easyugc.ai.studio. AI Studio cannot pull into an app it already has, so the app fetches the code itself: its build script runs `pull.mjs`, which on every publish downloads `main` from GitHub and replaces `app/`. Do not import the repository again, and never force push from AI Studio.
+
+1. Push to `main`.
+2. In AI Studio, open the app, Publish tab: Republish, Continue with free URL, Publish your app.
+3. Open https://easyugc.ai.studio/tokens.css: the last line names the commit that is live. The Publish panel can keep showing the old date.
+
+A push made by Claude on the main PC does steps 2 and 3 by itself, through a hook there (`.claude/hooks/after-push.mjs`, not in git). After a push from anywhere else, do them by hand.
+
+Code edited inside AI Studio's `app/` is replaced at the next publish: make changes here. `pull.mjs` replaces only `app/`; a change to `pull.mjs` or the root `package.json` has to be made in AI Studio too.
 
 ## If it asks for a billing account
 
