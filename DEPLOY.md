@@ -42,6 +42,8 @@ The app is https://easyugc.ai.studio. AI Studio cannot pull into an app it alrea
 
 A push made by Claude on the main PC does steps 2 and 3 by itself, through a hook there (`.claude/hooks/after-push.mjs`, not in git). After a push from anywhere else, do them by hand.
 
+`npm start` runs `boot.mjs`, which answers on the port at once and passes requests to `app/server.mjs` when it is ready. Without it, Cloud Run gives up on a publish while the saved videos are still being read from the database.
+
 Code edited inside AI Studio's `app/` is replaced at the next publish: make changes here. `pull.mjs` replaces only `app/`; a change to `pull.mjs` or the root `package.json` has to be made in AI Studio too.
 
 ## If it asks for a billing account

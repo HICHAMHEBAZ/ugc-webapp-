@@ -2,7 +2,9 @@
   "name": "ugc-studio-root",
   "private": true,
   "scripts": {
-    "dev": "node app/server.mjs --hosted",
-    "start": "node app/server.mjs --hosted"
+    "dev": "node boot.mjs --hosted",
+    "start": "node boot.mjs --hosted",
+    "build": "node pull.mjs && node --check boot.mjs && node -e \"const fs=require('fs'),cp=require('child_process');for(const d of['app','app/lib','app/presets','app/public'])for(const f of fs.readdirSync(d))if(/\\.m?js$/.test(f))cp.execFileSync('node',['--check',d+'/'+f],{stdio:'inherit'})\"",
+    "lint": "node --check boot.mjs && node -e \"const fs=require('fs'),cp=require('child_process');for(const d of['app','app/lib','app/presets','app/public'])for(const f of fs.readdirSync(d))if(/\\.m?js$/.test(f))cp.execFileSync('node',['--check',d+'/'+f],{stdio:'inherit'})\""
   }
 }
