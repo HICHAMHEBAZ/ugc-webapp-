@@ -13,6 +13,8 @@ const args = process.argv.slice(2);
 const serverEntry = join(root, 'app', 'server.mjs');
 
 let ready = false;
+let markReady;
+const whenReady = new Promise((resolve) => { markReady = resolve; });
 let stopping = false;
 let probeTimer = null;
 
@@ -45,17 +47,16 @@ function probe() {
   socket.once('connect', () => {
     socket.destroy();
     ready = true;
+    markReady();
     console.log(`boot: app/server.mjs ready on internal port ${innerPort}`);
   });
   const retry = () => {
     socket.destroy();
-    if (!ready && !stopping) probeTimer = setTimeout(probe, 250);
+    if (!ready && !stopping) probeTimer = setTimeout(probe, 50);
   };
   socket.once('error', retry);
   socket.once('timeout', retry);
 }
-
-const STARTING_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="3"><title>UGC studio</title></head><body><h1>Starting UGC studio</h1><p>Restoring your saved videos. This page will refresh automatically in a moment.</p></body></html>';
 
 function proxy(req, res) {
   const upstream = httpRequest(
@@ -86,23 +87,16 @@ function proxy(req, res) {
   req.pipe(upstream);
 }
 
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
   const path = (req.url ?? '/').split('?')[0];
   if (path === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(req.method === 'HEAD' ? undefined : ready ? 'ok' : 'starting');
     return;
   }
-  if (!ready) {
-    if ((req.method === 'GET' || req.method === 'HEAD') && path === '/') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '3' });
-      res.end(req.method === 'HEAD' ? undefined : STARTING_HTML);
-      return;
-    }
-    res.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Retry-After': '3' });
-    res.end(JSON.stringify({ error: 'The studio is starting up. Try again in a moment.' }));
-    return;
-  }
+  // app/server.mjs opens its port at once and holds back only what needs the saved data, so this wait is short.
+  if (!ready) await whenReady;
+  if (res.destroyed) return;
   proxy(req, res);
 });
 

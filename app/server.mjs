@@ -245,16 +245,42 @@ export function createApp({ studio, need = async () => {}, demo, preset = false,
   });
 }
 
+/**
+ * Listens before the saved data is back. The public pages are answered at once; what needs the saved data waits for `open`.
+ * A host that sleeps when nobody visits starts again on the next visit, and that visitor should see the page, not a wait.
+ */
+export function createFront({ hosted = false } = {}) {
+  let app = null, open;
+  const opened = new Promise((resolve) => { open = (real) => { app = real; resolve(); }; });
+  // Knows nobody and holds nothing: it is only ever asked for the public files below.
+  const early = createApp({ studio: {}, access: { who: () => null }, hosted });
+  const isPublic = (req) => {
+    const path = req.url.split('?')[0];
+    return req.method === 'GET' && (Object.hasOwn(PUBLIC, path) || Object.hasOwn(ASSETS, path) || path === '/tokens.css');
+  };
+  const server = createServer(async (req, res) => {
+    if (!app && isPublic(req)) return early.emit('request', req, res);
+    if (!app) await opened;
+    if (!res.destroyed) app.emit('request', req, res);
+  });
+  return { server, open };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const demoAll = process.argv.includes('--demo');
   const dir = process.env.UGC_DATA ?? join(root, demoAll ? 'data-demo' : 'data');
+  // The root package.json (what a host runs) passes --hosted. Cloud Run sets K_SERVICE; HOSTED=1 does the same.
+  const hosted = Boolean(process.argv.includes('--hosted') || process.env.HOSTED || process.env.K_SERVICE);
+  // AI Studio expects port 3000; Cloud Run says which one in PORT.
+  const port = Number(process.env.PORT) || (hosted ? 3000 : 4321);
+  const address = hosted ? '0.0.0.0' : '127.0.0.1';
+  const front = createFront({ hosted });
+  front.server.listen(port, address);
   const cloud = cloudFrom(process.env, dir);
   // With a database, the secrets kept there fill whatever the host does not set itself.
   const env = { ...(await cloud?.config()), ...Object.fromEntries(Object.entries(process.env).filter(([, v]) => v)) };
   const key = demoAll ? '' : env.OPENROUTER_API_KEY;
   const media = key ? openrouter(key) : demoMedia;
-  // The root package.json (what a host runs) passes --hosted. Cloud Run sets K_SERVICE; HOSTED=1 does the same.
-  const hosted = Boolean(process.argv.includes('--hosted') || process.env.HOSTED || process.env.K_SERVICE);
   // With a database, the data folder is filled from it before anything reads it.
   if (cloud) {
     const { now, later } = await cloud.restore();
@@ -272,15 +298,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     log: console.log,
   });
   const demo = key ? 'none' : 'all';
-  // AI Studio expects port 3000; Cloud Run says which one in PORT.
-  const port = Number(process.env.PORT) || (hosted ? 3000 : 4321);
   // Demo mode gets a throwaway key so it can be tried without setting one up.
   const demoKey = demoAll ? `demo-${randomBytes(4).toString('hex')}` : null;
   // A copy taken from git has no keys.json: it uses the fingerprints in hosted-keys.json. The ACCESS_KEYS secret adds to them.
   const file = join(root, 'keys.json'), shared = join(root, 'hosted-keys.json');
   const listed = hostedKeys(process.env.ACCESS_KEYS, !existsSync(file) && existsSync(shared) ? readFileSync(shared, 'utf8') : '');
   const access = createAccess({ file, listed, usedFile: join(dir, 'code-use.json'), hosted, extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
-  const address = hosted ? '0.0.0.0' : '127.0.0.1';
   const app = createApp({ studio, need: cloud?.need, demo, access, hosted, contact: env.CONTACT ?? '', log: console.log });
   if (cloud) {
     // After each answer, and on a timer for work that finishes between requests.
@@ -288,9 +311,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     setInterval(keep, 5000).unref();
     process.on('SIGTERM', () => keep().finally(() => process.exit(0)));
   }
-  app.listen(port, address, () => {
-    console.log(`UGC studio on http://${address}:${port}  (demo: ${demo}${hosted ? ', hosted' : ''}, shared keys: ${listed.length})`);
-    if (demoKey) console.log(`Demo access key: ${demoKey}`);
-    else if (!access.hasKeys()) console.log('No access keys yet. Here: npm run key -- "My shop". Hosted: set the ACCESS_KEYS secret.');
-  });
+  front.open(app);
+  console.log(`UGC studio on http://${address}:${port}  (demo: ${demo}${hosted ? ', hosted' : ''}, shared keys: ${listed.length})`);
+  if (demoKey) console.log(`Demo access key: ${demoKey}`);
+  else if (!access.hasKeys()) console.log('No access keys yet. Here: npm run key -- "My shop". Hosted: set the ACCESS_KEYS secret.');
 }
