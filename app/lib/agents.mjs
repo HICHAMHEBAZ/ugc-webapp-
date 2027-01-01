@@ -141,6 +141,7 @@ export function createAgents(key, doFetch = fetch) {
       const beat = { says: str, reply: str, feel: str, why: str, face: str, framing: str, action: str, sfx: str, silent: str };
       const bool = { type: 'boolean' }, shape = shapeOf(job.seconds), pick = (k) => pickOne(Object.keys(CHOICES[k]));
       const format = TYPES[job.type];
+      const moves = step === 'shots' || step === 'director' ? [`The bank of ways this format is filmed, by what is done in each shot. Build the shots from moves like these and never from harder ones:`, ...presetsFor(job).map((p) => `- ${p.title} (${p.when}): ${p.shots.map(([a]) => a.replaceAll('{P}', 'the product in @Image1').replaceAll('{U}', 'does its one normal use with it')).join(' Then: ')}`)].join('\n') : '';
       const schema = {
         angles: () => obj({ options: { type: 'array', items: obj({ title: str, who: str, idea: str, hook: str, why: str }), minItems: 6, maxItems: 6 } }),
         strategy: () => obj({ purpose: obj({ who: str, fact: str, action: str }), insight: str, idea: str, stakes: str, hook: obj({ picture: str, question: str, answer: str }), swap: str, takeaway: str, proof_beat: str, beats: beats({ job: str, role: pickOne(ROLES) }), photo_shows_product: { type: 'boolean' }, unresolved: list(0, 4) }),
@@ -155,7 +156,7 @@ export function createAgents(key, doFetch = fetch) {
       return ask({
         worker: `pro_${step}`,
         // The viewer is told nothing: it may only know what is seen.
-        extra: step === 'viewer' ? '' : [`The shop chose the format "${format.label}". ${format.stays} ${SEEN[format.who]} The story may change, the format may not: every shot and every idea stays inside it.`, `The video is ${job.seconds} seconds, ${n} shots joined by hard cuts. ${shape.goal}`, `It holds at most ${shape.seen} people in the picture and ${shape.places} place${shape.places > 1 ? 's' : ''}.`, words, step === 'script' ? learnt(lessons) : ''].filter(Boolean).join('\n\n'),
+        extra: step === 'viewer' ? '' : [`The shop chose the format "${format.label}". ${format.stays} ${SEEN[format.who]} The story may change, the format may not: every shot and every idea stays inside it.`, `The video is ${job.seconds} seconds, ${n} shots joined by hard cuts. ${shape.goal}`, `It holds at most ${shape.seen} people in the picture and ${shape.places} place${shape.places > 1 ? 's' : ''}.`, words, moves, step === 'script' ? learnt(lessons) : ''].filter(Boolean).join('\n\n'),
         images: step === 'strategy' || step === 'angles' ? images : [],
         text: step === 'viewer' ? `${retry(problems)}\nThe shots:\n${JSON.stringify(data)}` : [
           retry(problems),

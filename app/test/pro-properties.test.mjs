@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStudio } from '../lib/studio.mjs';
-import { demoAgents } from '../lib/agents.mjs';
+import { demoAgents, createAgents } from '../lib/agents.mjs';
+import { presetsFor } from '../lib/presets.mjs';
 import { demoMedia } from '../lib/media.mjs';
 import { briefProblems, cleanBrief, writeBrief } from '../lib/pro.mjs';
 import { TYPES } from '../lib/types.mjs';
@@ -125,4 +126,18 @@ test('a brief stays inside its type: no face with hands only, nobody when the pr
 
 test('every type says what its Pro brief has to keep showing', () => {
   for (const [id, t] of Object.entries(TYPES)) assert.ok(t.stays?.length > 20, id);
+});
+
+test('every Pro writer gets the chosen type, the anchor order, and the shot writers its bank of moves', async () => {
+  for (const type of SPOKEN) for (const step of ['strategy', 'script', 'shots', 'director']) {
+    let sent = '';
+    const fake = async (url, o) => { sent = JSON.parse(o.body).messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.map((c) => c.text ?? '').join('\n'))).join('\n'); return new Response(JSON.stringify({ choices: [{ message: { content: '{}' } }] })); };
+    const job = { type, seconds: 10, product: { name: 'clay cup', language: 'English', description: 'A clay cup.' }, photos: { product: [] }, choices: {}, pro: {} };
+    await createAgents('k', fake).pro({ step, job, n: 3, images: [], data: {} }).catch(() => {});
+    const at = `${type} ${step}`;
+    assert.ok(sent.includes(`"${TYPES[type].label}"`) && sent.includes(TYPES[type].stays), at);
+    assert.match(sent, /opens on a hook only this product could have/, at);
+    assert.equal(sent.includes('The bank of ways'), step === 'shots' || step === 'director', at);
+    if (step === 'shots') for (const p of presetsFor(job)) assert.ok(sent.includes(p.title), `${at}: ${p.id}`);
+  }
 });
