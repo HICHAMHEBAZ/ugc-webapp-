@@ -1,8 +1,9 @@
 // The subagents. Each is one model call on OpenRouter with a narrow brief, no tools (so none can spend or touch
 // files) and a JSON schema. The orchestrator is plain code in studio.mjs.
+import { shapeOf, ROLES } from './story.mjs';
 import { CHARTERS, ANGLES, MODEL, compile } from './charters.mjs';
 import { frame, cameraMode, cameraText, jewelPiece, isCare, spokenLimit, spokenMin, spokenFloor, arcOf, shotCount, wordCount } from './core.mjs';
-import { TYPES } from './types.mjs';
+import { TYPES, SEEN } from './types.mjs';
 import { ORIGIN, CHOICES, choiceWords } from './persona.mjs';
 import { PLACES } from './places.mjs';
 import { TONES, presetsFor, presetPlan } from './presets.mjs';
@@ -54,7 +55,7 @@ const retry = (problems) => (problems?.length ? `Your last answer was refused. F
 
 const URL = 'https://openrouter.ai/api/v1/chat/completions';
 
-const EXTRA = new Set(['parts', 'reaction', 'who', 'ambience']);
+const EXTRA = new Set(['parts', 'reaction', 'who', 'ambience', 'goal', 'shows']);
 
 /** What is wrong with an answer, or null. Lists that are too long are cut here rather than refused. */
 function misfit(value, schema) {
@@ -135,27 +136,35 @@ export function createAgents(key, doFetch = fetch) {
     },
 
     /** One worker of the Pro brief. `data` is what the workers before it wrote. */
-    pro({ step, job, n, images, data, lessons = [], problems = [] }) {
+    pro({ step, job, n, images, data, lessons = [], problems = [], avoid = [] }) {
       const beats = (properties) => ({ type: 'array', items: obj(properties), minItems: n, maxItems: n });
-      const beat = { says: str, feel: str, why: str, face: str, framing: str, action: str, sfx: str };
+      const beat = { says: str, reply: str, feel: str, why: str, face: str, framing: str, action: str, sfx: str, silent: str };
+      const bool = { type: 'boolean' }, shape = shapeOf(job.seconds), pick = (k) => pickOne(Object.keys(CHOICES[k]));
+      const format = TYPES[job.type];
       const schema = {
-        strategy: () => obj({ purpose: obj({ who: str, fact: str, action: str }), insight: str, idea: str, stakes: str, hook: obj({ picture: str, question: str, answer: str }), swap: str, takeaway: str, proof_beat: str, beats: beats({ job: str }), photo_shows_product: { type: 'boolean' }, unresolved: list(0, 4) }),
-        script: () => obj({ tone: TONE, beats: beats({ says: str, feel: str, why: str, face: str }) }),
-        shots: () => obj({ ambient: str, beats: beats({ framing: str, action: str, sfx: str, because: str, therefore: str, silent: str }) }),
-        cast: () => obj({ sex: pickOne(Object.keys(CHOICES.sex)), age: pickOne(Object.keys(CHOICES.age)), head: pickOne(Object.keys(CHOICES.head)), outfit: pickOne(Object.keys(CHOICES.outfit)), person_note: str, place: pickOne([...Object.keys(PLACES), 'other']), place_note: str, why: str }),
+        angles: () => obj({ options: { type: 'array', items: obj({ title: str, who: str, idea: str, hook: str, why: str }), minItems: 6, maxItems: 6 } }),
+        strategy: () => obj({ purpose: obj({ who: str, fact: str, action: str }), insight: str, idea: str, stakes: str, hook: obj({ picture: str, question: str, answer: str }), swap: str, takeaway: str, proof_beat: str, beats: beats({ job: str, role: pickOne(ROLES) }), photo_shows_product: { type: 'boolean' }, unresolved: list(0, 4) }),
+        script: () => obj({ tone: TONE, beats: beats({ says: str, reply: str, feel: str, why: str, face: str }) }),
+        shots: () => obj({ ambient: str, beats: beats({ framing: str, action: str, sfx: str, because: str, therefore: str, silent: str, other: bool, second: bool }) }),
+        cast: () => obj({ sex: pickOne(Object.keys(CHOICES.sex)), age: pickOne(Object.keys(CHOICES.age)), head: pickOne(Object.keys(CHOICES.head)), outfit: pickOne(Object.keys(CHOICES.outfit)), person_note: str, place: pickOne([...Object.keys(PLACES), 'other']), place_note: str, why: str, companion_voice: pickOne(shape.seen > 1 && TYPES[job.type].who === 'person' ? ['none', 'off', 'seen'] : ['none', 'off']), companion_who: str, companion_sex: pick('sex'), companion_age: pick('age'), companion_head: pick('head'), companion_outfit: pick('outfit'), companion_note: str, second_place_note: str }),
         director: () => obj({ beats: beats(beat), warnings: list(0, 4) }),
+        viewer: () => obj({ understood: str }),
+        review: () => obj({ reaches_goal: bool, notes: list(0, 4) }),
       }[step]();
-      const words = step === 'script' || step === 'director' ? `${lineRules(job, [])}\nThe word count is for all ${n} shots together.` : '';
+      const words = step === 'script' || step === 'director' ? `${lineRules(job, [])}\nThe word count is for all ${n} shots together: about ${Math.floor(spokenLimit(job.seconds) / n)} words a shot, reply and says counted together.` : '';
       return ask({
         worker: `pro_${step}`,
-        extra: [`The video is ${job.seconds} seconds, ${n} shots joined by hard cuts.`, words, step === 'script' ? learnt(lessons) : ''].filter(Boolean).join('\n\n'),
-        images: step === 'strategy' ? images : [],
-        text: [
+        // The viewer is told nothing: it may only know what is seen.
+        extra: step === 'viewer' ? '' : [`The shop chose the format "${format.label}". ${format.stays} ${SEEN[format.who]} The story may change, the format may not: every shot and every idea stays inside it.`, `The video is ${job.seconds} seconds, ${n} shots joined by hard cuts. ${shape.goal}`, `It holds at most ${shape.seen} people in the picture and ${shape.places} place${shape.places > 1 ? 's' : ''}.`, words, step === 'script' ? learnt(lessons) : ''].filter(Boolean).join('\n\n'),
+        images: step === 'strategy' || step === 'angles' ? images : [],
+        text: step === 'viewer' ? `${retry(problems)}\nThe shots:\n${JSON.stringify(data)}` : [
           retry(problems),
           `Product: ${job.product.name}. Main fact: ${job.product.fact || 'none given'}. Language: ${job.product.language}.`,
           `Description: ${job.product.description}`,
           job.pro.facts?.length ? `Facts stated in it:\n${job.pro.facts.map((f, i) => `${i + 1}. ${f.says}`).join('\n')}` : '',
-          job.pro.angle ? `Angle or main idea from the professional: ${job.pro.angle}` : '',
+          // The angle picked from the six replaces the words typed on the form, which already shaped the six.
+          job.pro.picked && step !== 'angles' ? `Angle or main idea from the professional: ${job.pro.picked.idea} For: ${job.pro.picked.who}. Opens on: ${job.pro.picked.hook}` : job.pro.angle ? `Angle or main idea from the professional: ${job.pro.angle}` : '',
+          avoid.length ? `Already offered, propose others:\n${avoid.join('\n')}` : '',
           job.direction ? `The professional asks: ${job.direction}` : '',
           job.pro.change ? `The professional read the last brief and asks for this change, which wins: ${job.pro.change}` : '',
           step === 'cast' && [choiceWords(job.choices, job.type), job.pro.note, job.place ? CHOICES.place[job.place] : ''].some(Boolean) ? `Already chosen: ${[choiceWords(job.choices, job.type), job.pro.note, job.place ? CHOICES.place[job.place] : ''].filter(Boolean).join('. ')}` : '',
@@ -236,7 +245,7 @@ export function createAgents(key, doFetch = fetch) {
         images,
         schema: obj({
           photo_shows_product: { type: 'boolean' }, insight: str,
-          options: { type: 'array', items: obj({ ...(job.angles ? { angle: pickOne(angles) } : {}), idea: str, line: str, tone: TONE, preset: pickOne(ways.map((p) => p.id)) }), minItems: 1, maxItems: 3 },
+          options: { type: 'array', items: obj({ ...(job.angles ? { angle: pickOne(angles) } : {}), idea: str, line: str, goal: str, shows: str, tone: TONE, preset: pickOne(ways.map((p) => p.id)) }), minItems: 1, maxItems: 3 },
           ...(type.who === 'person' ? { reaction: { type: 'string', description: 'The one small honest reaction the person has at the end, under 12 words, for example: a brow lifts, then a small pleased smile' } } : {}),
           ambience: { type: 'string', description: 'The background sounds of this exact place and moment, 2 or 3, under 15 words, for example: a kettle heating, a moped passing under the window' },
           ...(acts ? { use: { type: 'string', description: 'What the right hand does with this product in its one use, starting with a verb, under 14 words, for example: presses the garlic through it onto the board' } } : {}),
@@ -390,12 +399,15 @@ export const demoAgents = {
   },
   async pro({ step, job, n, data }) {
     const beats = (make) => Array.from({ length: n }, (_, i) => make(i));
-    if (step === 'strategy') return { purpose: { who: '[demo] a buyer', fact: job.product.name, action: 'order it' }, insight: '[demo] insight', idea: job.pro.angle || '[demo] one close look', stakes: '', hook: { picture: 'the product close', question: 'what is it', answer: 'shot 2' }, swap: '', takeaway: '', proof_beat: 'shot 2', beats: beats((i) => ({ job: `shot ${i + 1}` })), photo_shows_product: true, unresolved: [] };
+    if (step === 'angles') return { options: ['the close look', 'the morning', 'the doubt', 'the gift', 'the question', 'the detail'].map((t, i) => ({ title: `[demo] ${t}`, who: 'a buyer', idea: i === 0 && job.pro.angle ? job.pro.angle : `[demo] ${t} of the ${job.product.name}`, hook: 'the product close', why: 'demo' })) };
+    if (step === 'viewer') return { understood: '[demo] someone shows the product and likes it' };
+    if (step === 'review') return { reaches_goal: true, notes: [] };
+    if (step === 'strategy') return { purpose: { who: '[demo] a buyer', fact: job.product.name, action: 'order it' }, insight: '[demo] insight', idea: job.pro.picked?.idea || job.pro.angle || '[demo] one close look', stakes: '', hook: { picture: 'the product close', question: 'what is it', answer: 'shot 2' }, swap: '', takeaway: '', proof_beat: 'shot 2', beats: beats((i) => ({ job: `shot ${i + 1}` })), photo_shows_product: true, unresolved: [] };
     if (step === 'script') {
       const words = demoLine(job, 0).split(/\s+/), size = Math.ceil(words.length / n);
       return { tone: 'excited', beats: beats((i) => ({ says: words.slice(i * size, (i + 1) * size).join(' '), feel: 'bright and quick', why: '', face: 'brows up' })) };
     }
-    if (step === 'shots') return { ambient: 'a moped far away', beats: beats((i) => ({ framing: i === 1 ? 'A close view of the product in @Image1' : 'Chest up, facing the phone', action: 'Holds the product in @Image1 still', sfx: 'a soft tap', because: '', therefore: '', silent: '' })) };
+    if (step === 'shots') return { ambient: 'a moped far away', beats: beats((i) => ({ framing: i === 1 ? 'A close view of the product in @Image1' : 'Chest up, facing the phone', action: 'Holds the product in @Image1 still', sfx: 'a soft tap', because: '', therefore: '', silent: '[demo] the product is real and close' })) };
     if (step === 'cast') return { sex: 'woman', age: '30s', head: 'hair', outfit: 'casual', person_note: '', place: 'other', place_note: '', why: '' };
     return { beats: data.beats, warnings: [] };
   },

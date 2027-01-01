@@ -206,7 +206,7 @@ export function createApp({ studio, need = async () => {}, demo, preset = false,
       if (action === 'brief' || action === 'plan') forAdmin();
       // The action may read the pictures of this video, or of the others in its pack. Before the counting below, which must not wait.
       await need(...[studio.get(jobId), ...studio.pack(studio.get(jobId))].map((j) => `jobs/${j.id}/`));
-      const kind = input.kind === 'character' ? 'character' : 'environment';
+      const kind = ['character', 'character2', 'environment2'].includes(input.kind) ? input.kind : 'environment';
       // Counted before the request is sent, so two clicks cannot both get through.
       if (action === 'sheet') studio.mayDraw(jobId, kind);
       if (['script', 'style', 'line', 'idea', 'facts', 'say', 'post'].includes(action)) within('writes');

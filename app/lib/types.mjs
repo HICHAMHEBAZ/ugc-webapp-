@@ -1,10 +1,19 @@
 // The video types a shop can pick. Each gives the writer agent a skeleton (defaults and beats) and gives
 // the user a photo checklist (needs) and a take checklist (checks). who: none | hands | person.
+// stays: what a Pro brief of this type has to keep showing, whatever its story.
 // Every video is spoken: on camera by a person, otherwise by a voice off camera.
+/** Who may be seen, by the type's `who`. Told to the Pro writers. */
+export const SEEN = {
+  person: 'A person is in the picture and talks to the phone.',
+  hands: 'Only hands and the product are seen, never a face or a whole person. The voice comes from off camera.',
+  none: 'No person and no hands are ever seen, only the product and what happens around it. The voice comes from off camera.',
+};
+
 export const TYPES = {
   hands_only: {
     label: 'Hands-only demo',
     bestFor: 'any small product you can hold: tools, stationery, cosmetics, crafts',
+    stays: 'A small product in two hands on a surface, doing the one thing it is for.',
     needs: ['front photo of the product', 'one photo showing it in a hand or next to a coin, for size'],
     who: 'hands',
     seconds: 10,
@@ -21,6 +30,7 @@ export const TYPES = {
   clothing_tryon: {
     label: 'Clothing try-on showcase',
     bestFor: 'dresses, abayas, kaftans, shirts, jackets, knitwear',
+    stays: 'The garment worn by the person: front, back or fabric. The garment is the subject of every shot.',
     needs: ['garment front, flat or on a hanger', 'garment BACK', 'close photo of the fabric'],
     who: 'person',
     seconds: 10,
@@ -37,6 +47,7 @@ export const TYPES = {
   jewelry: {
     label: 'Jewellery close-up',
     bestFor: 'rings, necklaces, bracelets, earrings',
+    stays: 'The piece worn on the body and seen close. It stays the subject of every shot.',
     needs: ['sharp front photo on a plain background', 'photo of it worn, or next to a ruler', 'clasp or back detail'],
     who: 'person',
     seconds: 8,
@@ -53,6 +64,7 @@ export const TYPES = {
   unboxing: {
     label: 'Unboxing',
     bestFor: 'anything the shop ships in its own packaging',
+    stays: 'The shop\'s own package is opened by hands and the product comes out of it.',
     needs: ['photo of the closed package', 'photo of the open package with the product inside', 'front photo of the product'],
     who: 'hands',
     seconds: 10,
@@ -69,6 +81,7 @@ export const TYPES = {
   beauty_apply: {
     label: 'Beauty application',
     bestFor: 'creams, oils, serums, lipstick, argan and hair products',
+    stays: 'The product is used the normal way on the person\'s own hand or face, with the product in view.',
     needs: ['front photo of the bottle or tube', 'photo of the texture on skin', 'the exact usage instruction'],
     who: 'person',
     seconds: 10,
@@ -85,6 +98,7 @@ export const TYPES = {
   food_taste: {
     label: 'Food and drink',
     bestFor: 'pastries, honey, amlou, spices, juices, coffee, homemade goods',
+    stays: 'The pack and the real food, prepared or tasted at a table.',
     needs: ['photo of the pack', 'photo of the food out of the pack', 'true ingredient list'],
     who: 'person',
     seconds: 10,
@@ -101,6 +115,7 @@ export const TYPES = {
   talking_creator: {
     label: 'Talking creator with product',
     bestFor: 'explaining one reason to buy; offers; how to order',
+    stays: 'A person talks to the phone with the product in hand or beside them.',
     needs: ['front photo of the product', 'one true fact from the shop', 'the price if it is to be said', 'language and dialect'],
     who: 'person',
     seconds: 10,
@@ -117,6 +132,7 @@ export const TYPES = {
   home_demo: {
     label: 'Problem then solution',
     bestFor: 'kitchen tools, cleaning items, organisers, small gadgets',
+    stays: 'A small everyday problem, then hands using the product on it.',
     needs: ['front photo of the product', 'photo of it in use', 'the one annoyance it removes'],
     who: 'hands',
     seconds: 10,
@@ -133,6 +149,7 @@ export const TYPES = {
   bags_shoes: {
     label: 'Bags, shoes and accessories',
     bestFor: 'handbags, backpacks, shoes, belts, sunglasses, watches',
+    stays: 'The item worn or carried the normal way, with a touch on its strap, clasp or material.',
     needs: ['front, side and back or sole photos', 'inside photo for bags', 'real dimensions'],
     who: 'person',
     seconds: 10,
@@ -149,6 +166,7 @@ export const TYPES = {
   asmr_hero: {
     label: 'Product and sound (no people)',
     bestFor: 'candles, soaps, chocolate, ceramics, anything with a nice texture or sound',
+    stays: 'The product alone on a surface, with close sounds and one small natural event around it.',
     needs: ['front photo of the product', 'close photo of its surface'],
     who: 'none',
     seconds: 8,

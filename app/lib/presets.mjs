@@ -179,9 +179,11 @@ export function presetPlan(job, { changed = null } = {}) {
   const [hook, insert, close] = preset.shots.map(([action, sfx], i) => [view.shots[i], action, sfx]);
   const more = LONGER[job.type].map(([frame, ...rest]) => [frame ?? `The same view as shot 1. ${view.shots[0]}`, ...rest]);
   const count = shotCount(job.seconds);
+  // The idea's own proof takes the second shot, so the picture shows the fact and does not only accompany the words.
+  const shows = clean(d.shows), proof = who !== 'none' && shows && allowed(job, shows) ? shows.replace(/^(the )?(right )?hand\s+/i, '').replace(/\bthe product\b/gi, product).replace(/[\s.,;:]*$/, '') : '';
   const shots = (count === 5 ? [hook, insert, ...more, close] : count === 3 ? [hook, insert, close] : [hook]).map(([frame, action, sfx], i) => {
     const own = changed?.[i] ?? {};
-    return { framing: own.framing || frame, action: own.action || put(action), sfx: own.sfx || sfx };
+    return { framing: own.framing || frame, action: own.action || (i === 1 && proof ? `The right hand ${proof}` : put(action)), sfx: own.sfx || sfx };
   });
   // The viewer sees a person react, not only hold a thing. From the chin down there is no face to react with.
   const react = clean(d.reaction).replace(/[\s.,;:]+$/, '');

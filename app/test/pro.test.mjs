@@ -25,8 +25,46 @@ async function made(opts, input) {
   const s = setup(opts);
   const job = s.studio.create(order(input));
   await s.studio.run(job.id);
+  await s.studio.replan(job.id, { angle: 0 }).done;
   return { ...s, job };
 }
+
+test('six angles come first, and the brief is written from the one picked and changed', async () => {
+  const asked = [];
+  const { studio, dir } = setup({ agents: { pro: async (input) => { asked.push(input.step); return demoAgents.pro(input); } } });
+  const job = studio.create(order());
+  await studio.run(job.id);
+  assert.equal(job.direct.status, 'angles');
+  assert.equal(job.pro.options.length, 6);
+  assert.equal(job.pro.brief, undefined);
+  assert.deepEqual(asked, ['angles']);
+  assert.throws(() => studio.replan(job.id, { angle: 9 }), /Pick one/);
+  assert.throws(() => studio.replan(job.id, { angle: 1, edit: { idea: 'guaranteed to heal you' } }), /proof/);
+  await studio.replan(job.id, { angle: 2, edit: { idea: 'the cup on a cold morning' } }).done;
+  assert.equal(job.direct.status, 'review');
+  assert.equal(job.pro.brief.idea, 'the cup on a cold morning');
+  const brief = job.pro.brief;
+  await studio.replan(job.id, { more: true }).done;
+  assert.equal(job.pro.brief, brief);
+  assert.equal(job.direct.status, 'review');
+  assert.equal(spent(dir), 0);
+});
+
+test('an angle that promises is not offered, and a failed brief keeps the angles', async () => {
+  let fail = false;
+  const { studio } = setup({ agents: { pro: async (input) => {
+    if (input.step === 'angles') { const out = await demoAgents.pro(input); out.options[1].idea = 'guaranteed to heal you'; return out; }
+    if (fail) throw new Error('down');
+    return demoAgents.pro(input);
+  } } });
+  const job = studio.create(order());
+  await studio.run(job.id);
+  assert.ok(job.pro.options.length >= 5 && !job.pro.options.some((a) => a.idea.includes('heal')));
+  fail = true;
+  await studio.replan(job.id, { angle: 0 }).done;
+  assert.equal(job.direct.status, 'angles');
+  assert.match(job.direct.error, /down/);
+});
 
 test('a brief is written and nothing is paid until it is approved', async () => {
   const { studio, job, dir } = await made();
@@ -118,4 +156,43 @@ test('over the web the Pro tab is for the key without a video limit', async (t) 
   assert.equal((await post(`/api/jobs/${own.job.id}/plan`, {}, s)).status, 403);
   assert.equal((await post(`/api/jobs/${own.job.id}/brief`, {}, s)).status, 403);
   assert.equal((await post('/api/jobs', order(), a)).status, 201);
+});
+
+const friend = async (input) => {
+  const out = await demoAgents.pro(input);
+  if (input.step === 'cast') Object.assign(out, { companion_voice: 'seen', companion_who: 'a friend', companion_sex: 'man', second_place_note: 'A bus stop in the morning' });
+  if (input.step === 'script') out.beats[1].reply = 'Is that new?';
+  if (input.step === 'shots') { out.beats[1].other = true; out.beats[2].second = true; }
+  return out;
+};
+
+test('a second person and place get their own pictures and are named in the video prompt', async () => {
+  const { studio, job } = await made({ agents: { pro: friend } }, { seconds: 10 });
+  assert.deepEqual(job.direct.problems, []);
+  assert.deepEqual(job.pro.brief.beats.map((b) => b.role), ['hook', 'proof', 'payoff']);
+  assert.equal(job.pro.review.notes.length, 0);
+  await (await studio.approveBrief(job.id)).done;
+  assert.deepEqual(Object.keys(job.sheets).sort(), ['character', 'character2', 'environment', 'environment2']);
+  assert.equal(core.references(job).length, 5);
+  const prompt = job.script.prompt;
+  assert.match(prompt, /second voice, the other person in the picture, Says: "Is that new\?"/);
+  assert.match(prompt, /SHOT 2\.[^\n]*@Image4 is also in the picture/);
+  assert.match(prompt, /SHOT 3\.[^\n]*takes place in @Image5/);
+  assert.ok(core.spokenIn(prompt).includes('Is that new?'));
+  assert.deepEqual(job.script.violations, []);
+  assert.throws(() => studio.useWords(job.id, { text: 'one voice only' }), /Two voices/);
+});
+
+test('a 6 second video holds one person and one place, and a brief without a goal is refused', async () => {
+  const { studio, job, dir } = await made({ agents: { pro: friend } }, { seconds: 6 });
+  assert.equal(job.pro.brief.cast.companion.voice, 'off');
+  assert.equal(job.pro.brief.cast.second_place, '');
+  assert.ok(job.pro.brief.beats.every((b) => !b.other && !b.second));
+  const brief = structuredClone(job.pro.brief);
+  brief.beats[1].silent = '';
+  brief.purpose.action = '';
+  await studio.approveBrief(job.id, { brief });
+  assert.match(job.direct.problems.join(' '), /no goal yet/);
+  assert.match(job.direct.problems.join(' '), /Shot 2 is the proof/);
+  assert.equal(spent(dir), 0);
 });
