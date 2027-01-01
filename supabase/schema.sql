@@ -64,6 +64,28 @@ begin
     from private.studio_pieces s order by s.path, s.i offset greatest(p_offset, 0) limit least(greatest(p_limit, 1), 20);
 end $$;
 
+-- What is stored, without the bytes: the app starts from this and fetches a picture or film when it is asked for.
+-- One jsonb value, so the API's limit on the number of rows cannot cut it short.
+create function public.studio_index(secret text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.check_secret(secret);
+  return coalesce((select jsonb_agg(jsonb_build_object('path', s.path, 'i', s.i, 'n', s.n, 'v', s.v, 'updated_at', s.updated_at) order by s.path, s.i)
+    from private.studio_pieces s), '[]'::jsonb);
+end $$;
+
+create function public.studio_piece(secret text, p_path text, p_i int) returns text
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.check_secret(secret);
+  return (select encode(s.data, 'base64') from private.studio_pieces s where s.path = p_path and s.i = p_i);
+end $$;
+
+revoke all on function public.studio_index(text) from public, authenticated;
+revoke all on function public.studio_piece(text, text, int) from public, authenticated;
+grant execute on function public.studio_index(text) to anon;
+grant execute on function public.studio_piece(text, text, int) to anon;
+
 -- The hosted app's secrets (OPENROUTER_API_KEY, MAX_SPEND_USD, CONTACT), so the host only needs DB_SECRET.
 create table private.studio_config (name text primary key check (name ~ '^[A-Z_]+$'), value text not null);
 alter table private.studio_config enable row level security;

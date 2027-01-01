@@ -1,15 +1,18 @@
 // Keeps a copy of the data folder in Supabase, because a Cloud Run disk is emptied on every restart.
-// No SDK: it calls three database functions (supabase/schema.sql) over REST, and each refuses a caller without DB_SECRET.
-// One server instance only: the copy is written from this disk and read back once, at start.
+// No SDK: it calls database functions (supabase/schema.sql) over REST, and each refuses a caller without DB_SECRET.
+// One server instance only: the copy is written from this disk. The records are read back at start; a video's pictures
+// and film are read back when they are first asked for, so starting does not wait for all of them.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 
 /** A file is sent in pieces, so a video does not make one huge request. */
 export const CHUNK = 900_000;
-/** Pieces per page when the copy is read back. */
-const PAGE = 5;
+/** Pieces asked for at the same time when the copy is read back. */
+const AT_ONCE = 6;
 const LEDGER = 'spend.json';
+// Everything else, the records above all, is needed before the app can answer.
+const later = (path) => path.startsWith('jobs/') && !path.endsWith('.json');
 // This project's address and publishable key. Both are safe in public: every function asks for DB_SECRET.
 export const SUPABASE_URL = 'https://csbdexiahaelzzaawruk.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_eQ_AYheKC-046qKHV7Ie6Q_N2a8wjuf';
@@ -80,38 +83,73 @@ export function createCloud({ url, key, secret, dir, fetchFn = fetch }) {
     return running;
   }
 
-  /** Puts the database's copy back on disk. Throws rather than start with half the data. */
+  const waiting = new Map(); // path -> { v, n } of a file the database holds and this disk does not yet
+  const fetching = new Map(); // path -> the fetch under way, so two requests for one video share it
+  let free = AT_ONCE;
+  const queue = [];
+  async function piece(path, i) {
+    if (free) free--; else await new Promise((go) => queue.push(go));
+    try { return Buffer.from((await call('studio_piece', { p_path: path, p_i: i })) ?? '', 'base64'); }
+    finally { if (queue.length) queue.shift()(); else free++; }
+  }
+
+  /** One file from the database to the disk. False when the database does not hold it whole. */
+  async function bring(path) {
+    const { v, n } = waiting.get(path);
+    const bytes = Buffer.concat(await Promise.all(Array.from({ length: n }, (_, i) => piece(path, i))));
+    if (hashOf(bytes) !== v) return false;
+    const full = join(dir, path);
+    // A file the app has written since is newer than the copy.
+    if (!existsSync(full)) {
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(`${full}.tmp`, bytes);
+      renameSync(`${full}.tmp`, full);
+      const { size, mtimeMs } = statSync(full);
+      seen.set(path, v);
+      big.set(path, `${size}:${mtimeMs}`);
+    }
+    waiting.delete(path);
+    return true;
+  }
+
+  const fetchOne = (path) => fetching.get(path) ?? fetching.set(path, bring(path)
+    .then((whole) => { if (!whole) console.error('Database copy is incomplete, left out:', path); })
+    .finally(() => fetching.delete(path))).get(path);
+
+  /** Resolves once these files are on disk. A name ending in "/" means that folder's pictures, without its films. */
+  const need = (...names) => Promise.all(names.flatMap((name) => (name.endsWith('/')
+    ? [...waiting.keys()].filter((path) => path.startsWith(name) && !/\.(mp4|svg)$/.test(path))
+    : waiting.has(name) ? [name] : [])).map(fetchOne));
+
+  /** Puts the database's records back on disk. Throws rather than start with half of them. */
   async function restore() {
     const found = new Map();
-    for (let offset = 0; ; offset += PAGE) {
-      const page = await call('studio_list', { p_offset: offset, p_limit: PAGE });
-      for (const row of page) {
-        if (row.path === LEDGER) ledgerTime = row.updated_at;
-        const parts = found.get(row.path) ?? found.set(row.path, []).get(row.path);
-        parts[row.i] = { v: row.v, n: row.n, data: Buffer.from(row.data ?? '', 'base64') };
-      }
-      if (page.length < PAGE) break;
+    for (const row of await call('studio_index', {})) {
+      if (row.path === LEDGER && row.i === 0) ledgerTime = row.updated_at;
+      const parts = found.get(row.path) ?? found.set(row.path, []).get(row.path);
+      parts[row.i] = row;
     }
+    const now = [];
     for (const [path, parts] of found) {
       // Only plain names inside the data folder, whatever the database says.
       if (path.split('/').some((p) => !/^[\w.-]+$/.test(p) || /^\.+$/.test(p))) continue;
       const head = parts[0];
-      const whole = head && parts.slice(0, head.n);
-      const bytes = whole && whole.length === head.n && Buffer.concat(whole.map((p) => p?.data ?? Buffer.alloc(0)));
-      if ((!bytes || hashOf(bytes) !== head.v) && path === LEDGER) throw new Error('The spending record in the database is incomplete. The app will not start and count from zero.');
-      if (!bytes || hashOf(bytes) !== head.v) { console.error('Database copy is incomplete, left out:', path); continue; }
-      mkdirSync(dirname(join(dir, path)), { recursive: true });
-      writeFileSync(join(dir, path), bytes);
-      seen.set(path, head.v);
+      if (head) waiting.set(path, { v: head.v, n: head.n });
+      if (!later(path) || !head) now.push(path);
     }
-    return seen.size;
+    await Promise.all(now.map(async (path) => {
+      if (waiting.has(path) && await bring(path)) return;
+      if (path === LEDGER) throw new Error('The spending record in the database is incomplete. The app will not start and count from zero.');
+      console.error('Database copy is incomplete, left out:', path);
+    }));
+    return { now: seen.size, later: [...waiting.keys()].filter(later).length };
   }
 
   /** The hosted app's secrets, kept in the database so only DB_SECRET is typed into the host. */
   const config = () => call('studio_config', {});
   const setConfig = (values) => call('studio_config_set', { p_values: values });
 
-  return { sync, restore, config, setConfig };
+  return { sync, restore, need, config, setConfig };
 }
 
 /** Null when the app has no database: it then keeps everything on its own disk, as on a laptop. */

@@ -45,7 +45,7 @@ const TYPE_OF = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 
 // What a browser sees at an address that does not exist. API calls keep their JSON answer.
 const NOT_FOUND = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Page not found</title><link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/style.css"></head><body class="missing"><main><h1>Page not found</h1><p>There is no page at this address.</p><p><a href="/">Go to the home page</a></p></main></body></html>`;
 
-export function createApp({ studio, demo, preset = false, access = null, contact = '', hosted = false, log = () => {} }) {
+export function createApp({ studio, need = async () => {}, demo, preset = false, access = null, contact = '', hosted = false, log = () => {} }) {
   const config = {
     demo, preset, choices: CHOICES, seconds: SECONDS, aspects: ASPECTS, resolution: RESOLUTION,
     styles: PRESET_TITLES,
@@ -153,7 +153,7 @@ export function createApp({ studio, demo, preset = false, access = null, contact
         }
         if (STATIC[pathname]) return file(res, req, join(root, 'public', STATIC[pathname][0]), `${STATIC[pathname][1]}; charset=utf-8`, pathname === '/' ? 'private, no-cache' : 'no-cache');
         const m = MEDIA_PATH.exec(pathname);
-        if (m) { mine(m[1]); return file(res, req, studio.file(m[1], m[2]), TYPE_OF[m[2].split('.').pop()], 'private, no-store'); }
+        if (m) { mine(m[1]); await need(`jobs/${m[1]}/${m[2]}`); return file(res, req, studio.file(m[1], m[2]), TYPE_OF[m[2].split('.').pop()], 'private, no-store'); }
         if (pathname === '/api/lessons') return send(res, 200, { lessons: studio.lessons(who) });
         if (pathname === '/api/people') return send(res, 200, studio.kept(who));
         if (pathname === '/api/config') return send(res, 200, { ...config, money: studio.money(), pro: access ? access.admin(req) : true, codeVideos: access?.limit(who) ?? null, tries: TRIES });
@@ -204,6 +204,8 @@ export function createApp({ studio, demo, preset = false, access = null, contact
       const [, jobId, action] = m;
       mine(jobId);
       if (action === 'brief' || action === 'plan') forAdmin();
+      // The action may read the pictures of this video, or of the others in its pack. Before the counting below, which must not wait.
+      await need(...[studio.get(jobId), ...studio.pack(studio.get(jobId))].map((j) => `jobs/${j.id}/`));
       const kind = input.kind === 'character' ? 'character' : 'environment';
       // Counted before the request is sent, so two clicks cannot both get through.
       if (action === 'sheet') studio.mayDraw(jobId, kind);
@@ -254,7 +256,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // The root package.json (what a host runs) passes --hosted. Cloud Run sets K_SERVICE; HOSTED=1 does the same.
   const hosted = Boolean(process.argv.includes('--hosted') || process.env.HOSTED || process.env.K_SERVICE);
   // With a database, the data folder is filled from it before anything reads it.
-  if (cloud) console.log(`Database: ${await cloud.restore()} files restored.`);
+  if (cloud) {
+    const { now, later } = await cloud.restore();
+    console.log(`Database: ${now} files restored, ${later} more fetched when asked for.`);
+  };
   const keep = () => cloud?.sync().catch((e) => console.error('database', e.message));
   const studio = createStudio({
     dir,
@@ -276,7 +281,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const listed = hostedKeys(process.env.ACCESS_KEYS, !existsSync(file) && existsSync(shared) ? readFileSync(shared, 'utf8') : '');
   const access = createAccess({ file, listed, usedFile: join(dir, 'code-use.json'), hosted, extra: demoKey ? [{ name: 'Demo', key: demoKey }] : [] });
   const address = hosted ? '0.0.0.0' : '127.0.0.1';
-  const app = createApp({ studio, demo, access, hosted, contact: env.CONTACT ?? '', log: console.log });
+  const app = createApp({ studio, need: cloud?.need, demo, access, hosted, contact: env.CONTACT ?? '', log: console.log });
   if (cloud) {
     // After each answer, and on a timer for work that finishes between requests.
     app.prependListener('request', (req, res) => res.on('finish', keep));
