@@ -7,7 +7,7 @@ import { merge, SEED, MAX_LESSONS, workerOf } from '../lib/lessons.mjs';
 import { tempDir } from './support/tmp.mjs';
 
 const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64');
-const options = [{ line: 'Discover the ultimate serum today.', how: 'bright' }, { line: 'My nose shines by noon, every single day. You know that look? This one cuts the oil, and it lives right by the sink all day.', how: 'flat, at the mirror' }, { line: 'Shiny again before lunch? Yeah. This one takes down the oil, that is the whole point of this little bottle, nothing fancy at all, really.', how: 'a sigh' }];
+const options = [{ line: 'Discover the ultimate serum today.', how: 'bright' }, { line: 'My nose shines by noon, every day. You know that look? This one cuts the oil, and it lives right by the sink all day.', how: 'flat, at the mirror' }, { line: 'Shiny again before lunch? Yeah. This one takes down the oil, that is the whole point of this little bottle, nothing fancy at all, really.', how: 'a sigh' }];
 
 async function make({ jev = null, lineAnswer = options } = {}) {
   const asked = [];

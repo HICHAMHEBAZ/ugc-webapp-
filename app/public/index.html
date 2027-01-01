@@ -89,10 +89,14 @@
         <input id="f-product" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
         <p class="error" role="alert"></p>
       </div>
-      <label class="field"><span id="l-name">Name</span><input name="name" maxlength="160" dir="auto" required aria-describedby="err-name"></label>
-      <p class="error" id="err-name" role="alert"></p>
-      <label class="field"><span id="l-price">Price</span><input name="price" maxlength="40" dir="auto" placeholder="Optional, for example 249 DH"></label>
-      <label class="field"><span id="l-fact">Main benefit</span><input name="fact" maxlength="300" dir="auto" placeholder="Optional"></label>
+      <details class="more" id="facts"><summary><span id="facts-line" dir="auto"></span><small id="facts-more">Change the name, price or text</small></summary>
+        <label class="field"><span id="l-name">Name</span><input name="name" maxlength="160" dir="auto" required aria-describedby="err-name"></label>
+        <p class="error" id="err-name" role="alert"></p>
+        <label class="field"><span id="l-price">Price</span><input name="price" maxlength="40" dir="auto" placeholder="Optional, for example 249 DH"></label>
+        <label class="field"><span id="l-fact">Main benefit</span><input name="fact" maxlength="300" dir="auto" placeholder="Optional"></label>
+        <label class="field">Product text<textarea name="description" rows="6" maxlength="3000" dir="auto"></textarea></label>
+        <label class="field">Size<input name="size" maxlength="60" dir="auto"></label>
+      </details>
       <fieldset class="settings" aria-describedby="err-language"><legend>Language spoken in the video</legend>
         <div class="seg" id="langs"></div>
         <label class="field" id="other-row" hidden><span class="vh">Which language</span><input name="otherLanguage" maxlength="60" placeholder="Which language?" dir="auto"></label>
@@ -104,13 +108,9 @@
 
       <div id="pro-fields" hidden>
         <label class="field">Angle or main idea<small>Optional. The brief follows it.</small><textarea name="angle" rows="3" maxlength="600" dir="auto"></textarea></label>
-        <div class="set"><span id="len-label">Length</span><div class="seg" id="pro-seconds" role="radiogroup" aria-labelledby="len-label"></div></div>
+        <div class="set"><span id="len-label">Length</span><div class="seg" id="pro-seconds" role="radiogroup" aria-labelledby="len-label" aria-describedby="len-hint"></div></div>
+        <p class="hint" id="len-hint" aria-live="polite"></p>
       </div>
-
-      <details class="more" id="read-panel"><summary>Text we read</summary>
-        <label class="field">Product text<textarea name="description" rows="6" maxlength="3000" dir="auto"></textarea></label>
-        <label class="field">Size<input name="size" maxlength="60" dir="auto"></label>
-      </details>
 
       <details class="more" id="options"><summary>Adjust<small>Optional. The studio chooses for you.</small></summary>
         <fieldset class="settings kinds"><legend class="shown">Kind of video</legend>
@@ -120,6 +120,10 @@
           <p class="hint" id="say-count" hidden></p>
         </fieldset>
         <div class="set">
+          <span id="pace-label">How they talk</span>
+          <div class="seg" id="paces" role="radiogroup" aria-labelledby="pace-label"></div>
+        </div>
+        <div class="set">
           <span id="shape-label">Shape</span>
           <div class="seg" id="shapes" role="radiogroup" aria-labelledby="shape-label"></div>
         </div>
@@ -127,12 +131,9 @@
           <label class="check" id="reuse-row" hidden><input type="checkbox" name="reuse" id="f-reuse"> Use my saved person (no new picture to pay)</label>
           <div id="person-picks"></div>
           <div id="place-picks"></div>
-          <label class="field">Anything about the place?<input name="environment" maxlength="400" dir="auto"></label>
-          <details id="more-person"><summary>More about the person</summary>
-            <div id="more-picks"></div>
-            <label class="field">Anything about who is in it?<input name="character" maxlength="400" dir="auto"></label>
-          </details>
         </fieldset>
+        <label class="field">Anything else?<small>For example: show the clasp.</small><input name="direction" maxlength="400" dir="auto"></label>
+        <details class="finer"><summary>Finer choices<small>Camera, skin, hair, clothes, and photos of a model or a place</small></summary>
         <div class="set">
           <span id="camera-label">Camera</span>
           <div class="seg" role="radiogroup" aria-labelledby="camera-label">
@@ -141,6 +142,11 @@
             <label class="pick"><input type="radio" name="camera" value="handheld"><span>Handheld</span></label>
           </div>
         </div>
+          <div id="more-person">
+            <div id="more-picks"></div>
+            <label class="field">Anything about who is in it?<input name="character" maxlength="400" dir="auto"></label>
+          </div>
+          <label class="field">Anything about the place?<input name="environment" maxlength="400" dir="auto"></label>
         <div class="row">
           <div class="drop small" data-group="character" data-max="3">
             <label for="f-character"><strong>Model photo</strong><small>Optional. Style only: a new person is invented.</small></label>
@@ -155,7 +161,7 @@
             <p class="error" role="alert"></p>
           </div>
         </div>
-        <label class="field">Anything else?<small>For example: show the clasp.</small><input name="direction" maxlength="400" dir="auto"></label>
+        </details>
       </details>
       <div class="go">
         <p class="error" id="err-form" role="alert"></p>

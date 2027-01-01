@@ -2,6 +2,7 @@
 import { FEELINGS, breathLine, feelingLine, loudLine, backgroundSounds } from './sound.mjs';
 import { createHash } from 'node:crypto';
 import { TYPES } from './types.mjs';
+import { isDarija, sayingLine } from './darija.mjs';
 
 export const VIDEO_MODEL = 'meta/muse-video-2';
 export const IMAGE_MODEL = 'bytedance-seed/seedream-5-5';
@@ -11,14 +12,16 @@ export const SECONDS = { min: 4, max: 20 }; // Muse Video 2 makes 4 to 30 second
  * as the shop reads it; `arc` is the same for whoever writes the words.
  */
 export const LENGTHS = [
-  { id: 'short', label: 'Short', seconds: 6, brief: 'One hook that already says the benefit', arc: 'Room for one idea: open in whatever way suits this product and reach its benefit or fact at once.' },
-  { id: 'medium', label: 'Medium', seconds: 10, brief: 'Hook, the benefit, why it matters', arc: 'Three beats with one goal: a hook that opens a small tension or question, then the fact that settles it, then what the speaker wants or does now.' },
-  { id: 'long', label: 'Long', seconds: 20, brief: 'Hook, the product, an everyday moment, a detail, the reason to want it', arc: 'Five beats of about the same length, one for each shot: 1. a hook; 2. what the product is, with its main benefit or fact; 3. the moment of the viewer\'s day it is for; 4. another fact the shop gave, or how or when it is used; 5. why it is worth having, as a full thought that lands. Each beat says something new. With few facts, tell more of the viewer\'s day: never make up a fact and never say one twice.' },
+  { id: 'short', label: 'One line', seconds: 6, brief: 'One thought: a question or a remark, and its answer', arc: 'One thought in one or two short sentences, in two halves: an opening that makes the viewer want the answer (a question, a doubt, a remark to a friend), then the one fact or benefit that answers it, said as the speaker\'s own small conclusion. Only one fact: no second benefit, no list, no explanation. It is a small complete video, never a longer one squeezed.' },
+  { id: 'medium', label: 'Small scene', seconds: 10, brief: 'A question, the answer seen up close, a reaction', arc: 'Three beats with one goal: a hook that opens a small tension or question, then the fact that settles it, then what the speaker wants or does now.' },
+  { id: 'long', label: 'Story', seconds: 20, brief: 'Hook, the product, an everyday moment, a detail, the reason to want it', arc: 'Five beats of about the same length, one for each shot: 1. a hook; 2. what the product is, with its main benefit or fact; 3. the moment of the viewer\'s day it is for; 4. another fact the shop gave, or how or when it is used; 5. why it is worth having, as a full thought that lands. Each beat says something new. With few facts, tell more of the viewer\'s day: never make up a fact and never say one twice.' },
 ];
 /** How the words of this length are built. */
 export const arcOf = (seconds) => LENGTHS.findLast((l) => seconds >= l.seconds)?.arc ?? LENGTHS[0].arc;
-/** Shots joined by hard cuts, still in one paid generation: 3 from 6 s (hook, close-up insert, close), 5 from 15 s. */
-export const shotCount = (seconds) => (seconds >= 15 ? 5 : seconds >= 6 ? 3 : 1);
+/** Shots joined by hard cuts, still in one paid generation: 2 from 6 s (the opening, its answer), 3 from 9 s (hook, close-up insert, close), 5 from 15 s. */
+export const shotCount = (seconds) => (seconds >= 15 ? 5 : seconds >= 9 ? 3 : seconds >= 6 ? 2 : 1);
+/** The shots of this job: a Pro brief keeps the shots it was written with. */
+export const shotsFor = (job) => job.pro?.brief?.beats?.length || shotCount(job.seconds);
 export const isMultiShot = (seconds) => shotCount(seconds) > 1;
 export const RESOLUTION = '720p'; // the only resolution Muse Video 2 lists
 /** Frame shapes offered, all listed by Muse Video 2. The first is the default. */
@@ -30,31 +33,48 @@ export const MAX_SIDE_PHOTOS = 3;
 export const MAX_PROMPT = 10000;
 
 const cents = (n) => Math.round(n * 1000) / 1000;
-/** A short silence opens and closes the clip; a fast, chatty talker fills everything between. */
+/** The silence before the first word. */
 export const SILENCE = 0.3;
-export const speechWindow = (seconds) => [SILENCE, seconds - SILENCE];
-// The study's reference videos have a median of 27 words in 10 seconds. The owner wants a faster yapper than that:
-// 30 to 33 words, which is quick but still sayable in Darija (about two syllables a word, seven a second).
-export const WORDS_PER_SECOND = 3.6;
-export const MIN_WORDS_PER_SECOND = 3.2;
-// The writers are asked for the minimum above; a line under this floor leaves the clip half silent and is never filmed.
-export const FLOOR_WORDS_PER_SECOND = 2.7;
-const talking = (seconds) => seconds - 2 * SILENCE;
-export const spokenLimit = (seconds) => Math.floor(talking(seconds) * WORDS_PER_SECOND);
-export const spokenMin = (seconds) => Math.floor(talking(seconds) * MIN_WORDS_PER_SECOND);
-export const spokenFloor = (seconds) => Math.floor(talking(seconds) * FLOOR_WORDS_PER_SECOND);
+/** What is left after the last word. With 0.3 s the voice of 6 in 10 real videos ran into the last frame: the model overruns by 0.2 to 0.3 s. */
+export const TAIL = 0.9;
+export const speechWindow = (seconds) => [SILENCE, Math.round((seconds - TAIL) * 10) / 10];
+/**
+ * How fast the person talks, in words a second: `least` and `most` are what the writers aim for, and a line under
+ * `floor` leaves the clip half silent and is never filmed. The videos people liked best ran at 2.7 to 2.9.
+ */
+export const PACES = {
+  natural: { label: 'Natural', floor: 1.9, least: 2.2, most: 2.85 },
+  calm: { label: 'Calm', floor: 1.5, least: 1.75, most: 2.3 },
+  fast: { label: 'Fast', floor: 2.5, least: 2.8, most: 3.4 },
+};
+export const paceOf = (pace) => (Object.hasOwn(PACES, pace ?? '') ? pace : 'natural');
+const wordsAt = (seconds, pace, k) => { const [from, to] = speechWindow(seconds); return Math.floor((to - from) * PACES[paceOf(pace)][k] + 1e-9); };
+export const spokenLimit = (seconds, pace) => wordsAt(seconds, pace, 'most');
+export const spokenMin = (seconds, pace) => wordsAt(seconds, pace, 'least');
+export const spokenFloor = (seconds, pace) => wordsAt(seconds, pace, 'floor');
+/** The speed these words really need, said to the video model. It follows the line, so few words are never rushed. */
+const speed = (rate) => (rate < 2.15 ? 'unhurried, with a real pause where one thought ends and the next begins'
+  : rate < 2.95 ? 'the easy speed of someone talking to a friend, with a short pause where a thought ends, never rushed'
+    : 'quick and chatty, one sentence tumbling into the next, every word still clear');
 /** Whose voice it is, so an off-camera voice is not left to the model. The shop's choice wins, then the drawn sheet. */
 function voiceOf(job) {
   const seen = job.choices?.sex ?? /\b(woman|man)\b/i.exec(job.sheets?.character?.prompt ?? '')?.[1]?.toLowerCase();
   return `One single adult voice${seen ? `, a ${seen}'s` : TYPES[job.type].who === 'person' ? ' that fits the person in the picture' : ''}, the same from the first word to the last.`;
 }
-const delivery = (job, seconds, line, shots) => {
+/** `count` is every word heard, the second voice's too: both share the same seconds. */
+/** The other person's voice, told apart from the main one: without it both were heard as one speaker. */
+function secondVoice(job) {
+  const main = job.choices?.sex ?? /\b(woman|man)\b/i.exec(job.sheets?.character?.prompt ?? '')?.[1]?.toLowerCase(), { sex, age } = job.pro?.companion ?? {};
+  return `said by another adult${sex ? `, a ${sex}` : ''}${age ? ` in their ${age}` : ''}, ${sex && main && sex !== main ? '' : 'clearly lower and rougher than the main voice, '}a little further from the microphone`;
+}
+const delivery = (job, seconds, count, shots) => {
   const language = job.product.language ?? '';
-  const [from, to] = speechWindow(seconds), words = wordCount(line);
+  const [from, to] = speechWindow(seconds);
   return [
     voiceOf(job),
-    `TEMPO: the first word lands at ${from}s and the last one ends at ${to}s: ${words} words in ${cents(to - from)} seconds, like a yapper on Snapchat, very fast and casual, one sentence tumbling into the next.`,
-    shots > 1 ? `About ${Math.round(words / shots)} words fall in each shot and the voice carries on over the cuts.` : '',
+    `TEMPO: the first word lands at ${from}s and the last one is finished by ${to}s: ${count} words in ${cents(to - from)} seconds, ${speed(count / (to - from))}.`,
+    `ENDING: the last word is said in full, its sound dying away naturally. From ${to}s to ${seconds}s nobody speaks: only the look and the room are left.`,
+    shots > 1 ? 'The voice carries on over the cuts.' : '',
     'The pitch jumps up on the key words and drops at the end of a thought, and short words run together the way people really talk.',
     /moroc|maroc|dar[ie]?d?ji?a|مغرب|دارجة/i.test(language) ? 'Accent: a young Moroccan from Casablanca talking to a friend, everyday street Darija, never the accent of the news or of another Arab country.' : 'Accent: the everyday accent of a native speaker talking to a friend, never an announcer.',
     "Recorded by the phone's own microphone at arm's length, with every breath and the sound of the room in it.",
@@ -66,7 +86,15 @@ export const maxSpoken = (seconds) => (seconds > 10 ? 600 : 300);
 export const wordCount = (s) => String(s ?? '').split(/\s+|(?<=\p{L})[،,؛;؟?!…]+(?=\p{L})|(?<=\p{L}{2})\.+(?=\p{L}{2})/u).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 export const clampSeconds = (s) => Math.min(SECONDS.max, Math.max(SECONDS.min, Math.round(Number(s)) || SECONDS.min));
 /** The length whose script says the shop's own sentence word for word: the shortest it fits. Null when it is too long for all. */
-export const lengthFor = (say) => LENGTHS.find((l) => wordCount(say) <= spokenLimit(l.seconds)) ?? null;
+export const lengthFor = (say, pace) => LENGTHS.find((l) => wordCount(say) <= spokenLimit(l.seconds, pace)) ?? null;
+/**
+ * The length that suits what the shop gave: the shortest its own words fit, else one line for one thing to say and a
+ * small scene when there is more to tell. Never the longest by itself: it costs the most.
+ */
+export function suggestedLength({ say = '', pace, description = '', fact = '', voices = [], direction = '' }) {
+  if (wordCount(say)) return (lengthFor(say, pace) ?? LENGTHS.at(-1)).seconds;
+  return wordCount(description) >= 35 || voices.length > 0 || wordCount(fact) > 14 || wordCount(direction) > 12 ? LENGTHS[1].seconds : LENGTHS[0].seconds;
+}
 export const videoPrice = (seconds) => cents(0.08 * clampSeconds(seconds));
 // Standard output tier $0.02 plus $0.008 per reference photo (OpenRouter's Seedream 5.5 endpoint list).
 export const sheetPrice = (refCount) => cents(0.02 + 0.008 * refCount);
@@ -128,8 +156,21 @@ export function referenceMap(refs, type) {
   return refs.some((r) => r.role !== 'product') ? `${map} NEVER show a sheet itself or its panel layout.` : map;
 }
 
-/** Beat times are assigned here, never by a model, so they always cover 0..seconds with no gap. */
-export function beatTimes(count, seconds) {
+/**
+ * Beat times are assigned here, never by a model, so they always cover 0..seconds with no gap. With `words`, how many
+ * are heard in each shot, a shot lasts as long as its words need: equal shots once had to hold 14 words in 3 seconds.
+ */
+export function beatTimes(count, seconds, words = null) {
+  const total = words?.reduce((a, b) => a + b, 0);
+  if (words?.length === count && count > 1 && total > 0) {
+    const [from, to] = speechWindow(seconds), least = Math.min(1.5, seconds / count);
+    const need = words.map((n, i) => Math.max(least, (n / total) * (to - from) + (i ? 0 : from) + (i === count - 1 ? seconds - to : 0)));
+    // What the shortest shots were given is taken from the others, in the share each has to spare.
+    const over = need.reduce((a, b) => a + b, 0) - seconds, spare = need.reduce((t, n) => t + n - least, 0);
+    let at = 0;
+    const ends = need.map((n) => (at += n - (spare > 0 ? (over * (n - least)) / spare : 0))).map((e, i) => (i === count - 1 ? seconds : Math.round(e * 10) / 10));
+    return ends.map((end, i) => [i ? ends[i - 1] : 0, end]);
+  }
   return Array.from({ length: count }, (_, i) => [Math.round((i * seconds * 10) / count) / 10, Math.round(((i + 1) * seconds * 10) / count) / 10]);
 }
 
@@ -306,10 +347,10 @@ export function assemblePrompt({ job, plan }) {
 
 /** The sentence cut into what each shot says: by time, and at a comma or full stop where one is near. */
 export function splitSaid(line, times) {
-  const words = String(line).split(/\s+/).filter(Boolean), total = times.at(-1)[1];
+  const words = String(line).split(/\s+/).filter(Boolean), [from, to] = speechWindow(times.at(-1)[1]);
   let at = 0;
   return times.map(([, end], i) => {
-    const want = Math.round((end / total) * words.length);
+    const want = Math.round(Math.min(1, Math.max(0, (end - from) / (to - from))) * words.length);
     const near = [0, -1, 1, -2, 2, -3, 3].find((d) => /[.,!?;:\u060C\u061F]$/.test(words[want + d - 1] ?? ''));
     const cut = i === times.length - 1 ? words.length : Math.min(words.length, Math.max(at + 1, want + (near ?? 0)));
     const part = words.slice(at, cut).join(' ');
@@ -331,7 +372,6 @@ function build(job, plan, share) {
   const seconds = clampSeconds(job.seconds);
   const beats = plan.beats.slice(0, 5);
   const multi = isMultiShot(seconds);
-  const times = beatTimes(beats.length, seconds);
   // The shop's own sentence is said word for word; the writer's is used only when the shop wrote none.
   const line = type.spoken ? clip(job.say || plan.spoken_line, maxSpoken(seconds) + 100).replace(/"/g, "'").replace(/[{}\[\]]/g, '') : '';
   const refs = references(job);
@@ -339,6 +379,10 @@ function build(job, plan, share) {
   const story = job.pro?.story, other = at('character2'), elsewhere = at('environment2');
   const inShot = (i) => [story?.shots[i]?.other && other ? ` ${other} is also in the picture.` : '', story?.shots[i]?.second && elsewhere ? ` This shot takes place in ${elsewhere}.` : ''].join('');
   const voices = job.pro?.cues?.some((c) => c.includes('First the second voice'));
+  // The words of both voices, shot by shot: they share the seconds.
+  const replies = beats.map((_, i) => wordCount(/ Says: "([^"]*)"/.exec(job.pro?.cues?.[i] ?? '')?.[1]));
+  const written = line ? byShot(line, job.pro?.split, beats.length) : null;
+  const times = beatTimes(beats.length, seconds, written?.map((w, i) => wordCount(w) + replies[i]));
   const product = refs.flatMap((r, i) => (r.role === 'product' ? [tag(i)] : [])).join(' and ');
   // A part that is left out of the video is left out of the size line too, or the model draws it.
   const hidden = hiddenParts(plan);
@@ -357,11 +401,14 @@ function build(job, plan, share) {
   // The shop's wish first, then the director's ear for this video, and the list of its place behind both.
   const said0 = [job.scenes?.ambient, job.direct?.ambience, plan.ambient].map((text) => heardSounds(job, text)).find((list) => list.length) ?? [];
   const sounds = backgroundSounds({ said: said0, place: plan.place ?? job.place ?? job.direct?.place, outdoors, seed: job.id ?? job.product.name });
-  const tone = [job.line?.tone, job.direct?.tone].find((t) => Object.hasOwn(FEELINGS, t ?? '')) ?? 'excited';
+  const tone = [job.line?.tone, job.direct?.tone].find((t) => Object.hasOwn(FEELINGS, t ?? '')) ?? 'excited', voiceTone = job.pace === 'calm' && tone === 'excited' ? 'matter_of_fact' : tone;
   const shotsHeard = multi ? beats.length : 1;
   const speaker = type.who === 'person' ? 'The person says' : `Off camera, ${type.who === 'hands' ? 'the person whose hands these are' : 'the person holding the phone'} says`;
   // A Pro brief says which words fall in which shot; when a hand edit changed the count, the usual cut applies.
-  const said = line ? byShot(line, job.pro?.split, times.length) ?? splitSaid(line, times) : [];
+  const said = line ? written ?? splitSaid(line, times) : [];
+  const heard = wordCount(line) + replies.reduce((a, b) => a + b, 0), [, lastWord] = speechWindow(seconds);
+  // Said in the last shot itself: a voice still talking on the last frame is heard as a cut.
+  const rest = line ? ` By ${lastWord}s the last word is finished; ${type.who === 'person' ? 'the lips close and the look is held, breathing,' : 'the picture is held and only the room is heard'} until ${seconds}s.` : '';
   const cast = job.type === 'clothing_tryon' ? TRY_ON : type.who === 'hands' && mode === 'handheld' && plan.pattern ? ONE_HAND : WHO[type.who];
   const sheetWho = type.who === 'none' ? '' : clip(job.sheets.character?.who, 160).replace(/["{}\[\]]/g, '').replace(/[\s.,;:]+$/, '');
   const parts = visibleParts(job);
@@ -372,8 +419,9 @@ function build(job, plan, share) {
     referenceMap(refs, job.type),
     // Naming hands puts hands in the picture, so a person's hands are only counted when the shot uses them.
     [`CHARACTER: ${cast}`, sheetWho ? `On the sheet: ${sheetWho}.` : '',
-      other ? `A second invented adult, the one on ${other}, appears only in the shots that say so.` : '',
-      type.who === 'person' && /\b(hands?|fingers?|fingertips?|thumbs?)\b/i.test(`${plan.scene} ${beats.join(' ')}`) ? 'At most two hands are in the picture, five fingers each.' : ''].filter(Boolean).join(' '),
+      other ? `A second invented adult, the one on ${other}, with another face and other clothes, appears only in the shots that say so.` : '',
+      voices && !other ? 'A friend films and is only heard, from behind the phone.' : '',
+      type.who === 'person' && /\b(hands?|fingers?|fingertips?|thumbs?)\b/i.test(`${plan.scene} ${beats.join(' ')}`) ? (other ? 'Each person has at most two hands in the picture, five fingers each.' : 'At most two hands are in the picture, five fingers each.') : ''].filter(Boolean).join(' '),
     `PRODUCT (highest priority): the exact object in ${product}. It MUST look like ${product} in every frame: shape, colour, material, motifs, engraving and lettering come ONLY from ${product}. NEVER redesign it or add to it.${parts ? ` Parts that stay as they are: ${parts}.` : ''}${size ? ` Real size: ${sentence(size, 200)}` : ''}`,
     // One close-up for every shot would contradict the cuts, so with several shots it belongs to the closest one.
     ...(framing(job) && !job.pro?.story ? [`FRAMING: ${multi ? 'Shot 2 only. ' : ''}${framing(job)}`] : []),
@@ -385,15 +433,15 @@ function build(job, plan, share) {
     look(type.who, outdoors, mode),
     `CAMERA: ${camera}`,
     'SHOTS:',
-    ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${multi ? `SHOT ${i + 1}. ` : ''}${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750 * share)}${inShot(i)}${job.pro?.cues?.[i] ? ` ${job.pro.cues[i]}` : ''}${said[i] ? ` Says: "${said[i]}"` : ''}`),
+    ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${multi ? `SHOT ${i + 1}. ` : ''}${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750 * share)}${inShot(i)}${job.pro?.cues?.[i] ? ` ${job.pro.cues[i]}` : ''}${said[i] ? `${replies[i] ? ' A short beat, then the person in the picture answers.' : ''} Says: "${said[i]}"` : ''}${i === beats.length - 1 ? rest : ''}`),
     ...(human.length ? ['HUMAN DETAILS:', ...human] : []),
     `AMBIENT: phone microphone, ${outdoors ? 'open air' : 'lived-in room'}, ${sounds.join(', ')}, heard from the first frame to the last${multi ? ' and across the cuts' : ''}, in every breath and pause, never dead silence, quieter than the voice. No music.`,
     `SFX: ${sfx} Each sound lands exactly when the action is seen, close and dry, quieter than the voice.`,
-    line ? `VOICE: ${voices ? 'The words after "the second voice" are said by a different adult voice; all the other quoted words are the main voice. ' : ''}${speaker} only the quoted words of the shots, in ${clip(job.product.language, 60)}, in order, once each, as one flow that carries across the cuts. ${mouth} ${voices ? delivery(job, seconds, line, shotsHeard).replace(/^One single adult voice/, 'The main voice is one adult voice') : delivery(job, seconds, line, shotsHeard)}` : 'VOICE: none.',
+    line ? `VOICE: ${voices ? `Two people talk, one after the other, never at once. The words after "the second voice" are ${secondVoice(job)}; all the other quoted words are the main voice. ` : ''}${speaker} only the quoted words of the shots, in ${clip(job.product.language, 60)}, in order, once each${voices ? ', each turn starting just after the other ends' : ', as one flow that carries across the cuts'}. ${mouth} ${voices ? delivery(job, seconds, heard, shotsHeard).replace(/^One single adult voice/, 'The main voice is one adult voice') : delivery(job, seconds, heard, shotsHeard)}${isDarija(job.product.language) ? ` ${sayingLine([line, ...(job.pro?.cues ?? []).map((c) => / Says: "([^"]*)"/.exec(c)?.[1] ?? '')].join(' '))}` : ''}` : 'VOICE: none.',
     ...(line ? [
       `BREATHS: ${breathLine(multi ? times.slice(1).map(([at]) => at) : [])}`,
-      `FEELING: ${feelingLine(FEELINGS[tone], shotsHeard)}`,
-      `LOUDNESS: ${loudLine(FEELINGS[tone], shotsHeard)}`,
+      `FEELING: ${feelingLine(FEELINGS[voiceTone], shotsHeard)}`,
+      `LOUDNESS: ${loudLine(FEELINGS[voiceTone], shotsHeard)}`,
     ] : []),
     `LOCKS: the same product shape, colour and parts${type.who === 'none' ? '' : type.who === 'hands' ? ', the same hands' : ', the same face, hair and clothes'}, the same ${elsewhere ? 'two places' : 'room'} and the same light from the first frame to the last.`,
     `AVOID: ${type.who === 'none' ? 'extra products' : 'extra hands or products'}, a product that changes shape or colour, objects that float or jump${type.who === 'person' ? ', a face that changes between shots, airbrushed skin, stiff or theatrical acting' : ''}, a flat read at one volume, dead silence behind the voice.`,
@@ -556,10 +604,12 @@ export const MEDIA_PATH = /^\/media\/([a-f0-9]{12})\/([a-z]+-[a-f0-9]{8}\.(?:jpg
 // "100%" sits outside the word group: there is no word boundary after a % sign.
 const RISKY = /\b(cures?|heals?|treats?(?=\s+(?:(?:your|the|all|dry|oily|damaged|severe|mild)\s+)*(?:acne|eczema|psoriasis|pain|disease|wrinkles|skin|hair|dandruff|arthritis|diabetes|infections?|anxiety|insomnia|scars?|migraines?|headaches?)\b)|guaranteed?|clinically|doctor[- ]approved|lose weight|anti[- ]?ageing|anti[- ]?aging|best in the world|miracle)\b|(?<![\d.,])100\s?(?:[%٪]|percent\b)(\s*[\p{L}]+)?|\bremoves? (?:wrinkles|acne)\b|يعالج|يشفي|مضمون|(?<!\p{L})[وف]?ك?[يتن](?:عالج|داوي|شفي|بري)(?:ك|و|ها|هم|ه|يك)?(?!\p{L})|(?<!\p{L})(?:guérit|guérissent|soigne|soignent|garanti(?:e|s|es)?)(?!\p{L})/giu;
 const squash = (s) => String(s ?? '').toLowerCase().replace(/\s*[%٪]\s*/g, '% ').replace(/\s+/g, ' ');
+/** A doubled letter is written for the voice; the rules read the word without it. */
+const unmarked = (s) => String(s ?? '').replace(/\u0651/g, '');
 /** `own` is the shop's text: "100% Creatine" may be said when the shop's product is called that. */
 export function riskyWords(text, own = '', care = false) {
   const known = squash(own);
-  for (const [found] of String(text ?? '').matchAll(RISKY)) {
+  for (const [found] of unmarked(text).matchAll(RISKY)) {
     // A care product may be called what the shop calls it. Cures and guarantees stay refused.
     if (care && /^anti/i.test(found) && known.includes(squash(found).trim())) continue;
     if (!/^100/.test(found)) return found;
@@ -573,6 +623,7 @@ const NEWS = /\b(?:dose|dosage|price|formula|recipe)s?\b[^.?!]{0,20}\b(?:changed
 const PAST = /\bI(?:['’]m| am| was|['’]ve been)\s+(?:(?:so|really|just)\s+)?(?:tired|sick|fed up)\b|\bI(?:['’]ve| have)?\s+(?:(?:finally|already|never)\s+)?(?:tried|used to|switched|bought|ordered|struggled|suffered)\b|\bI(?:['’]ve| have) (?:been|used)\b|(?<!\p{L})j['’](?:ai (?:déjà |enfin )?(?:essayé|testé|acheté|utilisé|commandé)|en ai (?:marre|assez))(?!\p{L})|(?<!(?:واش|عمرك)\s+)(?<!\p{L})و?(?:جربت|جربتها|عييت|شريت|شريتها)(?!\p{L})/iu;
 /** What a spoken line made up about the product's news or the speaker's life, or null. `own` is the shop's text. */
 export function madeUp(line, own = '') {
+  line = unmarked(line);
   if (PAST.test(line)) return 'A line gives the speaker a personal history. Speak to the viewer or about the product.';
   if (NEWS.test(line) && !NEWS.test(own)) return 'A line announces a change or news the shop did not write. Say what the product is or does.';
   return null;

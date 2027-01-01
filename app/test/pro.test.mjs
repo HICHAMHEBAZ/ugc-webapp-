@@ -70,7 +70,7 @@ test('a brief is written and nothing is paid until it is approved', async () => 
   const { studio, job, dir } = await made();
   assert.equal(job.direct.status, 'review');
   assert.deepEqual(job.direct.problems, []);
-  assert.equal(job.pro.brief.beats.length, 3);
+  assert.equal(job.pro.brief.beats.length, 2);
   assert.equal(job.pro.brief.idea, 'start with the morning');
   assert.equal(spent(dir), 0);
   assert.throws(() => studio.mayDraw(job.id, 'environment'), /Approve the brief/);
@@ -102,7 +102,7 @@ test('approving again keeps the pictures and voids the earlier approval', async 
   await (await studio.approveBrief(job.id, {})).done;
   const paidOnce = spent(dir), key = job.script.key;
   const brief = structuredClone(job.pro.brief);
-  brief.beats[2].framing = 'A wide view of the table';
+  brief.beats[1].framing = 'A wide view of the table';
   await (await studio.approveBrief(job.id, { brief })).done;
   assert.equal(spent(dir), paidOnce);
   assert.notEqual(job.script.key, key);
@@ -121,11 +121,11 @@ test('words that promise, show a child or run too long stay in the brief and cos
   }
 });
 
-test('only a fact quoted from the description is kept, and a brief survives a failed caster and a restart', async () => {
+test('only a fact quoted from the description is kept, and a brief survives a missing cast and a restart', async () => {
   const facts = [{ says: 'holds 30 cl', quote: 'It holds 30 cl.' }, { says: 'hand made', quote: 'Made by hand' }];
   const { job, open } = await made({ agents: {
     brief: async () => ({ name: 'clay cup', fact: '', size: '', price: '', language: 'English', type: 'jewelry', facts }),
-    pro: async (input) => { if (input.step === 'cast') throw new Error('no cast'); return demoAgents.pro(input); },
+    pro: async (input) => { const out = await demoAgents.pro(input); delete out.cast; return out; },
   } });
   assert.deepEqual(job.pro.facts.map((f) => f.says), ['holds 30 cl']);
   assert.equal(job.direct.status, 'review');
@@ -160,9 +160,9 @@ test('over the web the Pro tab is for the key without a video limit', async (t) 
 
 const friend = async (input) => {
   const out = await demoAgents.pro(input);
-  if (input.step === 'cast') Object.assign(out, { companion_voice: 'seen', companion_who: 'a friend', companion_sex: 'man', second_place_note: 'A bus stop in the morning' });
+  if (input.step === 'strategy') Object.assign(out.cast, { companion_voice: 'seen', companion_who: 'a friend', companion_sex: 'man', second_place_note: 'A bus stop in the morning' });
   if (input.step === 'script') out.beats[1].reply = 'Is that new?';
-  if (input.step === 'shots') { out.beats[1].other = true; out.beats[2].second = true; }
+  if (input.step === 'shots') { out.beats[1].other = true; if (out.beats[2]) out.beats[2].second = true; }
   return out;
 };
 
@@ -185,7 +185,7 @@ test('a second person and place get their own pictures and are named in the vide
 
 test('a 6 second video holds one person and one place, and a brief without a goal is refused', async () => {
   const { studio, job, dir } = await made({ agents: { pro: friend } }, { seconds: 6 });
-  assert.equal(job.pro.brief.cast.companion.voice, 'off');
+  assert.equal(job.pro.brief.cast.companion.voice, 'none');
   assert.equal(job.pro.brief.cast.second_place, '');
   assert.ok(job.pro.brief.beats.every((b) => !b.other && !b.second));
   const brief = structuredClone(job.pro.brief);

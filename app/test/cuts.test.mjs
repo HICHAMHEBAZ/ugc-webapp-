@@ -31,7 +31,7 @@ test('one order gives a checked script for 6, 10 and 20 seconds, each with its o
   assert.deepEqual(LENGTHS, [6, 10, 20]);
   const { job } = await made(t);
   assert.equal(job.seconds, 6, 'the cheapest one is in hand first');
-  for (const [seconds, n] of [[6, 3], [10, 3], [20, 5]]) {
+  for (const [seconds, n] of [[6, 2], [10, 3], [20, 5]]) {
     const { script } = cut(job, seconds);
     assert.equal(script.status, 'ready', script.error);
     assert.deepEqual(script.violations, []);

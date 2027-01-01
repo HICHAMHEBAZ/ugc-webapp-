@@ -44,6 +44,9 @@ test('spelling never hides a formal or foreign word', async () => {
   }), runs);
 });
 
+// All a good line gets is the mark of a doubled letter, and millilitres spelled as said.
+const unmarked = (l) => l.replace(/\u0651/g, '').replace(/ميلي(?!\p{L})/gu, 'ملي');
+
 test('spell is stable, leaves no letter or mark a voice misreads, and adds no words', async () => {
   await fc.assert(fc.property(messy, (l) => {
     const once = spell(l);
@@ -52,7 +55,7 @@ test('spell is stable, leaves no letter or mark a voice misreads, and adds no wo
     assert.ok(!checkDarija(once).some((p) => p.includes('as it is said, with')), once);
     assert.ok(letters(once) <= letters(l.normalize('NFC')), once);
   }), runs);
-  await fc.assert(fc.property(realLine, (l) => assert.equal(spell(l), l)), runs);
+  await fc.assert(fc.property(realLine, (l) => assert.equal(unmarked(spell(l)), l)), runs);
 });
 
 test('digits of any script and letters of any other script are refused', async () => {
@@ -70,16 +73,17 @@ test('formal teens are refused, the Moroccan ones pass', async () => {
   for (const n of ['حضاش', 'طناش', 'تلطاش', 'ربعطاش', 'خمسطاش', 'سطاش', 'سبعطاش', 'تمنطاش', 'تسعطاش']) assert.deepEqual(checkDarija(`فيه ${n} فالمية`), [], n);
 });
 
-test('the example lines pass, need no respelling and fill a 10 s clip', async () => {
+test('the example lines pass, need no respelling and fill a 6 s clip, then 10 s ones', async () => {
   const examples = DARIJA_WRITER.match(/"[^"]{40,}"/g).map((l) => l.slice(1, -1));
-  assert.equal(examples.length, 3);
-  for (const l of examples) {
+  assert.equal(examples.length, 4);
+  for (const [i, l] of examples.entries()) {
+    const seconds = i ? 10 : 6;
     assert.deepEqual(checkDarija(l), [], l);
-    assert.equal(spell(l), l);
+    assert.equal(unmarked(spell(l)), l);
     assert.equal(core.madeUp(l), null, l);
     assert.equal(core.riskyWords(l), null, l);
     const n = core.wordCount(l);
-    assert.ok(n >= core.spokenMin(10) && n <= core.spokenLimit(10), `${n}: ${l}`);
+    assert.ok(n >= core.spokenMin(seconds) && n <= core.spokenLimit(seconds), `${n}: ${l}`);
   }
 });
 

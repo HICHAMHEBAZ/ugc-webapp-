@@ -8,7 +8,7 @@ export const FEELINGS = {
   teasing: { open: 'low and sly, a smile heard at one corner of the mouth', turn: 'playing with it, drawing the listener in with a little chuckle', land: 'the secret is out, an open laugh in the voice', volume: 'starts low and sly, swells to a clear peak on the reveal, ends in a chuckle' },
   surprised: { open: 'caught off guard, a small gasp and then a high disbelieving voice', turn: 'it sinks in, wondering, the pitch climbing', land: 'a short amazed laugh that turns warm', volume: 'jumps up right after the gasp, pulls back while looking at it, then an amazed peak' },
   confiding: { open: 'hushed and close, almost a whisper, sharing a secret', turn: 'warming up and forgetting to whisper, surer with each word', land: 'pleased and tender, a small happy sigh through a smile', volume: 'starts near a whisper, rises to a clear peak in the middle, then settles close again' },
-  matter_of_fact: { open: 'plain and sure, quick everyday talk', turn: 'leaning on the point with real conviction', land: 'relaxed and friendly, a short little laugh', volume: 'a steady talking voice, a firm push on the point that matters, then easy at the end' },
+  matter_of_fact: { open: 'plain and sure, everyday talk', turn: 'leaning on the point with real conviction', land: 'relaxed and friendly, a short little laugh', volume: 'a steady talking voice, a firm push on the point that matters, then easy at the end' },
 };
 // The two extra shots of a 20 second video.
 const MIDDLE = ['lighter for a quick aside, like remembering something on the spot', 'the most alive moment of all, completely sure of it'];

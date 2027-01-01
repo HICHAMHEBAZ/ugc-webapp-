@@ -14,7 +14,7 @@ import { tempDir } from './support/tmp.mjs';
 
 const photo = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]).toString('base64')}`;
 const temp = () => tempDir('changes-');
-const LINES = ['My tea stays warm in this cup all morning long, I swear, every day', 'This cup keeps the tea warm while I work all day, look at it', 'You see this cup right here, my bread and tea every single morning'];
+const LINES = ['My tea stays warm in this cup all morning, I swear, every day', 'This cup keeps the tea warm while I work, look at it', 'You see this cup right here, my bread and tea every single morning'];
 const IDEAS = ['A cup beside the tea', 'A cup on the desk', 'A cup by the bread'].map((idea, i) => ({ idea, line: LINES[i], tone: ['excited', 'teasing', 'confiding'][i], preset: 'x' }));
 
 function rig({ down = () => false, jev } = {}) {
@@ -29,7 +29,7 @@ function rig({ down = () => false, jev } = {}) {
   return { studio, seen };
 }
 const make = async (r, o = {}) => {
-  const job = r.studio.create({ type: 'talking_creator', seconds: 5, description: 'A clay cup', product: { name: 'clay cup' }, photos: { product: [photo] }, ...o });
+  const job = r.studio.create({ type: 'talking_creator', seconds: 6, description: 'A clay cup', product: { name: 'clay cup' }, photos: { product: [photo] }, ...o });
   await r.studio.run(job.id);
   assert.equal(job.script.status, 'ready', job.script.error);
   return job;
@@ -151,7 +151,7 @@ test('the page can ask for each change, and a code pays each with one of its tri
     // The page and the server count the same words.
     assert.deepEqual(config.lengths.map((l) => [l.seconds, l.least, l.most, l.shots]), [6, 10, 20].map((s) => [s, core.spokenMin(s), core.spokenLimit(s), core.shotCount(s)]));
     for (const l of config.lengths) assert.equal(config.prices.video[l.seconds], core.videoPrice(l.seconds));
-    assert.deepEqual([core.spokenMin(10), core.spokenLimit(10)], [30, 33]);
+    assert.deepEqual([core.spokenMin(10), core.spokenLimit(10)], [19, 25]);
     const job = r.studio.create({ type: 'talking_creator', seconds: 5, description: 'A clay cup', product: { name: 'clay cup' }, photos: { product: [photo] } }, 'C');
     await r.studio.run(job.id);
     const post = async (action, body) => {

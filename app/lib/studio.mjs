@@ -13,6 +13,8 @@ import { readDraft } from './intake.mjs';
 import { PLACES, newPlace } from './places.mjs';
 import * as learned from './lessons.mjs';
 import { runDag } from './orchestrator.mjs';
+import { CHARTERS } from './charters.mjs';
+import { mainIdea, ideaOf } from './story.mjs';
 import { writeBrief, writeAngles, angleProblem, cleanBrief, briefProblems, applyBrief, lineOf, heardIn } from './pro.mjs';
 import { isDarija, checkDarija, careWords, spell, breathe, tidyEnd } from './darija.mjs';
 
@@ -159,26 +161,28 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     for (const words of [note, text(input.notes?.environment, 400), text(input.direction, 400)]) if (refuseNote(words)) throw fail(400, refuseNote(words));
     const place = typeof input.place === 'string' && Object.hasOwn(CHOICES.place, input.place) ? input.place : null;
     const say = text(input.say, core.maxSpoken(core.SECONDS.max));
-    // The angles flow has one length, chosen with the angle; it starts at the shortest.
+    const pace = core.paceOf(input.pace);
+    // The angles flow has one length, chosen with the angle; it starts at the one that suits what the shop gave.
     const pro = input.pro === true;
     const angle = pro ? text(input.angle, 600) : '';
     if (pro && !product.description) throw fail(400, 'Paste the product description: the brief is written from it.');
     if (pro && !core.LENGTHS.some((l) => l.seconds === Number(input.seconds))) throw fail(400, 'Choose a length in seconds.');
     if (pro && refuseNote(angle)) throw fail(400, refuseNote(angle));
-    const angles = !pro && input.angles === true, asked = input.seconds ?? (angles ? core.LENGTHS[0].seconds : null);
-    const voices = voiceList(input.voices), reference = text(input.reference, 600);
+    const voices = voiceList(input.voices);
+    const angles = !pro && input.angles === true, suggested = angles ? core.suggestedLength({ say, pace, description: product.description, fact: product.fact, voices, direction: text(input.direction, 400) }) : null;
+    const asked = input.seconds ?? suggested, reference = text(input.reference, 600);
     if (refuseNote(reference)) throw fail(400, refuseNote(reference));
     // No length asked: all three are written. Typed words are said word for word in the length they fit.
-    const three = asked == null, first = core.lengthFor(say) ?? core.LENGTHS.at(-1);
-    const limit = core.spokenLimit(three ? first.seconds : core.clampSeconds(asked));
+    const three = asked == null, first = core.lengthFor(say, pace) ?? core.LENGTHS.at(-1);
+    const limit = core.spokenLimit(three ? first.seconds : core.clampSeconds(asked), pace);
     if (core.wordCount(say) > limit) throw fail(400, `What they say: at most ${limit} words for this length.`);
     if (core.badText(say)) throw fail(400, 'What they say: remove the double punctuation or the repeated sentence.');
     const job = {
       id: id(), createdAt: new Date().toISOString(), owner, type: given, wantedSeconds: asked ?? first.seconds, seconds: null, aspect: core.clampAspect(input.aspect),
       product, direction: text(input.direction, 400),
       notes: { character: note, environment: text(input.notes?.environment, 400) },
-      choices: cleanChoices(input.presenter), place, camera: Object.hasOwn(core.CAMERA, input.camera) ? input.camera : 'auto', reuse: input.reuse === true, say,
-      ...(angles ? { angles: true, confirmed: input.confirmed === true, voices, reference } : {}),
+      choices: cleanChoices(input.presenter), place, camera: Object.hasOwn(core.CAMERA, input.camera) ? input.camera : 'auto', pace, reuse: input.reuse === true, say,
+      ...(angles ? { angles: true, suggested, confirmed: input.confirmed === true, voices, reference } : {}),
       // A Pro job waits for its brief to be approved before any picture is paid for.
       ...(pro ? { say: '', pro: { angle, approved: false, chosen: cleanChoices(input.presenter), note } } : {}),
       photos: {}, sheets: {}, brief: { status: 'none' }, script: { status: 'none' }, video: { status: 'idle' }, feedback: null,
@@ -220,24 +224,31 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     job.direct = { status: 'none' };
   }
 
+  const photosOf = (job) => job.photos.product.map((f, i) => image(job, f, `Product photo ${i + 1}`));
+  // With a confirmed card the shop may have written no description: the card itself is read.
+  const cardOf = (job) => job.product.description || [job.product.name, job.product.fact, job.product.size, job.product.price].filter(Boolean).join('. ');
+
+  /** What was read fills only what the shop did not say. */
+  function absorb(job, found) {
+    // A fact counts only when its quote is really in the description.
+    if (job.pro) job.pro.facts = (found.facts ?? []).map((f) => ({ says: text(f.says, 200), quote: text(f.quote, 300) })).filter((f) => f.says && f.quote && job.product.description.includes(f.quote)).slice(0, 6);
+    for (const k of ['name', 'fact', 'size', 'price', 'language']) job.product[k] ||= text(found[k], 300);
+    job.product.name ||= core.fit(job.product.description, 60);
+    job.product.care ??= found.care === true;
+    job.product.parts = text(found.parts, 200);
+  }
+
   /** Reads the description, picks the video type (Jev when there is a key), and fills what the shop did not say. */
   async function readBrief(job) {
     job.brief = { status: 'working' };
     save(job);
     try {
-      const images = job.photos.product.map((f, i) => image(job, f, `Product photo ${i + 1}`));
-      // With a confirmed card the shop may have written no description: the card itself is read.
-      const card = job.angles && !job.product.description ? [job.product.name, job.product.fact, job.product.size, job.product.price].filter(Boolean).join('. ') : job.product.description;
-      const found = await agents.brief({ description: card, images, pro: Boolean(job.pro) });
-      // A fact counts only when its quote is really in the description.
-      if (job.pro) job.pro.facts = (found.facts ?? []).map((f) => ({ says: text(f.says, 200), quote: text(f.quote, 300) })).filter((f) => f.says && f.quote && job.product.description.includes(f.quote)).slice(0, 6);
-      for (const k of ['name', 'fact', 'size', 'price', 'language']) job.product[k] ||= text(found[k], 300);
-      job.product.name ||= core.fit(job.product.description, 60);
-      job.product.care = found.care === true;
-      job.product.parts = text(found.parts, 200);
+      if (await quickKind(job)) return save(job);
+      const found = await agents.brief({ description: cardOf(job), images: photosOf(job), pro: Boolean(job.pro) });
+      absorb(job, found);
       let picked = job.type, by = 'you';
       if (!picked && jev) { picked = await jev.pickType(job.product.description || job.product.name).catch(() => null); by = 'Jev'; }
-      if (!picked) { picked = Object.hasOwn(TYPES, found.type) ? found.type : 'hands_only'; by = 'DeepSeek'; }
+      if (!picked) { picked = Object.hasOwn(TYPES, found.type) ? found.type : 'hands_only'; by = 'the reader'; }
       prepare(job, picked);
       job.brief.pickedBy = by;
       job.brief.photoProblem = text(found.photo_problem, 160);
@@ -248,17 +259,38 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     save(job);
   }
 
-  /** A kind of video chosen by hand skips the reading above, yet the checks need to know a care product and its parts. */
-  async function noteProduct(job) {
-    if (!job.angles || job.product.care !== undefined) return;
+  /** The kind and the care flag in under a second, so the ideas start at once and the full reading runs beside them (noteProduct). */
+  async function quickKind(job) {
+    // The Quick tab writes words from the card, so there it has to hold the name and the language. The Pro angles need only the description.
+    if (!jev?.pickKind || !(job.pro || (job.angles && job.product.name && job.product.language))) return false;
+    const kind = await jev.pickKind(cardOf(job)).catch((e) => { console.error('kind', e.message); return null; });
+    if (!kind) return false;
+    const { language } = job.product, by = job.type ? 'you' : 'Jev';
+    job.product.care = kind.care;
+    prepare(job, job.type ?? kind.type);
+    job.product.language = language; // read from the description when the shop did not say
+    job.brief.pickedBy = by;
+    return true;
+  }
+
+  /** The full reading, when a kind was chosen by hand or by the quick answer: parts, facts, and what is wrong with the photo. */
+  const readings = new Map();
+  function noteProduct(job) {
+    if (!(job.angles || job.pro) || job.product.parts !== undefined) return Promise.resolve();
+    if (!readings.has(job.id)) readings.set(job.id, readProduct(job).finally(() => readings.delete(job.id)));
+    return readings.get(job.id);
+  }
+  async function readProduct(job) {
     try {
-      const images = job.photos.product.map((f, i) => image(job, f, `Product photo ${i + 1}`));
-      const found = await agents.brief({ description: job.product.description || [job.product.name, job.product.fact].filter(Boolean).join('. '), images });
-      job.product.care = found.care === true;
-      job.product.parts = text(found.parts, 200);
+      const found = await agents.brief({ description: cardOf(job), images: photosOf(job), pro: Boolean(job.pro) });
+      absorb(job, found);
       job.brief.photoProblem = text(found.photo_problem, 160);
-      save(job);
-    } catch (e) { console.error('brief', e.message); }
+    } catch (e) {
+      console.error('brief', e.message);
+      // Without a language the words would come out in the wrong one: then the product has to be read again.
+      if (!job.product.language) job.brief = { status: 'failed', error: e.message };
+    }
+    save(job);
   }
 
   /** What Jev is told about the video, the same at the first choice and at every "Try another". */
@@ -268,7 +300,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     job.place ? `Place: ${CHOICES.place[job.place]}` : '',
     job.notes.environment ? `About the place: ${job.notes.environment}` : '',
     [choiceWords(job.choices, job.type), job.notes.character].filter(Boolean).join('. '),
-    `The video lasts ${job.seconds} seconds${core.isMultiShot(job.seconds) ? `, ${core.shotCount(job.seconds)} shots joined by cuts` : ', one unbroken take'}.`,
+    `The video lasts ${job.seconds} seconds${core.isMultiShot(job.seconds) ? `, ${core.shotsFor(job)} shots joined by cuts` : ', one unbroken take'}.`,
   ].filter(Boolean).join('\n');
 
   const NO_PRICE = 'No price given, so none is said.', NO_SIZE = 'No size given, so the scale may be wrong.';
@@ -279,7 +311,6 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     job.direct = { status: 'working' };
     save(job);
     const gaps = [
-      job.brief.photoProblem ? `Product photo: ${job.brief.photoProblem}` : '',
       job.photos.product.length === 1 ? 'Only one product photo: its other sides will be guessed.' : '',
       ...missing(job.product),
     ];
@@ -330,6 +361,22 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     trace('angles_ready', job);
   }
 
+  /** One worker's answer, read by its own reviewer against the main idea: the faults it sees. Advice only, so silence is no fault. */
+  async function review(worker, job, idea, work) {
+    if (!jev?.review || !idea) return [];
+    try {
+      const found = await jev.review(`The shop's text:\n${shopText(job)}\n\nThe main idea of the video:\n${idea}\n\nThe work to review:\n${typeof work === 'string' ? work : JSON.stringify(work)}`, CHARTERS[worker].review);
+      if (found.length) trace('sent_back', job, { worker, faults: found.length });
+      return found;
+    } catch (e) { console.error('review', e.message); return []; }
+  }
+
+  /** What is wrong with the photo may be known only after the ideas are. */
+  function photoNote(job) {
+    const said = job.brief.photoProblem && `Product photo: ${job.brief.photoProblem}`.slice(0, 160);
+    if (said && !job.direct.unresolved?.includes(said)) { job.direct.unresolved = [said, ...(job.direct.unresolved ?? [])]; save(job); }
+  }
+
   /** A spoken brief is held to the same check as every line. */
   async function briefCheck(job, brief) {
     const out = briefProblems(job, brief);
@@ -370,8 +417,10 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     job.direct = { status: 'working' };
     save(job);
     try {
+      await noteProduct(job);
+      if (job.brief.status === 'failed') throw new Error(job.brief.error);
       const images = job.photos.product.map((f, i) => image(job, f, `@Image${i + 1} (product)`));
-      const made = await writeBrief({ agents, job, images, lessons: lessonsFor(job, 'line'), check: (b) => briefCheck(job, b) });
+      const made = await writeBrief({ agents, job, images, lessons: lessonsFor(job, 'line'), check: (b) => briefCheck(job, b), review: (step, idea, work) => review(`pro_${step}`, job, idea, work) });
       job.pro.brief = made.brief;
       job.pro.review = made.review;
       job.direct = { status: 'review', problems: made.problems, photoUnusable: !made.photoShowsProduct };
@@ -457,18 +506,24 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       used.add(c.angle);
     }
     const spoken = TYPES[job.type].spoken && !job.say;
-    return Promise.all(list.map(async ({ angle, idea, line, tone, pattern }) => {
-      const out = (fields) => ({ angle, title: ANGLES[angle], idea, line: '', tone, pattern, problems: [], ...fields });
+    return Promise.all(list.map(async ({ angle, idea, goal, shows, line, tone, pattern }) => {
+      // The goal and what is shown stay with the angle: the later steps are held to them.
+      const out = (fields) => ({ angle, title: ANGLES[angle], idea, ...(goal ? { goal } : {}), ...(shows ? { shows } : {}), line: '', tone, pattern, problems: [], ...fields });
       if (!spoken) return out();
-      const first = line ? (await judged(job, [{ line, tone }])).options[0] : null;
-      if (first && !first.problems.length) return out({ line: first.line });
-      if (first) trace('first_line_refused', job, { words: core.wordCount(first.line), problems: first.problems.length });
+      const main = mainIdea({ idea, goal, shows, fact: job.product.fact }), read = (worker, words) => review(worker, job, main, words);
+      const [first, faults] = line ? await Promise.all([judged(job, [{ line, tone }]).then((j) => j.options[0]), read('orchestrator', line)]) : [null, []];
+      if (first && !first.problems.length && !faults.length) return out({ line: first.line });
+      if (first?.problems.length) trace('first_line_refused', job, { words: core.wordCount(first.line), problems: first.problems.length });
       if (agents.lines) {
         try {
-          const view = { ...job, lines: undefined, direct: { idea } };
-          const found = await agents.lines({ job: view, lessons: lessonsFor(job, 'line'), problems: first ? refusals(job, [first]) : [], approved: approvedFor(job) });
+          const view = { ...job, lines: undefined, direct: { idea, goal, shows } };
+          const found = await agents.lines({ job: view, lessons: lessonsFor(job, 'line'), problems: first ? refusals(job, [{ ...first, problems: [...first.problems, ...faults] }]) : [], approved: approvedFor(job) });
           const now = await judged(job, found.options ?? []);
-          if (now.chosen !== null) return out({ line: now.options[now.chosen].line, tone: now.options[now.chosen].tone ?? tone });
+          // The rewrites are read like the first try: the one with the fewest faults is taken, and between equals the one picked as most natural.
+          const good = now.options.filter((o) => !o.problems.length).sort((a, b) => (b === now.options[now.chosen]) - (a === now.options[now.chosen]));
+          const seen = await Promise.all(good.map((o) => read('lines', o.line)));
+          const best = good[seen.reduce((m, f, i) => (f.length < seen[m].length ? i : m), 0)];
+          if (best) return out({ line: best.line, tone: best.tone ?? tone });
         } catch (e) { console.error('lines', e.message); }
       }
       return out({ line: first?.line ?? '', problems: first?.problems ?? ['No line was written yet.'] });
@@ -494,8 +549,15 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (job.brief.status === 'failed') job.writes = (job.writes ?? 0) + 1; // reading again counts as a try
     if (job.brief.status !== 'ready') await readBrief(job);
     if (job.brief.status !== 'ready') return;
-    await noteProduct(job);
-    if (job.pro && !job.pro.approved) return job.pro.brief || job.pro.picked ? planPro(job) : planAngles(job);
+    // A care flag changes what may be said, so it is known before the first word; the rest is read beside the ideas.
+    const reading = noteProduct(job);
+    if (job.product.care === undefined && jev?.pickKind) job.product.care = (await jev.pickKind(cardOf(job)).catch(() => null))?.care;
+    if (job.product.care === undefined) await reading;
+    if (job.pro && !job.pro.approved) {
+      if (!job.pro.brief && !job.pro.picked) return void await Promise.all([planAngles(job), reading]);
+      await reading;
+      return planPro(job);
+    }
     const drawn = (kinds ?? Object.keys(job.sheets).filter((k) => job.sheets[k].status !== 'ready')).filter((k) => !job.sheets[k]?.preset && !job.sheets[k]?.shared);
     // A picture that cannot be drawn says why on its own card; it does not take the rest of the work down with it.
     const refused = (k, e) => { const s = job.sheets[k]; if (!s) throw e; if (s.status !== 'working') Object.assign(s, { status: s.file ? 'ready' : 'failed', error: e.message }); save(job); return false; };
@@ -511,7 +573,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     }]);
     await runDag({
       // An unusable photo stops everything here, before any image is paid for.
-      orchestrator: async () => { if (job.direct?.status !== 'ready') await direct(job); return !job.direct.photoUnusable; },
+      orchestrator: async () => { if (job.direct?.status !== 'ready') await direct(job); await reading; photoNote(job); return !job.direct.photoUnusable; },
       // The words need the idea only, so they are written while the pictures are drawn. Without them the writer asks again.
       // An angles job has no words or shots to prepare until the shop picks an angle.
       ...(job.angles ? {} : { lines: async () => { await everyCut(job, (c) => linesFor(c).catch((e) => console.error('lines', e.message))); } }),
@@ -551,7 +613,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const job = {
       ...structuredClone({
         owner: head.owner, type: head.type, wantedSeconds: head.seconds, seconds: head.seconds, aspect: head.aspect, product: head.product, direction: head.direction,
-        notes: head.notes, choices: head.choices, place: head.place, camera: head.camera, say: head.sayFirst ?? head.say, confirmed: head.confirmed === true,
+        notes: head.notes, choices: head.choices, place: head.place, camera: head.camera, pace: head.pace, suggested: head.suggested, say: head.sayFirst ?? head.say, confirmed: head.confirmed === true,
         voices: head.voices ?? [], reference: head.reference ?? '', photos: head.photos, brief: head.brief, direct: head.direct,
       }),
       id: id(), createdAt: new Date().toISOString(), angles: true, reuse: false,
@@ -604,7 +666,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const angles = input?.angles, seconds = input?.seconds;
     if (!Array.isArray(angles) || angles.length < 1 || angles.length > 3 || new Set(angles).size !== angles.length || !angles.every((i) => Number.isInteger(i) && job.direct.concepts[i])) throw fail(400, 'Pick one, two or three of the angles.');
     if (!core.LENGTHS.some((l) => l.seconds === seconds)) throw fail(400, 'Choose 6, 10 or 20 seconds.');
-    if (core.wordCount(job.sayFirst ?? job.say) > core.spokenLimit(seconds)) throw fail(400, `What they say is too long for ${seconds} seconds: at most ${core.spokenLimit(seconds)} words.`);
+    if (core.wordCount(job.sayFirst ?? job.say) > core.spokenLimit(seconds, job.pace)) throw fail(400, `What they say is too long for ${seconds} seconds: at most ${core.spokenLimit(seconds, job.pace)} words. Choose a longer video or shorten it.`);
     const videos = codes?.limit(job.owner);
     if (videos !== undefined && videos <= 1 && angles.length > 1) throw fail(403, 'This code makes one video, so pick one angle.');
     if (videos !== undefined && usedBy(job.owner).writes + angles.length > videos * TRIES.writes) throw fail(403, 'This code has used all its tries.');
@@ -786,7 +848,8 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
           job.direct && (job.direct.place = job.place ?? job.direct.place);
         } else {
           ({ prompt, layout, who: short } = await ask([]));
-          const problems = [...core.lintSheet(prompt, words, max, alone), ...(showsChild(prompt) ? ['Describe adults only, 20 or older.'] : [])];
+          const problems = [...core.lintSheet(prompt, words, max, alone), ...(showsChild(prompt) ? ['Describe adults only, 20 or older.'] : []),
+            ...(second ? [] : await review(base, job, `${ideaOf(job)}\nThe shop asked for: ${[chosen, job.notes[kind], setting].filter(Boolean).join('. ') || 'nothing more'}`, prompt))];
           if (problems.length) ({ prompt, layout, who: short } = await ask(problems));
           if (core.lintSheet(prompt, words, max, alone).length) prompt = core.cleanSheet(prompt, words, max, alone);
           const left = core.lintSheet(prompt, words, max, alone);
@@ -852,6 +915,8 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     job.product.description && job.product.name ? `Product name: ${job.product.name}` : '',
     job.direction ? `The shop also states: ${job.direction}` : '',
     job.confirmed && job.product.fact ? `Main fact: ${job.product.fact}` : '',
+    // Words the shop typed itself are its own statement: without them its true facts were refused as invented.
+    job.say ? `The shop also states: ${job.say}` : '',
     job.product.price ? `Price: ${job.product.price}` : '',
     job.product.size ? `Size: ${job.product.size}` : '',
   ].filter(Boolean).join('\n');
@@ -873,11 +938,19 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const stale = job.say ? null : core.stalePrice(core.spokenIn(prompt), job);
     if (stale) hard.push(stale);
     if (typed) {
-      if (core.wordCount(core.spokenIn(prompt)) > core.spokenLimit(job.seconds)) hard.push(`The sentence is too long to say in ${job.seconds} seconds: at most ${core.spokenLimit(job.seconds)} words.`);
+      if (core.wordCount(core.spokenIn(prompt)) > core.spokenLimit(job.seconds, job.pace)) hard.push(`The sentence is too long to say in ${job.seconds} seconds: at most ${core.spokenLimit(job.seconds, job.pace)} words.`);
       if (showsChild(prompt, job.product.name)) hard.push('Only adults may be in the video: take the child out of the script.');
     }
     const { found, by, silent = false } = await claims(job, shopText(job), unread(job, prompt));
-    return { violations: [...hard, ...found], by, silent };
+    const fault = found.length && by === 'Jev' && job.say ? await atFault(job) : '';
+    return { violations: [...hard, ...found, ...(fault ? [fault] : [])], by, silent };
+  }
+  /** Typed words are filmed as they are, so writing again cannot help: the shop is told which of them to change. */
+  async function atFault(job) {
+    const parts = job.say.split(/[.!?,;:\n،؛؟]+|\s+(?:and|et)\s+/i).map((w) => w.trim()).filter((w) => core.wordCount(w) > 1).slice(0, 8);
+    const bad = await Promise.all(parts.map(async (part) => { const { found, by } = await claims(job, shopText(job), `The presenter says: "${part}"`); return by === 'Jev' && found.length ? part : ''; }));
+    const named = bad.filter(Boolean);
+    return named.length ? `Change these words in "What they say": ${named.map((w) => `“${w}”`).join(', ')}. Say what the product is, smells like or looks like, not what it does to someone.` : '';
   }
 
   const keyFor = (job, prompt) => core.approvalKey({ prompt, refs: core.references(job), seconds: job.seconds, aspect: job.aspect, take: job.take });
@@ -890,7 +963,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   const AD_SPEAK = /\b(introducing|discover|unleash|elevate|ultimate|premium|revolution\w*|game[- ]changer|say goodbye|say hello|look no further|transform your|must[- ]have|order now)\b|اكتشف|اكتشفي|قولي وداعا|ثورة/i;
 
   async function lineProblems(job, line) {
-    const out = [], limit = core.spokenLimit(job.seconds);
+    const out = [], limit = core.spokenLimit(job.seconds, job.pace);
     if (!line) return ['A line is empty.'];
     if (core.wordCount(line) > limit) out.push(`A line has more than ${limit} words.`);
     if (core.badText(line)) out.push('A line has broken punctuation or repeats a sentence.');
@@ -902,7 +975,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const stale = core.stalePrice(line, job);
     if (stale) out.push(stale);
     if (isDarija(job.product.language)) out.push(...checkDarija(line, job.product.name), ...(core.isCare(job) ? careWords(line) : []));
-    if (tooShort(job, line)) out.push(`A line has fewer than ${core.spokenFloor(job.seconds)} words: the voice talks the whole clip.`);
+    if (tooShort(job, line)) out.push(`A line has fewer than ${core.spokenFloor(job.seconds, job.pace)} words: the voice talks the whole clip.`);
     // The claim check reads the words alone, before anything is written around them. If it is silent, the whole script is still checked.
     if (!out.length && jev) {
       const { found, silent } = await claims(job, shopText(job), `The presenter says: "${line}"`);
@@ -913,8 +986,8 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   }
 
   /** A written line the way the app keeps it. */
-  const spokenAs = (job, line) => { const said = text(line, core.maxSpoken(job.seconds)).replace(/["{}\[\]]/g, ''); return isDarija(job.product.language) ? tidyEnd(breathe(spell(said))) : said; };
-  const tooShort = (job, line) => core.wordCount(line) < core.spokenFloor(job.seconds);
+  const spokenAs = (job, line) => { const said = text(line, core.maxSpoken(job.seconds)).replace(/["{}\[\]]/g, ''); return isDarija(job.product.language) ? tidyEnd(breathe(spell(said, job.product.name))) : said; };
+  const tooShort = (job, line) => core.wordCount(line) < core.spokenFloor(job.seconds, job.pace);
 
   const writing = new Map(), workKey = (job) => `${job.id}/${job.seconds}`;
   /** The job's lines, written once however many ask for them at the same time. */
@@ -936,12 +1009,17 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   // A planned word that the gate would refuse is dropped here, because code cannot reword it later.
   const badPlan = (job, words) => core.FILM.test(words) || Boolean(core.riskyWords(words, core.ownWords(job), core.isCare(job)));
   async function planScenes(job, note) {
-    const plan = await agents.scenes({ job, lessons: lessonsFor(job), note });
+    const ask = (problems) => agents.scenes({ job, lessons: lessonsFor(job), note, problems });
+    let plan = await ask([]);
+    if (plan?.shots?.length && plan.about_pictures !== false) {
+      const faults = await review('scenes', job, `${ideaOf(job)}\nThe shop asked for: ${note || job.direction}`, plan.shots);
+      if (faults.length) plan = await ask(faults).catch(() => plan);
+    }
     // A note about the words goes to the line writer, not to the pictures.
     if (note && plan?.about_words) { delete job.lines; await linesFor(job, note); }
     if (!plan?.shots?.length || (note && plan.about_pictures === false)) return;
     const safe = (v) => { const t = text(v, 220); return badPlan(job, t) ? '' : t; };
-    job.scenes = { changed: true, ambient: safe(plan.ambient), shots: plan.shots.slice(0, core.shotCount(job.seconds)).map((s) => ({ framing: safe(s?.framing), action: safe(s?.action), sfx: safe(s?.sfx) })) };
+    job.scenes = { changed: true, ambient: safe(plan.ambient), shots: plan.shots.slice(0, core.shotsFor(job)).map((s) => ({ framing: safe(s?.framing), action: safe(s?.action), sfx: safe(s?.sfx) })) };
     save(job);
   }
 
@@ -960,7 +1038,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   }
   /** Each refused line comes back with its own reasons: one shared list told a line that was too long to say more. */
   function refusals(job, options) {
-    const least = core.spokenMin(job.seconds), most = core.spokenLimit(job.seconds);
+    const least = core.spokenMin(job.seconds, job.pace), most = core.spokenLimit(job.seconds, job.pace);
     const out = options.filter((o) => o.problems.length).map((o) => {
       const n = core.wordCount(o.line), length = n > most ? [`Cut it to ${least}-${most} words.`] : n < least ? [`Say more: ${least}-${most} words.`] : [];
       return `"${o.line}" (${n} words): ${[...o.problems.filter((p) => !/^A line has (more|fewer) than/.test(p)), ...length].join(' ')}`;
@@ -1040,7 +1118,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
           try { plan = await agents.write({ job, images, lessons: lessonsFor(job), problems: [...asked, ...(best ? [...best.violations, ...best.darija, ...best.notes] : [])], previous: best?.plan ?? (note ? previous.plan ?? { script: previous.prompt } : undefined), approved: approvedFor(job) }); }
           catch (e) { if (!best) throw e; break; }
           if (job.line) plan.spoken_line = job.line.line;
-          else if (isDarija(job.product.language)) plan.spoken_line = spell(plan.spoken_line ?? '');
+          else if (isDarija(job.product.language)) plan.spoken_line = spell(plan.spoken_line ?? '', job.product.name);
           // Nothing passed: the least bad line goes in with its problems shown, for the shop to correct.
           const spare = spoken && !job.line && !plan.spoken_line ? [...(job.lines?.options ?? [])].filter((o) => o.line).sort((a, b) => a.problems.length - b.problems.length)[0] : null;
           if (spare) plan.spoken_line = spare.line;
@@ -1051,15 +1129,15 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
           Object.assign(draft, await check(job, draft.prompt));
           if (draft.violations.length) learn(draft.violations, job.owner);
           // Thin detail or a line too long to say is worth a rewrite; neither blocks the script.
-          const limit = core.spokenLimit(job.seconds);
+          const limit = core.spokenLimit(job.seconds, job.pace);
           const own = TYPES[job.type].spoken && !job.say && !job.line;
           const rushed = own && core.wordCount(plan.spoken_line) > limit ? [`spoken_line has more than ${limit} words. Shorten it.`]
-            : own && agents.wantsDetail && core.wordCount(plan.spoken_line) < core.spokenMin(job.seconds) ? [`spoken_line needs at least ${core.spokenMin(job.seconds)} words: the voice talks the whole clip.`] : [];
+            : own && agents.wantsDetail && core.wordCount(plan.spoken_line) < core.spokenMin(job.seconds, job.pace) ? [`spoken_line needs at least ${core.spokenMin(job.seconds, job.pace)} words: the voice talks the whole clip.`] : [];
           // The writer's own line must be real Darija. The shop's typed sentence is theirs and is left as written.
           if (spare) draft.violations = [...new Set([...draft.violations, ...spare.problems])];
           draft.darija = TYPES[job.type].spoken && !job.say && isDarija(job.product.language) ? checkDarija(plan.spoken_line, job.product.name) : [];
           // A line that leaves the clip half silent is never filmed. The shop's own sentence is theirs.
-          if (own && agents.wantsDetail && tooShort(job, plan.spoken_line)) draft.darija.push(`The spoken line has fewer than ${core.spokenFloor(job.seconds)} words: the video would be half silent.`);
+          if (own && agents.wantsDetail && tooShort(job, plan.spoken_line)) draft.darija.push(`The spoken line has fewer than ${core.spokenFloor(job.seconds, job.pace)} words: the video would be half silent.`);
           const invented = own ? core.madeUp(plan.spoken_line ?? '', shopText(job)) : null;
           draft.notes = [...rushed, ...(invented ? [invented] : []), ...core.hiddenNotes(plan), ...(agents.wantsDetail ? core.thin(plan, TYPES[job.type].who) : [])];
           // An unchecked draft never replaces a checked one, and no rewrite brings the check back.
@@ -1197,7 +1275,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (job.pro?.cues?.some((c) => c.includes('First the second voice'))) throw fail(409, 'Two voices speak here. Change the words in the brief.');
     if (busy(job)) throw fail(409, 'Wait for the video to finish.');
     if (!['ready', 'failed'].includes(job.script.status) || cutsBusy(job)) throw fail(409, 'Already working.');
-    const say = text(input?.text, core.maxSpoken(core.SECONDS.max)), limit = core.spokenLimit(job.seconds);
+    const say = text(input?.text, core.maxSpoken(core.SECONDS.max)), limit = core.spokenLimit(job.seconds, job.pace);
     if (!core.wordCount(say)) throw fail(400, 'Write the words first.');
     if (core.wordCount(say) > limit) throw fail(400, `What they say: at most ${limit} words for this length.`);
     if (core.badText(say)) throw fail(400, 'What they say: remove the double punctuation or the repeated sentence.');

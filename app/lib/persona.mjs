@@ -19,7 +19,7 @@ const WOMAN = {
   hair: ['long straight black hair, middle parting', 'shoulder-length wavy dark brown hair', 'thick curly black hair to the shoulders', 'chestnut hair in a loose low bun', 'short dark bob tucked behind one ear', 'long wavy hair with copper-brown ends'],
   brows: ['full dark brows', 'fine arched brows', 'straight soft brows'],
   outfit: {
-    casual: ['an oversized cream knit sweater, straight blue jeans, white sneakers', 'a plain black T-shirt, light wash jeans, white sneakers', 'a mustard hooded sweatshirt, black straight trousers, grey sneakers'],
+    casual: ['an oversized cream knit sweater, straight blue jeans, white sneakers', 'a plain black T-shirt, light wash jeans, white sneakers', 'a mustard hooded sweatshirt, black straight trousers, grey sneakers', 'a washed denim shirt over a white top, black jeans, white sneakers', 'a soft pink sweatshirt, grey joggers, white sneakers', 'a striped navy and white long-sleeved top, beige jeans, canvas shoes'],
     smart: ['a terracotta linen shirt, wide beige trousers, tan leather sandals', 'a navy ribbed top, a long khaki skirt, flat brown shoes', 'a white cotton blouse, high-waisted olive trousers, black flats'],
     traditional: ['an emerald Moroccan kaftan with simple braided trim, flat babouches', 'a plain ivory Moroccan djellaba with fine stitched edges, flat babouches'],
   },
@@ -29,7 +29,7 @@ const MAN = {
   brows: ['thick straight brows', 'heavy dark brows', 'light relaxed brows'],
   beard: ['clean-shaven', 'light stubble', 'short boxed beard', 'full trimmed beard', 'moustache and stubble'],
   outfit: {
-    casual: ['a plain black T-shirt, straight blue jeans, white sneakers', 'a grey hooded sweatshirt, black joggers, grey sneakers', 'an olive overshirt over a white T-shirt, dark trousers, brown boots'],
+    casual: ['a plain black T-shirt, straight blue jeans, white sneakers', 'a grey hooded sweatshirt, black joggers, grey sneakers', 'an olive overshirt over a white T-shirt, dark trousers, brown boots', 'a washed denim shirt, black jeans, white sneakers', 'a burgundy sweatshirt, beige trousers, white sneakers', 'a striped navy and white long-sleeved top, blue jeans, canvas shoes'],
     smart: ['a white linen shirt with rolled sleeves, beige chinos, tan loafers', 'a navy crew-neck sweater, stone chinos, white sneakers'],
     traditional: ['a sand-coloured Moroccan gandoura, yellow babouches', 'a plain grey Moroccan djellaba, tan babouches'],
   },

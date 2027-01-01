@@ -17,7 +17,7 @@ import { randomBytes } from 'node:crypto';
 import { TYPES } from './lib/types.mjs';
 import { newPerson, CHOICES } from './lib/persona.mjs';
 import { PRESET_TITLES } from './lib/presets.mjs';
-import { MEDIA_PATH, SECONDS, LENGTHS, shotCount, spokenMin, spokenLimit, ASPECTS, RESOLUTION, videoPrice, sheetPrice, parseCap, SILENCE } from './lib/core.mjs';
+import { MEDIA_PATH, SECONDS, LENGTHS, shotCount, spokenMin, spokenLimit, ASPECTS, RESOLUTION, videoPrice, sheetPrice, parseCap, SILENCE, TAIL, PACES } from './lib/core.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/tokens.css': ['tokens.css', 'text/css'], '/astryx.css': ['astryx.css', 'text/css'], '/finish.js': ['finish.js', 'text/javascript'], '/intake.js': ['intake.js', 'text/javascript'] };
@@ -49,10 +49,11 @@ export function createApp({ studio, need = async () => {}, demo, preset = false,
   const config = {
     demo, preset, choices: CHOICES, seconds: SECONDS, aspects: ASPECTS, resolution: RESOLUTION,
     styles: PRESET_TITLES,
-    lengths: LENGTHS.map(({ arc, ...l }) => ({ ...l, shots: shotCount(l.seconds), least: spokenMin(l.seconds), most: spokenLimit(l.seconds) })),
+    lengths: LENGTHS.map(({ arc, ...l }) => ({ ...l, shots: shotCount(l.seconds), least: spokenMin(l.seconds), most: spokenLimit(l.seconds), words: Object.fromEntries(Object.keys(PACES).map((p) => [p, { least: spokenMin(l.seconds, p), most: spokenLimit(l.seconds, p) }])) })),
+    paces: Object.entries(PACES).map(([id, p]) => ({ id, label: p.label })),
     prices: { video: Array.from({ length: SECONDS.max + 1 }, (_, s) => videoPrice(s)), sheet: [0, 1, 2, 3].map(sheetPrice) },
     types: Object.entries(TYPES).map(([id, t]) => ({ id, label: t.label, bestFor: t.bestFor, needs: t.needs, who: t.who, seconds: Math.min(t.seconds, SECONDS.max), spoken: Boolean(t.spoken), checks: t.checks })),
-    silence: SILENCE,
+    silence: SILENCE, tail: TAIL,
     angles: ANGLES,
     packPrice: Object.fromEntries(LENGTHS.map(({ seconds }) => [seconds, Math.round(videoPrice(seconds) * 3000) / 1000])),
   };

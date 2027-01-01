@@ -2,6 +2,8 @@
 // The word list and spelling rules come from a study of real spoken Darija: people do not talk in formal Arabic,
 // and a voice reads digits, Latin letters and ث / ذ wrongly.
 
+import { keepFrench, frenchIn, newsIn } from './loanwords.mjs';
+
 export const isDarija = (language) => {
   const l = String(language ?? '');
   if (/alg[eé]r|tunis|جزائري|تونسي/i.test(l) && !/moroc|maroc|مغرب/i.test(l)) return false;
@@ -90,8 +92,38 @@ export const tidyEnd = (line) => line
   .replace(/\s*[،.!؟]\s*(?:عرفتي(?:\s+علاش)?|زعما|شوفي?|تخيلي?|المهم|ديما|و?صافي|ها\s+علاش)\s*[؟?!.]?$/u, '.')
   .replace(/\s*[.!؟]\s+((?:قبل|من\s+بعد|مع|فال?\p{L}+)(?:\s+[\p{L}\p{M}]+){0,3}\s*[.!؟]?)$/u, '، $1');
 
+// A voice cannot see a doubled letter that is not written: ملي came out as "mili" and كيهدن lost its middle.
+// Only verbs and words where Moroccans always double it. The first group stays, the second takes the mark.
+const AS_VERB = '(?:كا?[يتن]|غا?[يتن]|[يتن])';
+const DOUBLED = [
+  ['', 'ملي', ''], ['', 'قدام', '(?:ك|كم|ها|و|ي|نا)?'], ['(?:ال)?', 'بنة', ''], ['(?:ما)?(?:' + AS_VERB + ')?', 'قل', ''],
+  [AS_VERB + '?', 'خلي', '(?:ك|كم|ني|ها|هم|ه|و|نا|وه|وها)?'], [AS_VERB + '?', 'غطي', '(?:ك|ها|ه|و)?'],
+  [AS_VERB, 'شم', '(?:ي|ها|و|وها|يها|يه)?'], ['', 'شم', '(?:ي|ها|يها|يه|وها)'], [AS_VERB + '?', 'حط', '(?:ي|ها|و|وها|يها|يه)?'], [AS_VERB, 'حل', '(?:ي|ها|و|وها|يها|يه)?'],
+  ...['رطب', 'خفف', 'هدن', 'نقي', 'نور', 'جرب', 'بدل', 'عمر', 'وجد'].map((w) => [AS_VERB, w, '(?:ي|و|ها|هم|ك|ه|وه|وها|يها|يه)?']),
+].map(([before, w, after]) => [new RegExp(`(?<![\\p{L}\\p{M}])([وف]?${before})(${w})(${after})(?![\\p{L}\\p{M}])`, 'gu'), w]);
+const SHADDA = '\u0651', AT = { قدام: 2, رطب: 2, خفف: 2, هدن: 2, نقي: 2, نور: 2, جرب: 2, بدل: 2, عمر: 2, وجد: 2, بنة: 2 };
+// "ملي" after a number is millilitres, which is said "mili".
+const MILLI = /(?<=(?:جوج|خمسة|عشرة|خمسطاش|عشرين|تلاتين|ربعين|خمسين|ستين|سبعين|تمانين|تسعين|مية|ميتين|الف|ألف)\s+)(?:ديال\s+)?ملي(?!\p{L}|\p{M})/gu;
+export const double = (line) => DOUBLED.reduce((s, [re, w]) => s.replace(re, (_, before, word, after) => `${before}${word.slice(0, AT[w] ?? 2)}${SHADDA}${word.slice(AT[w] ?? 2)}${after}`), line.replace(MILLI, 'ميلي'));
+
+/** Letters that a voice trained on other Arabic gets wrong, each with the words of this line that hold them. */
+const LETTERS = [
+  ['ع', 'is a real voiced sound from the throat and is never dropped'], ['ق', 'is a deep q from the back of the throat, never a k and never skipped'],
+  ['ج', 'is the soft French j of jour, never dj and never g'], ['ح', 'is a breathy h from the throat, never a plain h'],
+];
+/** How the voice says the words of this line that it would get wrong, for the prompt. Nothing here is in double quotes: only quoted words are spoken. */
+export function sayingLine(line) {
+  const french = frenchIn(line), heard = [...new Set(String(line).match(/[\u0621-\u063A\u0641-\u064A\u0651\u066E-\u06D3]+/g) ?? [])].filter((w) => !french.some((f) => w.endsWith(f.ar)) && !/قول/.test(w)); // قول is said with q or with a hard g
+  const letters = LETTERS.map(([l, how]) => [l, how, heard.filter((w) => w.includes(l)).slice(0, 2)]).filter(([, , at]) => at.length).slice(0, 3);
+  return [
+    `SAYING: short vowels are swallowed the Moroccan way${/\u0651/.test(line) ? ', and a letter marked with a shadda is held twice as long' : ''}.`,
+    french.length ? `These are French words, said the way a Moroccan says them in French: ${french.map(({ ar, fr }) => `${ar} is ${fr}`).join(', ')}.` : '',
+    ...letters.map(([l, how, at]) => `The ${l} in ${at.join(' and ')} ${how}.`),
+  ].filter(Boolean).join(' ');
+}
+
 /** The line as it is said, for a voice: ث and ذ, invisible marks, punctuation. Formal words stay, so that the check still names them. */
-export const spell = (line) => String(line)
+export const spell = (line, own = '') => double(keepFrench(String(line), own)
   .replace(/[\u064B-\u0650\u0652-\u0653\u0656-\u065F\u0670\u0640\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]|\p{Extended_Pictographic}|\uFE0F/gu, '').normalize('NFC')
   .replace(/(?:\s*(?:[،,;؛:.…؟?!—–]|(?<=[\s،,;؛:.…؟?!—–])-(?=[\s،,;؛:.…؟?!—–-]|$)))+\s*/g, pause)
   // "Before" takes ما in Moroccan speech.
@@ -102,7 +134,7 @@ export const spell = (line) => String(line)
     const said = has(SAID, plain.slice(lead.length));
     if (said) return lead + said;
     return formal(plain) || KEEP.some((k) => same(plain).endsWith(k)) ? w : w.replace(/ث/g, 'ت').replace(/ذ/g, 'د');
-  }).trim();
+  }).trim());
 
 const TEEN = /(?<!\p{L})[وفب]?(?:(?:[أا]حد|[إا][ثت]ن[اي]|[ثت]لا[ثت]ة|[أا]ربعة|خمسة|ستة|سبعة|[ثت]مانية|تسعة)\s+عشر|(?:[إا]حدى|[إا][ثت]نت[اي]|[ثت]لا[ثت]|[أا]ربع|خمس|ست|سبع|[ثت]ماني?|تسع)\s+عشرة)(?!\p{L})/u;
 // "لا" before ي ت ن is formal negation, except in neither-nor (لا نهار لا ليل) and before a pronoun. ولا is Moroccan for "or".
@@ -122,6 +154,7 @@ export function checkDarija(line, own = '') {
     else if (use) out.push(`Spoken line: "${w}" is formal Arabic. In Darija say "${use}".`);
     else if (/[ثذ]/.test(w) && !KEEP.some((k) => same(w).endsWith(k))) out.push(`Spoken line: write "${w}" as it is said, with ت or د.`);
   }
+  for (const [w, use] of newsIn(clean)) out.push(`Spoken line: "${w}" is the word of the news. Moroccans say "${use}".`);
   if (/(?:^|[.،؟!])\s*و?هناك\s+(?:بزاف|واحد|شي|عدة|العديد|حاجة|ناس|نوع)/u.test(clean)) out.push('Spoken line: "هناك" for "there is" is formal Arabic. In Darija say "كاين".');
   if (/(?:^|[.،؟!])\s*ليه\s[^.،؟!]*[؟?]/u.test(clean)) out.push('Spoken line: "ليه" for "why" is not Moroccan. In Darija say "علاش".');
   const teen = clean.match(TEEN), negation = clean.match(NOT);
@@ -131,7 +164,7 @@ export function checkDarija(line, own = '') {
   if (/[%٪$€£&+=*\/@#°×]/.test(said)) out.push('Spoken line: write every sign as a word (% is فالمية).');
   const allowed = new Set(['ai', ...(String(own).normalize('NFC').toLowerCase().match(/\p{L}+/gu) ?? [])]);
   const letters = (said.match(/(?:(?!\p{Script=Arabic})\p{L})+/gu) ?? []).filter((w) => !allowed.has(w.toLowerCase()));
-  if (letters.length) out.push(`Spoken line: write in Arabic letters, not "${[...new Set(letters)].join(' ')}". Only the shop's own brand names stay in Latin letters.`);
+  if (letters.length) out.push(`Spoken line: write "${[...new Set(letters)].join(' ')}" in Arabic letters as it sounds in its own language, without translating it. Only the shop's own brand names stay in Latin letters.`);
   return out;
 }
 
@@ -148,11 +181,12 @@ DO:
 - Verbs: كـ for now (كيرطب, كتدير), غادي for later, ما ...ش for no (ما كيخليش), ماشي before a noun or adjective.
 - Speak to one viewer and keep it in every verb: نتا (كتغسل, ديرو) or, for a women's product, نتي (كتغسلي, كتديريه, never the plural كتديروه).
 - Join thoughts with و, حيت, ومن بعد, وزيد عليها, so one runs into the next. Always write the marks: ، at each breath, ؟ after a question, ! on the surprise. The voice takes its rhythm from them.
-- Yap: turn from one thought to the next with what people really say to a friend, one or two of: عرفتي علاش, شوف / شوفي, تخيل / تخيلي, ها علاش, راه (insist), زعما (I mean), المهم (the point).
-- Short everyday words, two syllables where you can: the line is said very fast and must not trip the tongue. Fill the word count with one more fact or picture from the shop, never with loose words at the end (ديما, ديالك, نتي, كل نهار).
+- Talk like a friend: turn from one thought to the next with what people really say to a friend, one or two of: عرفتي علاش, شوف / شوفي, تخيل / تخيلي, ها علاش, راه (insist), زعما (I mean), المهم (the point).
+- Short everyday words, two syllables where you can: they must not trip the tongue. A short complete sentence is better than a full word count; never add loose words at the end (ديما, ديالك, نتي, كل نهار).
 - Write what the ear hears: ت for ث, د for ذ (تلاتة, متلج; keep مثلا). Join short words: فالعلبة, للوجه.
 - A number, price or % only if the shop gave it, in words, as said: جوج, تلاتة ديال, خمسطاش, عشرين, مية وتسعة وتسعين درهم, خمسة فالمية.
-- Loanwords Moroccans really say, in Arabic letters, spelled one way: السيروم, الكريم, الروتين. Brand names and initials too, as they sound.
+- Keep the word people really use, in its own language. Flavours, scents, ingredients, make-up, clothes and devices are mostly French in Morocco: write the French word in Arabic letters as it sounds, never its news-Arabic name. vanille is الڤانيي (never الفانيليا), fraise الفريز (never الفراولة), mangue المانگ, parfum البارفان, chocolat الشكلاط, chargeur الشارجور (never الشاحن). Use ڤ for v, پ for p and گ for a hard g. Brand names and initials too, as they sound.
+- But keep the Moroccan word where there is one: الريحة, النعناع, الخزامة, العسل, اللوز, الحناء, القهوة. A lemon is السيترون or الحامض: الليمون is an orange in Morocco. Orange blossom is الزهر.
 - Care words: الحبوب, الحمورية, الطبايع, البشرة, الزيوت, كيرطب, كينقي, كيهدن, كينقص. Skin oil is الزيوت (ليدام is cooking fat), dark spots are الطبايع (never التبقعات), radiance is كينور الوجه (never الإشراق), less visible wrinkles are كيخلي التجاعيد الصغار يبانو قل (never مظهر). A tub, box or jar is العلبة, a bottle القرعة.
 DO NOT:
 - Use formal Arabic (هذا, الذي, سوف, لأن, جدا, يحتوي, لذلك, أنت) or another dialect (مش, شو, كتير, عشان, كمان, وين, بس).
@@ -166,7 +200,8 @@ DO NOT:
 - Pad to reach the word count, or close on an empty tail (وصافي, دغيا وصافي). Every clause says something new: another moment from their day, what they feel, when they use it.
 - Leave a loose word or half a sentence after the last mark (عرفتي؟, زعما؟, قبل الكريم ديالك). The last words are a full sentence that lands.
 - Write a sentence that means nothing when read alone, or give a thing a verb it cannot do (a flavour does not drink).
-Tone, length and rhythm to match (never copy the words or facts):
-  "واش أتاي ديالك ديما كيبرد قبل ما تكملو؟ شوف هاد الكاس، كتعمرو الصباح وكيبقى سخون، وزيد عليها راه خفيف فاليد، زعما تقدر تهزو معاك للخدمة، ولا للقراية، ولا فين ما مشيتي."
-  "علاش الكوزينة ديما مخربقة؟ حيت كلشي مخلط وما كتلقى والو فبلاصتو، وهاد العلبة كتجمع ليك كلشي فبلاصة وحدة، غير حلها وخود اللي بغيتي بلا ما تقلب وبلا ما تعصب على الصباح."
-  "شنو كيدير هاد السيروم؟ كيرطب ليك الوجه، وراه خفيف بحال الما، كيدخل دغيا فالبشرة وما كيلصقش، عرفتي شنو، غير ديرو ديما من بعد ما تغسل وجهك فالصباح وخرج نيشان لخدمتك."`;
+Tone and rhythm to match (never copy the words or facts). The first is a whole 6 second video, the others fill 10 seconds:
+  "واش أتاي ديالك كيبرد دغيا؟ هاد الكاس كيخليه سخون حتى تكملو."
+  "واش أتاي ديالك ديما كيبرد قبل ما تكملو؟ شوف هاد الكاس، كتعمرو الصباح وكيبقى سخون، وراه خفيف فاليد، تقدر تهزو معاك للخدمة."
+  "علاش الكوزينة ديما مخربقة؟ حيت كلشي مخلط وما كتلقى والو فبلاصتو، وهاد العلبة كتجمع ليك كلشي، غير حلها وخود اللي بغيتي بلا ما تقلب."
+  "شنو كيدير هاد السيروم؟ كيرطب ليك الوجه، وراه خفيف بحال الما، كيدخل دغيا وما كيلصقش، غير ديرو من بعد ما تغسل وجهك وخرج نيشان."`;

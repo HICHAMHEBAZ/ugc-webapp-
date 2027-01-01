@@ -47,7 +47,7 @@ A pack is three jobs that share the same pictures; each has its own script and i
 
 Captions are drawn on a canvas (`public/finish.js`) and saved by the browser, so the file is MP4 or WebM depending on the browser, and saving takes as long as the video plays.
 
-The studio page asks for one length and sends `angles: true`. A request without it still works the older way: every job is written in three lengths at the same time (`LENGTHS` in `lib/core.mjs`): 6 and 10 seconds are 3 shots with hard cuts (the hook, a close view of the product, the close), 20 seconds is 5 (two more between them). Each is one Muse request at the same price per second. The chosen script is on the job itself and the others wait in `job.cuts`; choosing another is free. A request to `/api/jobs` that names `seconds` (4 to 20) gets that one length only.
+The studio page asks for one length and sends `angles: true`. A request without it still works the older way: every job is written in three lengths at the same time (`LENGTHS` in `lib/core.mjs`): 6 seconds are 2 shots (a question, its answer), 10 seconds are 3 with hard cuts (the hook, a close view of the product, the close), 20 seconds is 5 (two more between them). The voice always stops 0.9 s before the end (`TAIL`), and how fast it talks is the shop's choice (`PACES`). Each is one Muse request at the same price per second. The chosen script is on the job itself and the others wait in `job.cuts`; choosing another is free. A request to `/api/jobs` that names `seconds` (4 to 20) gets that one length only.
 
 The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they cannot spend or touch files.
 
@@ -55,7 +55,7 @@ The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they
 |---|---|
 | `lib/core.mjs` | rules: prices, spend ledger, video states, prompt assembly |
 | `lib/types.mjs` | the video types |
-| `lib/agents.mjs` | the DeepSeek agents and their briefs |
+| `lib/agents.mjs` | the writing agents (Muse Spark and DeepSeek) and their briefs |
 | `lib/presets.mjs` | 34 ready-made ways to film, by video type, and 5 ways to say the line; the director picks one of each |
 | `lib/places.mjs` | the ready-made places: what is in them, their picture prompt and their measured layout |
 | `lib/link.mjs` | reading a product page safely (no private addresses, size and time limits) |
@@ -89,15 +89,23 @@ The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they
 - `core.lint` holds one rule per defect seen in earlier runs. It runs when a script is written or edited, and again just before payment. `test/invariants.test.mjs` damages good scripts at random and checks none can be paid for.
 - When an agent script is refused, it is rewritten once with the reasons, and DeepSeek turns the mistake into a short rule kept in `data/lessons.json` (20 at most). A "bad" rating with a note does the same. Lessons only steer the writer: they cannot change the checks or the code.
 
-## The skeleton: an orchestrator and its workers
+## The skeleton: one main idea, its workers, and a reviewer for each
 
-    brief -> orchestrator -> character sheet \
-                          -> place sheet     /-> writer -> checker -> you approve -> video
+    Quick: photo + text -> type -> orchestrator (3 ideas with their line) -> you pick -> scenes -> you approve -> video
+    Pro:   photo + text -> 6 angles -> you pick -> strategy (and who is in it) -> script + shots together -> you approve -> video
 
-- `lib/charters.mjs`: one charter per worker (job, do, don't, what it waits for, model, time limit). Edit behaviour there.
-- The orchestrator agent picks one idea, adds up to 3 do and 3 don't rules per worker for each product, and lists what is unresolved. It cannot remove a fixed rule, give a tool or approve a payment.
-- `lib/orchestrator.mjs` starts each worker once those it needs have succeeded. A new worker needs a charter and one entry in `run()` in `lib/studio.mjs`.
+- The main idea is set once (`mainIdea` in `lib/story.mjs`) and handed unchanged to every worker and every reviewer.
+- Product facts are closed: only what the shop wrote or the photo shows. The moment, the mood and the story are open.
+- `lib/charters.mjs`: one charter per worker (job, do, don't, `review`, model, time limit). Edit behaviour there.
+- `review` is the reviewer's list: each entry is one fault, asked of Jev as a typed question (about 0.3 s). Only the worker at fault does its part again, once, with that fault named. A reviewer never writes and never blocks. The checks in code (`core.lint`) still refuse what must not be paid for.
+- `lib/orchestrator.mjs` starts each Quick worker once those it needs have succeeded. `lib/pro.mjs` runs the Pro brief.
 - A photo that does not show the product stops the job before any image is paid for.
 - Sheet prompts are checked before the image is paid for, and never name the product.
+
+## Darija
+
+- `lib/loanwords.mjs`: French words Moroccans really say (vanille, sérum) keep their French sound, each with one Arabic spelling. Newsreader words are swapped for Moroccan ones.
+- `lib/darija.mjs`: `spell` fixes the spelling before a line is saved. `sayingLine` adds a short note to the video prompt on how to say the French words and the letters ع ق ج ح in that line.
+- Whether the video model follows those notes has not been checked by ear yet.
 
 The idea of narrow workers with their own limits comes from [Raven](https://github.com/EverMind-AI/Raven); none of its code is used.

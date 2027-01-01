@@ -413,7 +413,17 @@ $('#langs').replaceChildren(...[...LANGS.map((l) => [l, l]), ['other', 'Other']]
   el('label', { className: 'pick' }, el('input', { type: 'radio', name: 'lang', value }), el('span', {}, text))));
 $('#langs').addEventListener('change', () => { $('#other-row').hidden = !form.querySelector('input[name="lang"][value="other"]').checked; });
 
+// What the shop chose last time is there again: most shops sell in one language and post to one place.
+const PREFS = 'ugc-prefs';
+const prefs = () => { try { return JSON.parse(localStorage.getItem(PREFS)) ?? {}; } catch { return {}; } };
+const keepPrefs = (now) => { try { localStorage.setItem(PREFS, JSON.stringify({ ...prefs(), ...now })); } catch { /* storage is off */ } };
+/** What was read, in one line. The boxes open only to correct it. */
+function drawFacts() {
+  const v = (k) => form.elements[k].value.trim();
+  $('#facts-line').textContent = v('name') ? [v('name'), v('price') || 'no price, so none is said', v('fact')].filter(Boolean).join(' · ') : 'What are you selling?';
+}
 function drawCardExtras() {
+  drawFacts();
   for (const [key, [label, question]] of Object.entries(ASK)) $(`#l-${key}`).textContent = card.missing?.includes(key) && !form.elements[key].value ? question : label;
   $('#photo-ask').textContent = photos.product.length ? 'One to four. The first one is the main one.' : 'Add one photo of the product. The video copies it from the photo.';
   // A note that asks for the price is old news once one is written.
@@ -434,9 +444,13 @@ function toConfirm(draft) {
   paintMode();
   for (const k of ['name', 'price', 'fact', 'size', 'description']) form.elements[k].value = draft[k] ?? '';
   form.elements.direction.value = draft.direction ?? '';
-  setLanguage(draft.language ?? '');
+  setLanguage(draft.language || prefs().language || '');
+  const shape = form.querySelector(`input[name="aspect"][value="${prefs().aspect}"]`);
+  if (shape) shape.checked = true;
   for (const id of ['#err-name', '#err-language', '#err-form']) $(id).textContent = '';
-  $('#read-panel').open = $('#options').open = false;
+  $('#options').open = false;
+  // Open only when something must be written.
+  $('#facts').open = !form.elements.name.value || (proMode && !form.elements.description.value);
   showMode('confirm');
 }
 function showMode(next) {
@@ -450,6 +464,7 @@ function showMode(next) {
 $('#back').addEventListener('click', () => showMode('drop'));
 form.addEventListener('input', keepDraft);
 form.elements.price.addEventListener('input', () => drawCardExtras());
+for (const k of ['name', 'fact']) form.elements[k].addEventListener('input', drawFacts);
 form.addEventListener('input', () => { if (language()) $('#err-language').textContent = ''; });
 form.elements.name.addEventListener('input', () => { form.elements.name.removeAttribute('aria-invalid'); $('#err-name').textContent = ''; });
 
@@ -494,7 +509,11 @@ function restoreDraft() {
 // ---------- length, shape ----------
 const SHAPES = { '9:16': 'Reels, TikTok', '3:4': 'Feed', '1:1': 'Square', '16:9': 'Wide' };
 const shapeClass = (a) => `ar-${(a ?? '9:16').replace(':', 'x')}`;
-const lengthOf = (seconds) => config.lengths.find((l) => l.seconds === seconds);
+const lengthOf = (seconds, pace) => { const l = config.lengths.find((x) => x.seconds === seconds); return l && { ...l, ...l.words?.[pace] }; };
+/** A length is chosen for what it holds, not for its number. */
+const lengthName = (seconds) => `${lengthOf(seconds).label} · ${seconds} s · ${filmPrice(seconds)}`;
+const lengthHolds = (seconds) => { const l = lengthOf(seconds); return `${l.label}: ${l.brief[0].toLowerCase()}${l.brief.slice(1)}. ${l.shots} shots.`; };
+const paceNow = () => form.querySelector('input[name="pace"]:checked')?.value;
 const filmPrice = (seconds) => (config.demo === 'none' ? usd(config.prices.video[seconds]) : 'free in demo');
 
 // ---------- who and where ----------
@@ -525,13 +544,17 @@ function showPicks() {
 // Counted as core.wordCount does. No lookbehind: older iPhones cannot read it.
 const words = (s) => s.replace(/(\p{L})[،,؛;؟?!…]+(?=\p{L})/gu, '$1 ').replace(/(\p{L}{2})\.+(?=\p{L}{2})/gu, '$1 ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 function countWords() {
-  const n = words($('#f-say').value), fit = config.lengths.find((l) => n <= l.most), max = config.lengths.at(-1).most;
+  const n = words($('#f-say').value), all = config.lengths.map((l) => lengthOf(l.seconds, paceNow())), fit = all.find((l) => n <= l.most), max = all.at(-1).most;
+  // Words in Latin letters are read with a foreign accent in a Darija or Arabic video.
+  const latin = n && /darija|arab|دارجة|عرب/i.test(language()) && !/[\u0600-\u06FF]/.test($('#f-say').value);
   $('#say-count').textContent = !n ? `Up to ${max} words, said exactly as written.`
     : !fit ? `Too long: ${n} words, and ${max} is the most.`
-      : `${n} words: they fit a ${fit.seconds} s video or longer.${n < fit.least ? ` Add ${fit.least - n} more to fill ${fit.seconds} s.` : ''}`;
+      : `${n} words: they fit a ${fit.seconds} s video or longer.${n < fit.least ? ` Add ${fit.least - n} more to fill ${fit.seconds} s.` : ''}${latin ? ` The video is in ${language()}: write them in Arabic letters, or choose another language.` : ''}`;
   $('#say-count').classList.toggle('bad', !fit);
 }
 $('#f-say').addEventListener('input', countWords);
+$('#langs').addEventListener('change', countWords);
+$('#paces').addEventListener('change', countWords);
 $('#f-reuse').addEventListener('change', () => { showPicks(); price(); });
 async function loadKept() {
   kept = await api('/api/people');
@@ -564,6 +587,7 @@ form.addEventListener('submit', async (e) => {
   $('#err-form').textContent = '';
   const name = form.elements.name;
   if (!name.value.trim()) {
+    $('#facts').open = true;
     name.setAttribute('aria-invalid', 'true');
     $('#err-name').textContent = 'Give the product a name.';
     return name.focus();
@@ -574,7 +598,7 @@ form.addEventListener('submit', async (e) => {
     return (form.querySelector('input[name="lang"]:checked')?.value === 'other' ? form.elements.otherLanguage : form.querySelector('input[name="lang"]')).focus();
   }
   if (proMode && !form.elements.description.value.trim()) {
-    $('#read-panel').open = true;
+    $('#facts').open = true;
     $('#err-form').textContent = 'Paste the product description: the brief is written from it.';
     return form.elements.description.focus();
   }
@@ -589,13 +613,14 @@ form.addEventListener('submit', async (e) => {
   try {
     const made = (await api('/api/jobs', {
       ...(proMode ? { pro: true, angle: get('angle').trim(), seconds: Number(get('seconds')) } : { angles: true, confirmed: true }),
-      type: typeId, aspect: get('aspect'), camera: get('camera'), description: get('description').trim(), direction: get('direction'),
+      type: typeId, aspect: get('aspect'), camera: get('camera'), pace: get('pace'), description: get('description').trim(), direction: get('direction'),
       product: { name: get('name').trim(), price: get('price').trim(), fact: get('fact').trim(), size: get('size').trim(), language: language() },
       voices: card.voices, reference: card.reference,
       notes: { character: $('#more-person').hidden ? '' : get('character'), environment: get('environment') }, photos,
       presenter: Object.fromEntries(['sex', 'age', 'skin', 'head', 'outfit', 'nails'].filter((k) => !$(`#set-${k}`).hidden).map((k) => [k, chosen(k)])),
       place: $('#set-place').hidden ? '' : chosen('place'), reuse: $('#f-reuse').checked, say: $('#say-row').hidden ? '' : get('say'),
     })).job;
+    keepPrefs({ language: language(), aspect: get('aspect') });
     clearDrop();
     show(made);
     listVideos();
@@ -652,18 +677,19 @@ async function refresh() {
 }
 // Words typed on the script screen and not yet in the script, per job. They outlast a redraw.
 const typed = new Map(); // job id -> { text, sent }
+const edited = (i) => (i.type === 'checkbox' ? i.checked !== i.defaultChecked : i.value !== i.defaultValue);
 // Edits to the script, the words or the facts that were never saved are not thrown away without asking.
 function keepEdits() {
   const area = $('#prompt');
   const changed = mode === 'job' && ((area && job?.script.prompt && area.value !== job.script.prompt) || [...typed.values()].some((t) => !t.sent)
-    || [...document.querySelectorAll('.facts input, .brief-screen [data-field]')].some((i) => i.value !== i.defaultValue));
+    || [...document.querySelectorAll('.facts input, .brief-screen [data-field]')].some(edited));
   if (changed && !confirm('Your unsaved changes will be lost. Carry on?')) return false;
   typed.clear();
   return true;
 }
 // Closing or reloading the page would drop what was typed into a brief and not yet approved.
 addEventListener('beforeunload', (e) => {
-  if ([...document.querySelectorAll('.brief-screen [data-field]')].some((i) => i.value !== i.defaultValue)) e.preventDefault();
+  if ([...document.querySelectorAll('.brief-screen [data-field]')].some(edited)) e.preventDefault();
 });
 function newVideo(force) {
   const unsent = mode !== 'job' && (words_.value.trim() || reviewsField.value.trim() || attached.length || mode === 'confirm');
@@ -689,7 +715,7 @@ function paintMode() {
   $('#back').hidden = proMode;
   $('#confirm-h').textContent = proMode ? 'Pro brief' : 'Is this right?';
   $('#confirm-sub').textContent = proMode ? 'Give the product, its description and your angle. You read and change the brief before anything is paid.' : 'Correct anything that is wrong. Only what is written here is said.';
-  $('#read-panel summary').textContent = proMode ? 'Product description' : 'Text we read';
+  $('#facts-more').textContent = proMode ? 'Change the name, price or description' : 'Change the name, price or text';
 }
 $('#modes').addEventListener('click', (e) => {
   const next = e.target.closest('button')?.dataset.mode;
@@ -698,7 +724,7 @@ $('#modes').addEventListener('click', (e) => {
   typed.clear();
   paintMode();
   newVideo(true);
-  if (proMode) $('#read-panel').open = true;
+  if (proMode) $('#facts').open = true;
   listVideos();
 });
 $('#new').addEventListener('click', newVideo);
@@ -802,7 +828,7 @@ const saysIn = (text) => [...text.matchAll(SAYS)].map((m) => m[1]);
 const spokenIn = (prompt) => /exactly these words and nothing else: "([^"]+)"/.exec(prompt ?? '')?.[1]
   ?? String(prompt ?? '').split('\n').flatMap((l) => (/^[\d.]+s to /.test(l) ? saysIn(l) : [])).join(' ');
 // Said to the video model in every shot; it tells the shop nothing.
-const REPEATED = / ?(The product keeps its exact shape, size and front|The talking never stops while|The voice carries on over it)[^.]*\./g;
+const REPEATED = / ?(?:(?:The product keeps its exact shape, size and front|The talking never stops while|The talking carries on while|The voice carries on over it)[^.]*\.|A short beat, then the person in the picture answers\.|By [\d.]+s the last word is finished.*? until [\d.]+s\.)/g;
 /** The video shot by shot, read from the script itself: what is seen, the words that fall there and the sound. */
 function shotsOf(prompt) {
   const beats = [...prompt.matchAll(/^(\d+(?:\.\d+)?)s to (\d+(?:\.\d+)?)s:\s*(.+)$/gm)], line = spokenIn(prompt).split(/\s+/).filter(Boolean);
@@ -974,7 +1000,7 @@ function ratingRow() {
 /** One spoken word is changed here, without opening the full instructions. */
 function wordsEditor(line, gate) {
   if (REPLY.test(job.script.prompt ?? '')) return el('p', { className: 'hint' }, 'Two voices speak here. Change the words in the brief.');
-  const id = job.id, most = lengthOf(job.seconds)?.most;
+  const id = job.id, most = lengthOf(job.seconds, job.pace)?.most;
   const area = el('textarea', { rows: 4, id: 'said', value: typed.get(id)?.text ?? line, maxLength: 600, dir: 'auto' });
   area.dataset.key = 'said';
   const count = el('p', { className: 'hint', id: 'said-count' });
@@ -1042,7 +1068,7 @@ const radio = (name, value, checked, disabled, onchange) => {
   return input;
 };
 // The brief of a Pro job: what each worker wrote, open to change, and one button that pays for the pictures.
-const BRIEF_BEAT = [['says', 'Words'], ['feel', 'Voice'], ['face', 'Face'], ['framing', 'Shot'], ['action', 'Action'], ['sfx', 'Sound'], ['silent', 'Understood with the sound off']];
+const BRIEF_BEAT = [['feel', 'Voice'], ['face', 'Face'], ['framing', 'Shot'], ['action', 'Action'], ['sfx', 'Sound'], ['silent', 'Understood with the sound off']];
 let choosing = null; // the job whose angles are on screen although it already has a brief
 const angleAt = new Map(); // job id -> the angle selected, across redraws
 function angleScreen() {
@@ -1104,7 +1130,7 @@ function proScreen() {
   };
   const counter = el('p', { className: 'hint' });
   const count = () => {
-    const n = words(edit.beats.flatMap((x) => [x.reply, x.says]).join(' ')), most = lengthOf(job.seconds).most;
+    const n = words(edit.beats.flatMap((x) => [x.reply, x.says]).join(' ')), most = lengthOf(job.seconds, job.pace).most;
     counter.textContent = `${n} words for ${job.seconds} seconds. ${most} is the most.`;
     counter.classList.toggle('bad', n > most);
   };
@@ -1115,28 +1141,41 @@ function proScreen() {
   // The second person and place. What is switched off here is left out when the brief is checked.
   const spoken = currentType()?.spoken, companion = b.cast.companion ?? { voice: 'none' };
   const tick = (label, on, set) => {
-    const box = el('input', { type: 'checkbox', checked: Boolean(on) });
+    const box = el('input', { type: 'checkbox', defaultChecked: Boolean(on), checked: Boolean(on) });
     box.dataset.field = '';
     box.addEventListener('change', () => set(box.checked));
     return el('label', { className: 'check' }, box, label);
   };
   const voice = el('select', {}, ...[['none', 'Nobody else'], ['off', 'A voice from behind the phone · free'], ['seen', 'A second person in the picture · one more picture']].map(([value, textContent]) => el('option', { value, textContent, selected: value === companion.voice })));
   voice.dataset.field = '';
-  voice.addEventListener('change', () => { edit.cast.companion.voice = voice.value; });
+  voice.defaultValue = voice.value; // a dropdown has none of its own, so it always looked edited
   edit.cast.companion ??= { voice: 'none' };
-  const others = el('fieldset', { className: 'beat' }, el('legend', {}, 'Cast and places'),
-    spoken ? el('label', { className: 'field' }, 'Someone else', voice) : null,
-    field('Who they are', companion.who, (v) => { edit.cast.companion.who = v; }),
-    field('What they look like', companion.person_note, (v) => { edit.cast.companion.person_note = v; }),
-    job.seconds >= 9 ? field('Second place (empty for one place)', b.cast.second_place, (v) => { edit.cast.second_place = v; }) : null);
+  // Boxes about someone else are there only when there is someone else.
+  const onlyOther = [], onlySeen = [];
+  const showOther = () => {
+    for (const box of onlyOther) box.hidden = voice.value === 'none';
+    for (const box of onlySeen) box.hidden = voice.value !== 'seen';
+  };
+  const other = (box, list = onlyOther) => { list.push(box); return box; };
+  voice.addEventListener('change', () => { edit.cast.companion.voice = voice.value; showOther(); });
+  const two = spoken && job.seconds >= 9;
+  const others = job.seconds < 9 ? null : el('fieldset', { className: 'beat' }, el('legend', {}, 'Cast and places'),
+    two ? el('label', { className: 'field' }, 'Someone else', voice) : null,
+    two ? other(field('Who they are', companion.who, (v) => { edit.cast.companion.who = v; })) : null,
+    two ? other(field('What they look like', companion.person_note, (v) => { edit.cast.companion.person_note = v; }), onlySeen) : null,
+    field('Second place (empty for one place)', b.cast.second_place, (v) => { edit.cast.second_place = v; }));
   const beats = b.beats.map((beat, i) => el('fieldset', { className: 'beat' }, el('legend', {}, `Shot ${i + 1}${beat.role ? ` · ${beat.role}` : ''}${beat.job ? `: ${beat.job}` : ''}`),
-    spoken ? field('The other voice, heard first (needs someone else)', beat.reply, (v) => { edit.beats[i].reply = v; }) : null,
-    job.seconds >= 9 ? tick('The second person is in the picture', beat.other, (v) => { edit.beats[i].other = v; }) : null,
-    job.seconds >= 9 ? tick('Filmed in the second place', beat.second, (v) => { edit.beats[i].second = v; }) : null,
-    ...BRIEF_BEAT.filter(([k]) => k !== 'says' || spoken).map(([k, label]) => field(label, beat[k], (v) => { edit.beats[i][k] = v; }, k === 'says' ? 2 : 1)),
-    el('details', {}, el('summary', {}, 'Why this shot'), el('dl', { className: 'why' }, ...fact('Feeling', beat.why), ...fact('Because', beat.because), ...fact('So next', beat.therefore)))));
+    two ? other(field('The other voice, heard first', beat.reply, (v) => { edit.beats[i].reply = v; })) : null,
+    spoken ? field('Words', beat.says, (v) => { edit.beats[i].says = v; }, 2) : null,
+    el('p', { className: 'hint', dir: 'auto' }, plainNames([beat.framing, beat.action].filter(Boolean).map((t) => t.replace(/[\s.]*$/, '.')).join(' '))),
+    el('details', {}, el('summary', {}, 'Change how it is filmed and said'),
+      two ? other(tick('The second person is in the picture', beat.other, (v) => { edit.beats[i].other = v; }), onlySeen) : null,
+      job.seconds >= 9 ? tick('Filmed in the second place', beat.second, (v) => { edit.beats[i].second = v; }) : null,
+      ...BRIEF_BEAT.map(([k, label]) => field(label, beat[k], (v) => { edit.beats[i][k] = v; })),
+      el('dl', { className: 'why' }, ...fact('Feeling', beat.why), ...fact('Because', beat.because), ...fact('So next', beat.therefore)))));
   const cast = [...['sex', 'age', 'head', 'outfit'].map((k) => config.choices[k][job.pro.chosen?.[k] ?? b.cast[k]]), job.pro.note || b.cast.person_note].filter(Boolean).join(', ');
   count();
+  showOther();
 
   // An estimate: a second picture already drawn for the same description costs nothing again.
   const more = [b.beats.some((x) => x.other) && job.sheets.character2?.status !== 'ready', b.beats.some((x) => x.second) && job.sheets.environment2?.status !== 'ready'].filter(Boolean).length;
@@ -1172,7 +1211,7 @@ function proScreen() {
     job.pro.review ? el('div', { className: 'panel' }, el('strong', {}, job.pro.review.reaches && !job.pro.review.notes.length ? 'Reviewer: the goal comes across' : 'Reviewer notes, your call'),
       job.pro.review.silent ? el('p', { className: 'hint', dir: 'auto' }, `A viewer with the sound off saw: ${job.pro.review.silent}`) : null,
       job.pro.review.notes.length ? el('ul', {}, ...job.pro.review.notes.map((x) => el('li', { dir: 'auto' }, x))) : null) : null,
-    field('Idea', b.idea, (v) => { edit.idea = v; }, 2), why, others, ...beats, counter,
+    field('Idea', b.idea, (v) => { edit.idea = v; }, 2), el('details', {}, el('summary', {}, 'Why this video'), why), ...beats, counter, others,
     cast ? el('p', { className: 'hint', dir: 'auto' }, `Person: ${cast}. ${b.cast.why}`) : null,
     b.unresolved.length ? el('details', { className: 'panel' }, el('summary', {}, `Would make it better (${b.unresolved.length})`), el('ul', {}, ...b.unresolved.map((x) => el('li', {}, x)))) : null,
     el('label', { className: 'field' }, 'Ask for a change', change), el('div', { className: 'actions' }, again, angles),
@@ -1190,7 +1229,7 @@ function anglesScreen() {
   const concepts = d?.concepts ?? [];
   if (d?.status !== 'ready' || !concepts.length) return [el('p', { className: 'alert' }, `The angles were not written.${d?.error ? ` ${d.error}` : ''}`), el('button', { type: 'button', className: 'primary', textContent: 'Try again', onclick: () => act('script', {}) }), strip, removeRow()];
 
-  const most = (s) => lengthOf(s).most, own = job.sayFirst ?? job.say, said = own ? words(own) : 0;
+  const most = (s) => lengthOf(s, job.pace).most, own = job.sayFirst ?? job.say, said = own ? words(own) : 0;
   const lengths = config.lengths.map((l) => l.seconds).filter((s) => said <= most(s));
   const together = concepts.length >= 3;
   const sel = chosenAngle.get(job.id) ?? { at: job.picked?.angles.length > 1 && together ? 'all' : String(job.picked?.angles[0] ?? 0), seconds: job.picked?.seconds ?? job.seconds ?? 6 };
@@ -1201,13 +1240,15 @@ function anglesScreen() {
 
   const packPrice = el('span', {}), button = el('button', { type: 'button', className: 'primary', disabled: busy, onclick: pickAngles });
   button.dataset.key = 'pick';
+  const holds = el('p', { className: 'hint', ariaLive: 'polite' });
   const sync = () => {
     const s = sel.seconds, total = config.packPrice?.[s] ?? config.prices.video[s] * 3;
     packPrice.textContent = `3 videos of ${s} s · ${config.demo === 'none' ? usd(total) : 'free in demo'}`;
     button.textContent = sel.at === 'all' ? 'Write all three' : 'Write this video';
+    holds.textContent = `${lengthHolds(s)}${s === job.suggested ? ' Suggested for what you gave.' : ''}`;
   };
   const seconds = el('div', { className: 'seg', role: 'radiogroup', ariaLabel: 'Length' }, ...lengths.map((s) =>
-    el('label', { className: 'pick' }, radio('len', s, s === sel.seconds, busy, () => { sel.seconds = s; sync(); }), el('span', {}, `${s} s · ${filmPrice(s)}`))));
+    el('label', { className: 'pick' }, radio('len', s, s === sel.seconds, busy, () => { sel.seconds = s; sync(); }), el('span', {}, lengthName(s)))));
   const choose = (value) => () => {
     sel.at = value;
     // Three openings are compared best short; another length can still be chosen.
@@ -1224,7 +1265,7 @@ function anglesScreen() {
   sync();
   return [strip,
     el('fieldset', { className: 'angles' }, el('legend', { className: 'vh' }, 'Angle'), ...cards),
-    el('div', { className: 'set length' }, el('span', {}, 'Length'), seconds),
+    el('div', { className: 'set length' }, el('span', {}, 'Length'), seconds), holds,
     own ? el('p', { className: 'hint' }, 'Your own words are said, whichever angle you choose.') : null,
     el('div', { className: 'approve' }, el('span', { className: 'hint' }, 'Writing is free. You approve the price of the video next.'), button),
     removeRow()];
@@ -1779,7 +1820,13 @@ $('#more-picks').replaceChildren(...['skin', 'head', 'outfit', 'nails'].map(pick
 if (config.preset) $('#person-picks').hidden = true;
 $('#modes').hidden = !config.pro;
 $('#pro-seconds').replaceChildren(...config.lengths.map((l, i) => el('label', { className: 'pick' },
-  el('input', { type: 'radio', name: 'seconds', value: String(l.seconds), defaultChecked: i === 0 }), el('span', {}, `${l.seconds} s · ${filmPrice(l.seconds)}`))));
+  el('input', { type: 'radio', name: 'seconds', value: String(l.seconds), defaultChecked: i === 0 }), el('span', {}, lengthName(l.seconds)))));
+const sayLength = () => { const s = Number(form.elements.seconds.value); $('#len-hint').textContent = `${lengthHolds(s)}${s < 9 ? ' One person speaks: a second voice needs 10 seconds or more.' : ''}`; };
+$('#pro-seconds').addEventListener('change', sayLength);
+form.addEventListener('reset', () => setTimeout(sayLength));
+sayLength();
+$('#paces').replaceChildren(...config.paces.map((p, i) => el('label', { className: 'pick' },
+  el('input', { type: 'radio', name: 'pace', value: p.id, defaultChecked: i === 0 }), el('span', {}, p.label))));
 await loadKept();
 price();
 $('#new').hidden = true;

@@ -37,14 +37,14 @@ test('every preset, length and way of filming passes the gate with full detail',
   assert.ok(n > 500, String(n));
 });
 
-test('from 6 seconds the second shot is a close-up of the product, never a talking face', () => {
+test('from 9 seconds the second shot is a close-up of the product, never a talking face; 6 seconds are two shots that answer each other', () => {
   for (const [job, p] of jobs()) {
     const { plan } = build(job);
     assert.equal(plan.shots.length, core.shotCount(job.seconds));
-    if (plan.shots.length > 1) {
+    assert.equal(new Set(plan.shots.map((s) => s.framing)).size, plan.shots.length);
+    if (plan.shots.length > 2) {
       assert.match(plan.shots[1].framing, /Close-up from|only the product/, p.id);
       assert.doesNotMatch(plan.shots[1].framing + plan.shots[1].action, /\b(face|mouth|eyes)\b/, p.id);
-      assert.equal(new Set(plan.shots.map((s) => s.framing)).size, plan.shots.length);
     }
   }
 });
@@ -62,7 +62,7 @@ test('every type has at least two presets, for each piece of jewellery too', () 
 });
 
 test('the back of a garment is shown only with a cut and a second photo', () => {
-  for (const [job] of jobs()) if (job.type === 'clothing_tryon') assert.equal(presetsFor(job).some((p) => p.back), core.isMultiShot(job.seconds) && job.photos.product.length > 1);
+  for (const [job] of jobs()) if (job.type === 'clothing_tryon') assert.equal(presetsFor(job).some((p) => p.back), core.shotCount(job.seconds) > 2 && job.photos.product.length > 1);
 });
 
 test('a ring-light stand and a phone in the hand look different, and both look like a phone', () => {
@@ -108,7 +108,7 @@ test('every type says its tempo, voice, face, body, breaths, feeling, loudness, 
     const line = (name) => prompt.split('\n').find((l) => l.startsWith(`${name}:`)) ?? '';
     assert.match(line('VOICE'), new RegExp(`${core.wordCount(said)} words in .* seconds.*Accent:.*phone's own microphone`), at);
     assert.match(line('AMBIENT'), /(lived-in room|open air), \p{L}+.*never dead silence, quieter than the voice/u, at);
-    if (core.isMultiShot(job.seconds)) assert.match(line('SFX'), /Shot 1: .+ Shot 2: .+ Shot 3: .+/, at);
+    if (core.isMultiShot(job.seconds)) assert.match(line('SFX'), new RegExp(Array.from({ length: core.shotCount(job.seconds) }, (_, i) => `Shot ${i + 1}: .+`).join(' ')), at);
     if (who === 'person') { assert.match(line('FACE AND EXPRESSION'), /Lips?.*teeth/i, at); assert.ok(line('BEHAVIOUR').length > 350, at); }
     assert.deepEqual(core.unreal(job, prompt), [], at);
     // Each part is guarded: without it the script cannot be paid for.
@@ -118,8 +118,11 @@ test('every type says its tempo, voice, face, body, breaths, feeling, loudness, 
   }
 });
 
-test('a ten second line is a fast yapper: 30 to 33 words between two short silences', () => {
-  assert.deepEqual([core.spokenMin(10), core.spokenLimit(10), core.speechWindow(10)], [30, 33, [0.3, 9.7]]);
+test('a line is said at an easy speed and always ends 0.9 s before the cut; the shop can ask for calm or fast', () => {
+  assert.deepEqual([core.spokenMin(10), core.spokenLimit(10), core.speechWindow(10)], [19, 25, [0.3, 9.1]]);
+  assert.deepEqual([core.spokenMin(6), core.spokenLimit(6)], [10, 13]);
+  for (const s of [6, 10, 20]) assert.ok(core.spokenLimit(s, 'calm') < core.spokenLimit(s) && core.spokenLimit(s) < core.spokenLimit(s, 'fast'));
+  assert.equal(core.spokenLimit(10, 'constructor'), core.spokenLimit(10));
 });
 
 test('a video without people never names a hand or a finger in its shots', () => {

@@ -122,7 +122,7 @@ export const TYPES = {
     spoken: true,
     defaults: { camera: 'phone on a tripod, 60 cm from the person, picture locked', setting: 'the shop counter with shelves behind', person: 'a woman in her twenties, quick expressive eyebrows', wears: 'an everyday top', line: 'Look at this. I want to show you one thing.', language: 'English, casual, conversational volume', sfx: 'room tone, cloth', micDistance: '45 cm' },
     shots: (v) => [
-      [0, 4, `The product is already held still beside the cheek, label to camera. Eyes on the lens, lips closed for half a second, then the person starts talking fast.`],
+      [0, 4, `The product is already held still beside the cheek, label to camera. Eyes on the lens, lips closed for half a second, then the person starts talking.`],
       [4, 8, `The person says, in ${v.language}, exactly these words and no others: "${v.line}". The product stays where it is; eyebrows lift on the key word. Lips match the speech.`],
       [8, 10, `The person finishes the last words, closes their lips for the last half second, the product still beside the cheek, one small nod.`],
     ],

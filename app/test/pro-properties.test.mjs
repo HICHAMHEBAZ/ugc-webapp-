@@ -7,6 +7,7 @@ import { demoAgents, createAgents } from '../lib/agents.mjs';
 import { presetsFor } from '../lib/presets.mjs';
 import { demoMedia } from '../lib/media.mjs';
 import { briefProblems, cleanBrief, writeBrief } from '../lib/pro.mjs';
+import { CHARTERS } from '../lib/charters.mjs';
 import { TYPES } from '../lib/types.mjs';
 import * as core from '../lib/core.mjs';
 import { tempDir } from './support/tmp.mjs';
@@ -71,18 +72,53 @@ test('one word over the limit is refused at every length, and the limit itself i
   }
 });
 
-test('the director gets a last pass only for what code still refuses, without the advice', async () => {
-  for (const [refused, passes] of [[['broken'], 3], [[], 2]]) {
-    const asked = [];
-    const agents = { pro: async (input) => {
-      if (input.step === 'director') asked.push(input.problems);
-      if (input.step === 'review') return { reaches_goal: false, notes: ['Shot 1: closer.'] };
-      return demoAgents.pro(input);
-    } };
-    const job = { type: 'talking_creator', seconds: 10, product: { name: 'clay cup', language: 'English', description: 'A clay cup.' }, choices: {}, pro: {}, photos: { product: [] } };
-    await writeBrief({ agents, job, images: [], check: async () => refused });
-    assert.equal(asked.length, passes);
-    if (passes === 3) assert.deepEqual(asked[2], ['broken']);
+const bare = () => ({ type: 'talking_creator', seconds: 10, product: { name: 'clay cup', language: 'English', description: 'A clay cup.' }, choices: {}, pro: {}, photos: { product: [] } });
+/** The workers asked, in order, with what each was told to fix. */
+async function asked({ check = async () => [], review } = {}) {
+  const calls = [];
+  const agents = { pro: async (input) => { calls.push([input.step, input.problems ?? []]); return demoAgents.pro(input); } };
+  return { calls, ...(await writeBrief({ agents, job: bare(), images: [], check, review })) };
+}
+
+test('a brief with no fault costs three calls, and no worker is asked twice', async () => {
+  const { calls, review } = await asked({ review: async () => [] });
+  assert.deepEqual(calls.map(([step]) => step), ['strategy', 'script', 'shots']);
+  assert.deepEqual(review, { reaches: true, notes: [] });
+});
+
+test('a fault goes back only to the worker that made it, once, and never holds the brief back', async () => {
+  for (const step of ['strategy', 'script', 'shots']) {
+    const { calls, problems, review } = await asked({ review: async (s) => (s === step ? ['It leaves the main idea.'] : []) });
+    const again = calls.filter(([, told]) => told.length);
+    assert.deepEqual(again, [[step, ['It leaves the main idea.']]], step);
+    assert.deepEqual(problems, []);
+    // The main idea is read before anything is built on it; the two others tell the person what is still seen.
+    assert.equal(review.notes.length, step === 'strategy' ? 0 : 1, step);
+  }
+});
+
+test('every reviewer reads its own part against the same main idea, and a silent one changes nothing', async () => {
+  const read = [];
+  await asked({ review: async (step, idea, work) => { read.push([step, idea, JSON.stringify(work)]); return []; } });
+  assert.deepEqual(read.map(([s]) => s).sort(), ['script', 'shots', 'strategy']);
+  assert.equal(new Set(read.map(([, idea]) => idea)).size, 1);
+  assert.match(read[0][1], /^Idea: /);
+  assert.match(read[0][1], /The one fact: clay cup/);
+  const { calls } = await asked({ review: async () => { throw new Error('down'); } });
+  assert.equal(calls.length, 3);
+});
+
+test('what code refuses is asked for twice at most, of the writer of the words when only the words are wrong', async () => {
+  const { calls, problems } = await asked({ check: async () => ['broken'], review: async (s) => (s === 'shots' ? ['Closer.'] : []) });
+  assert.deepEqual(calls.slice(3), [['script', ['broken']], ['shots', ['Closer.']], ['script', ['broken']]]);
+  assert.deepEqual(problems, ['broken']);
+});
+
+test('each worker with a model that writes the video has its own reviewer, and each fault is a statement', () => {
+  for (const name of ['orchestrator', 'lines', 'scenes', 'character', 'environment', 'pro_strategy', 'pro_script', 'pro_shots']) {
+    const faults = Object.values(CHARTERS[name].review ?? {});
+    assert.ok(faults.length, name);
+    for (const f of faults) assert.match(f, /^[A-Z][^?]+\.$/, name);
   }
 });
 
@@ -91,7 +127,7 @@ test('a refused claim names the shot that made it', async () => {
   const jev = { pickType: async () => null, pickLine: async () => null, guard: async (facts, prompt) => (prompt.includes('unbreakable') ? [CLAIM] : []) };
   const { studio, job } = await briefFor('talking_creator', 10, { jev });
   const brief = structuredClone(job.pro.brief);
-  brief.beats.forEach((b, i) => { b.says = ['Look at this clay cup of mine, right here today.', 'This clay cup is unbreakable, really, every single day.', 'It holds thirty cl, so pick it up now.'][i]; b.reply = ''; });
+  brief.beats.forEach((b, i) => { b.says = ['Look at this clay cup, right here.', 'This clay cup is unbreakable, really, every day.', 'It holds thirty cl, so pick it up.'][i]; b.reply = ''; });
   await (await studio.approveBrief(job.id, { brief })).done;
   assert.ok(job.direct.problems.some((p) => p.startsWith('Shot 2, "This clay cup is unbreakable')), job.direct.problems.join(' | '));
   assert.ok(!job.direct.problems.some((p) => /^Shot [13],/.test(p)));
@@ -129,7 +165,7 @@ test('every type says what its Pro brief has to keep showing', () => {
 });
 
 test('every Pro writer gets the chosen type, the anchor order, and the shot writers its bank of moves', async () => {
-  for (const type of SPOKEN) for (const step of ['strategy', 'script', 'shots', 'director']) {
+  for (const type of SPOKEN) for (const step of ['strategy', 'script', 'shots']) {
     let sent = '';
     const fake = async (url, o) => { sent = JSON.parse(o.body).messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.map((c) => c.text ?? '').join('\n'))).join('\n'); return new Response(JSON.stringify({ choices: [{ message: { content: '{}' } }] })); };
     const job = { type, seconds: 10, product: { name: 'clay cup', language: 'English', description: 'A clay cup.' }, photos: { product: [] }, choices: {}, pro: {} };
@@ -137,7 +173,7 @@ test('every Pro writer gets the chosen type, the anchor order, and the shot writ
     const at = `${type} ${step}`;
     assert.ok(sent.includes(`"${TYPES[type].label}"`) && sent.includes(TYPES[type].stays), at);
     assert.match(sent, /opens on a hook only this product could have/, at);
-    assert.equal(sent.includes('The bank of ways'), step === 'shots' || step === 'director', at);
+    assert.equal(sent.includes('The bank of ways'), step === 'shots', at);
     if (step === 'shots') for (const p of presetsFor(job)) assert.ok(sent.includes(p.title), `${at}: ${p.id}`);
   }
 });

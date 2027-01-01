@@ -1,14 +1,13 @@
-// The Pro brief: a strategist, then a script writer, a shot planner and a caster side by side, then a director who
-// makes them agree. The method is the Direction Room: a purpose, an insight, an idea with a turn, a hook and beats.
+// The Pro brief: a strategist sets one main idea, then the words and the shots are written side by side from it, and each
+// is read by its own reviewer. Only a part with a fault is written again, by the worker that wrote it.
 // Code here only orders the workers and cleans what they say; nothing in this file can spend money.
-import { shotCount, riskyWords, ownWords, isCare, spokenLimit, wordCount, FILM, ABSENT_IN_SHOT } from './core.mjs';
+import { shotCount, shotsFor, riskyWords, ownWords, isCare, spokenLimit, wordCount, FILM, ABSENT_IN_SHOT } from './core.mjs';
 import { CHOICES, cleanChoices, refuseNote, showsChild } from './persona.mjs';
 import { PLACES } from './places.mjs';
-import { TONES, presetsFor } from './presets.mjs';
+import { TONES, presetsFor, isSelfie } from './presets.mjs';
 import { TYPES } from './types.mjs';
 import { text } from './input.mjs';
-import { runDag } from './orchestrator.mjs';
-import { shapeOf, rolesFor, goalProblems } from './story.mjs';
+import { shapeOf, rolesFor, goalProblems, ideaOfBrief } from './story.mjs';
 
 const BEAT = { job: 160, says: 300, reply: 120, feel: 120, why: 240, face: 160, framing: 240, action: 240, sfx: 100, because: 200, therefore: 200, silent: 200 };
 const CAST = ['sex', 'age', 'head', 'outfit'];
@@ -20,18 +19,19 @@ const VOICES = ['none', 'off', 'seen'];
 /** The second person, held to what this length and this kind of video can carry. */
 function companionOf(c, job) {
   const type = TYPES[job.type];
-  let voice = type.spoken && VOICES.includes(c?.voice) ? c.voice : 'none';
+  // Two voices need time to be told apart: under 9 seconds one person speaks.
+  let voice = type.spoken && job.seconds >= 9 && VOICES.includes(c?.voice) ? c.voice : 'none';
   if (voice === 'seen' && (shapeOf(job.seconds).seen < 2 || type.who !== 'person')) voice = 'off';
   if (voice === 'none') return { voice, who: '', person_note: '' };
   return { voice, ...cleanChoices(c), ...fields(c, { who: 80, person_note: 240 }) };
 }
 
 /** A brief with only the known fields, each cut to size, and exactly one beat per shot. */
-export function cleanBrief(input, job) {
-  const b = input && typeof input === 'object' ? input : {}, n = shotCount(job.seconds);
+export function cleanBrief(input, job, n = shotsFor(job)) {
+  const b = input && typeof input === 'object' ? input : {};
   const companion = companionOf(b.cast?.companion, job), shape = shapeOf(job.seconds);
   const second_place = shape.places > 1 ? text(b.cast?.second_place, 200) : '';
-  const roles = rolesFor(job.seconds, Array.from({ length: n }, (_, i) => b.beats?.[i]?.role));
+  const roles = rolesFor(job.seconds, Array.from({ length: n }, (_, i) => b.beats?.[i]?.role), n);
   const place = typeof b.cast?.place === 'string' && (Object.hasOwn(PLACES, b.cast.place) || b.cast.place === 'other') ? b.cast.place : '';
   return {
     purpose: fields(b.purpose, { who: 200, fact: 300, action: 200 }),
@@ -102,7 +102,7 @@ export function briefProblems(job, brief) {
   const every = [...directions, brief.idea, brief.cast.person_note, brief.cast.place_note, ...brief.beats.flatMap((b) => [b.says, b.reply])];
   for (const words of every) if (refuseNote(words)) out.push(refuseNote(words));
   if (brief.beats.some((b) => [b.framing, b.action].some((w) => ON_SCREEN.test(w)))) out.push('The video has no captions or text on screen: show it with the product or a gesture.');
-  // The finished script is refused for these, after the pictures are paid: they are refused here, where the director can still fix them.
+  // The finished script is refused for these, after the pictures are paid: they are refused here, where the writers can still fix them.
   for (const words of directions) {
     const film = String(words ?? '').match(FILM)?.[0];
     if (film) out.push(`Remove "${film}": the look is a plain phone video.`);
@@ -113,59 +113,92 @@ export function briefProblems(job, brief) {
   if ([brief.cast.person_note, companion.age, ...directions].some((w) => showsChild(w))) out.push('Only adults may be in the video.');
   if (TYPES[job.type].spoken) {
     if (brief.beats.some((b) => !b.says && !b.reply)) out.push('Every shot needs words.');
-    const n = wordCount(heardIn(brief)), most = spokenLimit(job.seconds);
+    // A second person who is chosen and then given nothing would be dropped without a word.
+    const heard = brief.beats.some((b) => b.reply);
+    if (companion.voice === 'off' && !heard) out.push('The voice from behind the phone has nothing to say: write its words in one shot, or choose "Nobody else".');
+    if (companion.voice === 'seen' && !heard && !brief.beats.some((b) => b.other)) out.push('The second person is in no shot: write their words or put them in the picture, or choose "Nobody else".');
+    const n = wordCount(heardIn(brief)), most = spokenLimit(job.seconds, job.pace);
     if (n > most) out.push(`The words are too long for ${job.seconds} seconds: ${n}, and ${most} is the most.`);
   }
   return [...new Set([...out, ...goalProblems(brief)])];
 }
 
-/** A viewer who sees the shots with the sound off, then a reviewer who knows the goal. Advice, never a block. */
-async function review(ask, brief) {
-  try {
-    const seen = await ask('viewer', brief.beats.map(({ framing, action, face, other, second }) => ({ framing, action, face, other_person_in_picture: other, second_place: second })));
-    const got = await ask('review', { viewer: seen, brief });
-    const notes = (Array.isArray(got?.notes) ? got.notes : []).slice(0, 4).map((x) => text(x, 240)).filter(Boolean);
-    return { silent: text(seen?.understood, 300), reaches: got?.reaches_goal !== false, notes };
-  } catch (e) { console.error('pro review', e.message); return null; }
+const ARABIC = /[\u0600-\u06FF]/;
+const apart = (w) => new Set(String(w).toLowerCase().match(/[a-z]{3,}|\d+/g) ?? []);
+/** Two framings that say the same thing in nearly the same words: their cut is not seen. */
+export function sameFraming(a, b) {
+  const x = apart(a), y = apart(b), both = [...x].filter((w) => y.has(w)).length;
+  return x.size > 0 && y.size > 0 && both / (x.size + y.size - both) > 0.7;
+}
+/** What makes a video weaker without being wrong: told to the planner of the shots, never a reason to hold the brief back. */
+export function craftNotes(job, brief) {
+  const out = [], selfie = isSelfie({ ...job, pro: { ...job.pro, story: { voice: brief.cast.companion.voice } } });
+  brief.beats.forEach((b, i) => {
+    if ([b.feel, b.face, b.framing, b.action, b.sfx].some((w) => ARABIC.test(w))) out.push(`Shot ${i + 1}: write feel, face, framing, action and sfx in English. Only the spoken words are in the product's language.`);
+    if (i && b.framing && sameFraming(b.framing, brief.beats[i - 1].framing)) out.push(`Shot ${i + 1} is framed like shot ${i}: choose a plainly nearer or further distance, or the cut is not seen.`);
+    if (selfie && /\b(both|two|left) hands?\b/i.test(b.action)) out.push(`Shot ${i + 1}: the left hand holds the phone. Only the right hand can act.`);
+  });
+  return out;
 }
 
+/** What each reviewer reads: the part its worker wrote, and for the shots also the words they must agree with. */
+const WORK = {
+  strategy: (b) => ({ purpose: b.purpose, idea: b.idea, takeaway: b.takeaway, proof: b.proof_beat }),
+  script: (b) => b.beats.map(({ reply, says }, i) => `Shot ${i + 1}: ${[reply && `(the second voice) ${reply}`, says].filter(Boolean).join(' ')}`).join('\n'),
+  shots: (b) => b.beats.map(({ framing, action, face, silent, says }, i) => `Shot ${i + 1}: ${[framing, action, face && `Face: ${face}`].filter(Boolean).join('. ')}. Understood with the sound off: ${silent}. Words said: "${says}"`).join('\n'),
+};
+const person = (c) => ({ voice: c.companion_voice, who: c.companion_who, sex: c.companion_sex, age: c.companion_age, head: c.companion_head, outfit: c.companion_outfit, person_note: c.companion_note });
+/** An answer that leaves a field empty keeps what was there. */
+const over = (before, now) => ({ ...before, ...Object.fromEntries(Object.entries(now ?? {}).filter(([, v]) => v !== '')) });
+
 /**
- * Runs the workers and returns the brief. `check` judges a brief and returns its problems. The director gets one
- * retry, for what code refused and for what the reviewer found missing.
+ * Runs the workers and returns the brief. `check` judges a brief and returns what blocks it; `review` answers for one
+ * worker with the faults its reviewer sees. A fault sends that one part back once; what code refuses, once more.
  */
-export async function writeBrief({ agents, job, images, lessons = [], check }) {
-  const n = shotCount(job.seconds), got = {};
+export async function writeBrief({ agents, job, images, lessons = [], check, review = async () => [] }) {
+  const n = shotCount(job.seconds);
   const ask = (step, data, problems) => agents.pro({ step, job, n, images, data, lessons, problems });
-  const so_far = () => ({ ...got.strategy, cast: got.cast ?? {} });
-  await runDag({
-    pro_strategy: async () => { got.strategy = await ask('strategy'); },
-    // Without a cast the usual choice of person and place still works. The writers need to know who is there.
-    pro_cast: async () => { got.cast = await ask('cast', got.strategy).catch(() => null); },
-    pro_script: async () => { got.script = await ask('script', so_far()); },
-    pro_shots: async () => { got.shots = await ask('shots', so_far()); },
-    pro_director: async () => {},
-  });
-  const { strategy, script, shots, cast } = got;
-  const person = (c) => c && { voice: c.companion_voice, who: c.companion_who, sex: c.companion_sex, age: c.companion_age, head: c.companion_head, outfit: c.companion_outfit, person_note: c.companion_note };
-  const draft = {
+  const look = (step, b) => review(step, ideaOfBrief(b), WORK[step](b)).catch((e) => { console.error('review', e.message); return []; });
+
+  let strategy = await ask('strategy');
+  // A wrong main idea would be wrong in everything after it, so it is read before anyone builds on it.
+  const shape = (s) => cleanBrief(s, job, n);
+  const wrong = [...(angleProblem(job, { idea: strategy.idea }) ? [angleProblem(job, { idea: strategy.idea })] : []), ...goalProblems({ ...shape(strategy), beats: [] }), ...await look('strategy', shape(strategy))];
+  if (wrong.length) strategy = await ask('strategy', strategy, wrong).catch(() => strategy);
+  const cast = strategy.cast;
+
+  let [script, shots] = await Promise.all([ask('script', strategy), ask('shots', strategy)]);
+  const join = () => cleanBrief({
     ...strategy, tone: script.tone, ambient: shots.ambient,
     cast: cast ? { ...cast, companion: cast.companion ?? person(cast), second_place: cast.second_place ?? cast.second_place_note } : {},
     beats: Array.from({ length: n }, (_, i) => ({ ...shots.beats?.[i], ...script.beats?.[i], job: strategy.beats?.[i]?.job, role: strategy.beats?.[i]?.role })),
-  };
-  let brief = cleanBrief(draft, job), problems = [], found = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    // The third pass is only for what is still refused: advice is not asked for again.
-    if (attempt === 2 && !problems.length) break;
+  }, job, n);
+  const again = async (step, before, problems) => {
+    if (!problems.length) return before;
     try {
-      const fixed = await ask('director', brief, [...problems, ...(attempt < 2 ? found?.notes ?? [] : [])]);
-      // The director settles clashes in the beats; what it leaves empty stays as the writers had it.
-      brief = cleanBrief({ ...brief, beats: brief.beats.map((b, i) => ({ ...b, ...Object.fromEntries(Object.entries(fixed.beats?.[i] ?? {}).filter(([, v]) => v)) })) }, job);
-    } catch (e) { console.error('pro director', e.message); }
-    problems = await check(brief);
-    found = await review(ask, brief);
-    if (!problems.length && (!found || (found.reaches && !found.notes.length))) break;
+      const now = await ask(step, { ...strategy, beats: brief.beats }, problems);
+      return { ...over(before, now), beats: Array.from({ length: n }, (_, i) => over(before.beats?.[i], now.beats?.[i])) };
+    } catch (e) { console.error(`pro ${step}`, e.message); return before; }
+  };
+
+  let brief, problems, notes = { script: [], shots: [] };
+  for (let pass = 0; ; pass++) {
+    brief = join();
+    const craft = craftNotes(job, brief);
+    const [refused, words, pictures] = await Promise.all([check(brief), ...(pass < 2 ? [look('script', brief), look('shots', brief)] : [])]);
+    problems = refused;
+    if (pass < 2) notes = { script: words, shots: [...pictures, ...craft] };
+    // The last pass is only for what is still refused: advice is not asked for again.
+    const advice = pass ? { script: [], shots: [] } : notes;
+    if (pass === 2 || (!problems.length && !advice.script.length && !advice.shots.length)) break;
+    // The words are judged alone only when nothing else is wrong, so then only their writer is asked.
+    const both = briefProblems(job, brief).length ? problems : [];
+    [script, shots] = await Promise.all([again('script', script, [...problems, ...advice.script]), again('shots', shots, [...both, ...advice.shots])]);
   }
-  return { brief, problems, review: found, photoShowsProduct: strategy.photo_shows_product !== false };
+  // A direction left in Arabic would be read as something to say.
+  for (const b of brief.beats) for (const k of ['feel', 'face']) if (ARABIC.test(b[k])) b[k] = '';
+  const left = [...notes.script.map((x) => `Words: ${x}`), ...notes.shots.map((x) => (x.startsWith('Shot ') ? x : `Pictures: ${x}`))];
+  return { brief, problems, review: { reaches: !left.length, notes: left }, photoShowsProduct: strategy.photo_shows_product !== false };
 }
 
 /** An approved brief becomes the direction, the shots and the per-shot cues the rest of the studio already reads. */

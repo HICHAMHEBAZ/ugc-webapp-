@@ -32,7 +32,7 @@ async function sent(call) {
 }
 const studioWith = ({ agents, jev = null, dir = temp() } = {}) => createStudio({ dir, agents: { ...demoAgents, ...agents }, media: demoMedia, jev, pollMs: 1, maxPolls: 3, cap: 100 });
 const order = (o = {}) => ({ type: 'talking_creator', description: 'A clay cup.', seconds: 10, product: { name: 'cup' }, photos: { product: [photo] }, ...o });
-const GOOD = `The cup on your desk keeps the tea warm ${words(18, 'w')}`;
+const GOOD = `The cup on your desk keeps the tea warm ${words(13, 'w')}`;
 
 test('an agent that changes the shots is told what one calm phone clip can hold', async () => {
   await fc.assert(fc.asyncProperty(fc.constantFrom(...Object.keys(TYPES)), fc.integer({ min: 4, max: 20 }), async (type, seconds) => {
@@ -93,7 +93,7 @@ test('the line writer is not told both to order and not to order, nor to admit t
   }
   await fc.assert(fc.asyncProperty(fc.integer({ min: 4, max: 20 }), async (seconds) => {
     const out = (await sent((a) => a.lines({ job: jobOf({ seconds }) }))).system;
-    assert.equal(/one hook that already carries the benefit/.test(out), core.spokenMin(seconds) < 12);
+    assert.ok(out.includes(core.arcOf(seconds)));
     assert.ok(out.includes(`never under ${core.spokenFloor(seconds)}, never over ${core.spokenLimit(seconds)}`));
   }));
 });

@@ -386,7 +386,7 @@ test('a refused script is retried once with the reasons, and the mistake is kept
   const agents = { ...demoAgents, async write(x) { asked.push(x.problems); const p = await demoAgents.write(x); return asked.length === 1 ? { ...p, scene: 'the chain is not worn' } : p; } };
   const studio = createStudio({ dir, agents, media: demoMedia });
   const before = studio.lessons().length;
-  const job = studio.create({ description: 'silver hoop', seconds: 4, photos: { product: [jpg] } });
+  const job = studio.create({ description: 'silver hoop', seconds: 6, photos: { product: [jpg] } });
   await studio.run(job.id);
   assert.equal(asked.length, 2);
   assert.ok(asked[1].length);
