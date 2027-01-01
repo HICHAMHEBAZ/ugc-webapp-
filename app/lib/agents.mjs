@@ -124,12 +124,45 @@ export function createAgents(key, doFetch = fetch) {
   return {
     wantsDetail: true,
     /** Turns the pasted description into the few facts the rest of the pipeline needs, so the shop answers nothing. */
-    brief({ description, images }) {
+    brief({ description, images, pro = false }) {
       return ask({
         worker: 'brief',
         text: `Formats:\n${Object.entries(TYPES).map(([id, t]) => `${id}: ${t.label} (${t.bestFor})`).join('\n')}\n\nDescription:\n${description}`,
         images,
-        schema: obj({ name: str, fact: str, parts: str, size: str, price: str, language: str, type: { type: 'string', enum: Object.keys(TYPES) }, photo_problem: str, care: { type: 'boolean' } }),
+        ...(pro ? { extra: 'facts: up to 6 separate stated facts, each with says (the fact, short) and quote (the exact words of the description that state it, copied character for character).' } : {}),
+        schema: obj({ name: str, fact: str, parts: str, size: str, price: str, language: str, type: { type: 'string', enum: Object.keys(TYPES) }, photo_problem: str, care: { type: 'boolean' }, ...(pro ? { facts: { type: 'array', items: obj({ says: str, quote: str }), minItems: 0, maxItems: 6 } } : {}) }),
+      });
+    },
+
+    /** One worker of the Pro brief. `data` is what the workers before it wrote. */
+    pro({ step, job, n, images, data, lessons = [], problems = [] }) {
+      const beats = (properties) => ({ type: 'array', items: obj(properties), minItems: n, maxItems: n });
+      const beat = { says: str, feel: str, why: str, face: str, framing: str, action: str, sfx: str };
+      const schema = {
+        strategy: () => obj({ purpose: obj({ who: str, fact: str, action: str }), insight: str, idea: str, stakes: str, hook: obj({ picture: str, question: str, answer: str }), swap: str, takeaway: str, proof_beat: str, beats: beats({ job: str }), photo_shows_product: { type: 'boolean' }, unresolved: list(0, 4) }),
+        script: () => obj({ tone: TONE, beats: beats({ says: str, feel: str, why: str, face: str }) }),
+        shots: () => obj({ ambient: str, beats: beats({ framing: str, action: str, sfx: str, because: str, therefore: str, silent: str }) }),
+        cast: () => obj({ sex: pickOne(Object.keys(CHOICES.sex)), age: pickOne(Object.keys(CHOICES.age)), head: pickOne(Object.keys(CHOICES.head)), outfit: pickOne(Object.keys(CHOICES.outfit)), person_note: str, place: pickOne([...Object.keys(PLACES), 'other']), place_note: str, why: str }),
+        director: () => obj({ beats: beats(beat), warnings: list(0, 4) }),
+      }[step]();
+      const words = step === 'script' || step === 'director' ? `${lineRules(job, [])}\nThe word count is for all ${n} shots together.` : '';
+      return ask({
+        worker: `pro_${step}`,
+        extra: [`The video is ${job.seconds} seconds, ${n} shots joined by hard cuts.`, words, step === 'script' ? learnt(lessons) : ''].filter(Boolean).join('\n\n'),
+        images: step === 'strategy' ? images : [],
+        text: [
+          retry(problems),
+          `Product: ${job.product.name}. Main fact: ${job.product.fact || 'none given'}. Language: ${job.product.language}.`,
+          `Description: ${job.product.description}`,
+          job.pro.facts?.length ? `Facts stated in it:\n${job.pro.facts.map((f, i) => `${i + 1}. ${f.says}`).join('\n')}` : '',
+          job.pro.angle ? `Angle or main idea from the professional: ${job.pro.angle}` : '',
+          job.direction ? `The professional asks: ${job.direction}` : '',
+          job.pro.change ? `The professional read the last brief and asks for this change, which wins: ${job.pro.change}` : '',
+          step === 'cast' && [choiceWords(job.choices, job.type), job.pro.note, job.place ? CHOICES.place[job.place] : ''].some(Boolean) ? `Already chosen: ${[choiceWords(job.choices, job.type), job.pro.note, job.place ? CHOICES.place[job.place] : ''].filter(Boolean).join('. ')}` : '',
+          data ? `The brief so far:\n${JSON.stringify(data)}` : '',
+          step === 'script' ? `tone, how the words are said overall:\n${tones}` : '',
+        ].filter(Boolean).join('\n'),
+        schema,
       });
     },
 
@@ -346,12 +379,25 @@ export const demoAgents = {
   async brief({ description }) { return { name: description.split(/[.:\n]/)[0].slice(0, 60).trim(), fact: '', size: '', price: '', language: 'English', type: 'jewelry' }; },
   async sheet({ kind, note }) { return { prompt: `[demo] ${kind} sheet. ${note || 'no wish given'}` }; },
   async write({ job }) {
+    // An approved Pro brief is filmed the way the real writer films it, so the demo shows the shots that were approved.
+    if (job.pro) return { ...presetPlan(job, { changed: job.scenes?.changed ? job.scenes.shots : null }), spoken_line: job.say || job.line?.line || demoLine(job, 0) };
     const t = TYPES[job.type];
     return {
       scene: t.defaults.setting, camera: cameraText(t.defaults.camera, modeOf(job)),
       beats: shotCount(job.seconds) === 5 ? presetPlan(job).beats : t.shots(t.defaults).map((s) => s[2]).slice(0, 3),
       spoken_line: job.angles ? job.say || job.line?.line || demoLine(job, 0) : `${isDarija(job.product.language) ? 'شوف هاد الحاجة مزيانة.' : t.defaults.line ?? 'Look at this one, it is right here.'}${job.cuts && !isDarija(job.product.language) ? ` Demo words for the ${job.seconds} second script.` : ''}`, sound: t.defaults.sfx,
     };
+  },
+  async pro({ step, job, n, data }) {
+    const beats = (make) => Array.from({ length: n }, (_, i) => make(i));
+    if (step === 'strategy') return { purpose: { who: '[demo] a buyer', fact: job.product.name, action: 'order it' }, insight: '[demo] insight', idea: job.pro.angle || '[demo] one close look', stakes: '', hook: { picture: 'the product close', question: 'what is it', answer: 'shot 2' }, swap: '', takeaway: '', proof_beat: 'shot 2', beats: beats((i) => ({ job: `shot ${i + 1}` })), photo_shows_product: true, unresolved: [] };
+    if (step === 'script') {
+      const words = demoLine(job, 0).split(/\s+/), size = Math.ceil(words.length / n);
+      return { tone: 'excited', beats: beats((i) => ({ says: words.slice(i * size, (i + 1) * size).join(' '), feel: 'bright and quick', why: '', face: 'brows up' })) };
+    }
+    if (step === 'shots') return { ambient: 'a moped far away', beats: beats((i) => ({ framing: i === 1 ? 'A close view of the product in @Image1' : 'Chest up, facing the phone', action: 'Holds the product in @Image1 still', sfx: 'a soft tap', because: '', therefore: '', silent: '' })) };
+    if (step === 'cast') return { sex: 'woman', age: '30s', head: 'hair', outfit: 'casual', person_note: '', place: 'other', place_note: '', why: '' };
+    return { beats: data.beats, warnings: [] };
   },
   async guard() { return { violations: [] }; },
   async learn({ failures }) { return { rules: failures.slice(0, 2) }; },

@@ -156,7 +156,7 @@ export function createApp({ studio, demo, preset = false, access = null, contact
         if (m) { mine(m[1]); return file(res, req, studio.file(m[1], m[2]), TYPE_OF[m[2].split('.').pop()], 'private, no-store'); }
         if (pathname === '/api/lessons') return send(res, 200, { lessons: studio.lessons(who) });
         if (pathname === '/api/people') return send(res, 200, studio.kept(who));
-        if (pathname === '/api/config') return send(res, 200, { ...config, money: studio.money(), codeVideos: access?.limit(who) ?? null, tries: TRIES });
+        if (pathname === '/api/config') return send(res, 200, { ...config, money: studio.money(), pro: access ? access.admin(req) : true, codeVideos: access?.limit(who) ?? null, tries: TRIES });
         if (pathname === '/api/jobs') return send(res, 200, { jobs: studio.recent(access ? who : undefined) });
         const one = /^\/api\/jobs\/([a-f0-9]{12})$/.exec(pathname);
         if (one) { const job = mine(one[1]); return send(res, 200, { job, pack: studio.pack(job), money: studio.money() }); }
@@ -189,16 +189,21 @@ export function createApp({ studio, demo, preset = false, access = null, contact
       };
       // Before any job exists. What was sent is never logged.
       if (pathname === '/api/read') return send(res, 200, { draft: await studio.read(input, who) });
+      // The Pro tab belongs to the person who runs the studio.
+      const admin = access ? access.admin(req) : true;
+      const forAdmin = () => { if (!admin) throw Object.assign(new Error('Only the studio owner can use the Pro tab.'), { status: 403 }); };
       if (pathname === '/api/jobs') {
+        if (input.pro === true) forAdmin();
         within('draws', 2); // the presenter and the place, counted now although they are drawn later
         const job = studio.create(input, who);
         studio.run(job.id).catch((e) => console.error('run', e.message));
         return send(res, 201, { job, money: studio.money() });
       }
-      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|cut|line|style|idea|facts|say|video|resolve|feedback|keep|hide|pick|more|finish|post|rate)$/.exec(pathname);
+      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|cut|line|style|idea|facts|say|video|resolve|feedback|keep|hide|pick|more|finish|post|rate|brief|plan)$/.exec(pathname);
       if (!m) return send(res, 404, { error: 'Not found.' });
       const [, jobId, action] = m;
       mine(jobId);
+      if (action === 'brief' || action === 'plan') forAdmin();
       const kind = input.kind === 'character' ? 'character' : 'environment';
       // Counted before the request is sent, so two clicks cannot both get through.
       if (action === 'sheet') studio.mayDraw(jobId, kind);
@@ -209,6 +214,8 @@ export function createApp({ studio, demo, preset = false, access = null, contact
         out = action === 'sheet' ? { job: studio.get(jobId), done: studio.run(jobId, [kind]) }
         : action === 'script' ? (input.note !== undefined ? studio.rewrite(jobId, input.note) : studio.tryAgain(jobId, input.prompt))
         : action === 'pick' ? studio.pick(jobId, input)
+        : action === 'brief' ? await studio.approveBrief(jobId, input)
+        : action === 'plan' ? studio.replan(jobId, input)
         : action === 'more' ? studio.more(jobId)
         : action === 'finish' ? { job: studio.finish(jobId, input) }
         : action === 'post' ? studio.post(jobId)

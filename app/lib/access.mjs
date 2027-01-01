@@ -95,6 +95,11 @@ export function createAccess({ file, listed = [], usedFile, extra = [], hosted =
       sessions.set(t, { name: found.name, hash: found.hash });
       return { name: found.name, cookie: cookie(t, 60 * 60 * 24 * 7) };
     },
+    /** The admin is a signed-in key with no video limit. Unknown is not admin. */
+    admin(req) {
+      const s = sessions.get(token(req)), k = s && keys().find((e) => e.hash === s.hash);
+      return Boolean(k) && k.videos == null;
+    },
     /** How many videos a limited key may make, or undefined for no limit. */
     limit: (name) => ((file ? read(file) : []).find((e) => e.name === name) ?? listed.find((e) => e.name === name))?.videos ?? undefined,
     /** Uses up one video of a limited key and returns how to give it back. Saved on disk, so a restart does not reset it. */

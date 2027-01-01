@@ -16,6 +16,7 @@ let mode = 'drop';        // 'drop' | 'confirm' | 'job'
 let job = null, pack = []; // the job in hand and, for three openings of one product, all of them
 let view = null;          // a step the shop went back to; null follows the job
 let solo = false;         // one video of a pack, opened alone
+let proMode = false;      // the studio owner's tab: a brief is written and approved before any picture
 let timer = null, drawn = '';
 
 async function api(url, body, signal) {
@@ -111,6 +112,7 @@ const filming = (j) => ['submitting', 'rendering'].includes(j.video.status);
 /** The videos on screen together: the three of a pack, or the one in hand. */
 const group = () => (pack.length > 1 && !solo ? pack : [job]);
 function natural() {
+  if (job.pro && !job.pro.approved && job.video.status === 'idle') return 'angles';
   const all = group();
   if (all.length > 1) return all.every((j) => j.video.status === 'done') ? 'finish' : 'video';
   if (filming(job)) return 'video';
@@ -120,6 +122,8 @@ function natural() {
 }
 /** Which steps this video can show now. */
 function open(step) {
+  if (job.pro && step === 'angles') return job.brief.status === 'ready' && Boolean(job.pro.brief);
+  if (job.pro && step === 'video') return job.pro.approved || job.video.status !== 'idle';
   if (step === 'angles') return Boolean(job.angles) && job.brief.status === 'ready' && job.direct?.status === 'ready';
   if (step === 'video') return !job.angles || Boolean(job.picked) || job.script.status !== 'none' || job.video.status !== 'idle';
   if (step === 'finish') return group().some((j) => j.video.status === 'done');
@@ -133,6 +137,7 @@ function showScreen() {
   document.body.dataset.screen = name;
   $('#drop').hidden = name !== 'drop';
   $('#confirm').hidden = name !== 'confirm';
+  $('.steps [data-step="angles"]').textContent = (mode === 'job' ? job?.pro : proMode) ? 'Brief' : 'Angle';
   $('#job').hidden = mode !== 'job';
   for (const b of document.querySelectorAll('.steps button')) {
     const step = b.dataset.step, current = step === STEP_OF[name];
@@ -426,6 +431,7 @@ function toConfirm(draft) {
   card = { voices: draft.voices ?? [], reference: draft.reference ?? '', notes: draft.notes ?? [], missing: draft.missing ?? [] };
   form.reset();
   typeId = 'auto';
+  paintMode();
   for (const k of ['name', 'price', 'fact', 'size', 'description']) form.elements[k].value = draft[k] ?? '';
   form.elements.direction.value = draft.direction ?? '';
   setLanguage(draft.language ?? '');
@@ -458,8 +464,8 @@ function keepDraft() {
 function saveDraft() {
   clearTimeout(keepTimer);
   if (mode === 'job') return;
-  const fields = mode === 'confirm' ? { ...Object.fromEntries(['name', 'price', 'fact', 'size', 'description', 'direction'].map((k) => [k, form.elements[k].value])), language: language() } : null;
-  const state = { account, mode, words: words_.value, link: linkField.value, reviews: reviewsField.value, attached: attached.filter((a) => a.kind !== 'video'), card, fields, photos: photos.product };
+  const fields = mode === 'confirm' ? { ...Object.fromEntries(['name', 'price', 'fact', 'size', 'description', 'direction', 'angle', 'seconds'].map((k) => [k, form.elements[k].value])), language: language() } : null;
+  const state = { account, proMode, mode, words: words_.value, link: linkField.value, reviews: reviewsField.value, attached: attached.filter((a) => a.kind !== 'video'), card, fields, photos: photos.product };
   try { sessionStorage.setItem(DRAFT, JSON.stringify(state)); }
   catch { try { sessionStorage.setItem(DRAFT, JSON.stringify({ ...state, attached: [], photos: [] })); } catch { /* storage is off */ } }
 }
@@ -478,7 +484,10 @@ function restoreDraft() {
   chips();
   if (d.mode !== 'confirm' || !d.fields) return false;
   photos.product = d.photos ?? [];
+  proMode = Boolean(d.proMode && config.pro);
   toConfirm({ ...d.fields, ...d.card });
+  form.elements.angle.value = d.fields.angle ?? '';
+  form.elements.seconds.value = d.fields.seconds || String(config.lengths[0].seconds);
   return true;
 }
 
@@ -542,6 +551,7 @@ function pickType(id) {
 }
 function price() {
   if (!config) return;
+  if (proMode) { $('#start').textContent = 'Build the brief · free'; return; }
   const noPerson = config.preset || $('#f-reuse').checked || config.types.find((x) => x.id === typeId)?.who === 'none';
   const sheets = config.demo === 'none' ? (noPerson ? 0 : config.prices.sheet[0]) + config.prices.sheet[photos.environment.length] : 0;
   $('#start').textContent = `Show me 3 angles · ${sheets ? `${usd(sheets)} for pictures` : 'no image cost'}`;
@@ -563,6 +573,11 @@ form.addEventListener('submit', async (e) => {
     $('#err-language').textContent = 'Choose the language spoken in the video.';
     return (form.querySelector('input[name="lang"]:checked')?.value === 'other' ? form.elements.otherLanguage : form.querySelector('input[name="lang"]')).focus();
   }
+  if (proMode && !form.elements.description.value.trim()) {
+    $('#read-panel').open = true;
+    $('#err-form').textContent = 'Paste the product description: the brief is written from it.';
+    return form.elements.description.focus();
+  }
   if (!photos.product.length) {
     dropError('product', 'Add at least one photo of the product.');
     return $('#f-product').focus();
@@ -573,7 +588,7 @@ form.addEventListener('submit', async (e) => {
   $('#start').setAttribute('aria-disabled', 'true');
   try {
     const made = (await api('/api/jobs', {
-      angles: true, confirmed: true,
+      ...(proMode ? { pro: true, angle: get('angle').trim(), seconds: Number(get('seconds')) } : { angles: true, confirmed: true }),
       type: typeId, aspect: get('aspect'), camera: get('camera'), description: get('description').trim(), direction: get('direction'),
       product: { name: get('name').trim(), price: get('price').trim(), fact: get('fact').trim(), size: get('size').trim(), language: language() },
       voices: card.voices, reference: card.reference,
@@ -609,6 +624,8 @@ function show(next, together = []) {
   leaveFinish();
   mode = 'job'; job = next; pack = together.length > 1 ? together : []; view = null; solo = false; drawn = ''; packNote = '';
   setHash(job.id);
+  // A Pro video opens in the Pro tab, also after a reload.
+  if (job.pro && config.pro && !proMode) { proMode = true; paintMode(); }
   $('#result').replaceChildren();
   draw();
   follow();
@@ -639,11 +656,15 @@ const typed = new Map(); // job id -> { text, sent }
 function keepEdits() {
   const area = $('#prompt');
   const changed = mode === 'job' && ((area && job?.script.prompt && area.value !== job.script.prompt) || [...typed.values()].some((t) => !t.sent)
-    || [...document.querySelectorAll('.facts input')].some((i) => i.value !== i.defaultValue));
+    || [...document.querySelectorAll('.facts input, .brief-screen [data-field]')].some((i) => i.value !== i.defaultValue));
   if (changed && !confirm('Your unsaved changes will be lost. Carry on?')) return false;
   typed.clear();
   return true;
 }
+// Closing or reloading the page would drop what was typed into a brief and not yet approved.
+addEventListener('beforeunload', (e) => {
+  if ([...document.querySelectorAll('.brief-screen [data-field]')].some((i) => i.value !== i.defaultValue)) e.preventDefault();
+});
 function newVideo(force) {
   const unsent = mode !== 'job' && (words_.value.trim() || reviewsField.value.trim() || attached.length || mode === 'confirm');
   if (force !== true && (!keepEdits() || (unsent && !confirm('What you added here will be cleared. Carry on?')))) return;
@@ -654,11 +675,32 @@ function newVideo(force) {
   $('#result').replaceChildren();
   clearDrop();
   mode = 'drop';
+  if (proMode) return toConfirm({});
   showScreen();
   $('#new').hidden = true;
   markList();
   arrive();
 }
+
+// ---------- the Pro tab ----------
+function paintMode() {
+  for (const b of document.querySelectorAll('#modes button')) b.setAttribute('aria-pressed', String((b.dataset.mode === 'pro') === proMode));
+  $('#pro-fields').hidden = !proMode;
+  $('#back').hidden = proMode;
+  $('#confirm-h').textContent = proMode ? 'Pro brief' : 'Is this right?';
+  $('#confirm-sub').textContent = proMode ? 'Give the product, its description and your angle. You read and change the brief before anything is paid.' : 'Correct anything that is wrong. Only what is written here is said.';
+  $('#read-panel summary').textContent = proMode ? 'Product description' : 'Text we read';
+}
+$('#modes').addEventListener('click', (e) => {
+  const next = e.target.closest('button')?.dataset.mode;
+  if (!next || (next === 'pro') === proMode || !keepEdits()) return;
+  proMode = next === 'pro';
+  typed.clear();
+  paintMode();
+  newVideo(true);
+  if (proMode) $('#read-panel').open = true;
+  listVideos();
+});
 $('#new').addEventListener('click', newVideo);
 // The address holds the open video, so the skip link moves the focus without changing it.
 $('.skip').addEventListener('click', (e) => { e.preventDefault(); $('#main').focus(); });
@@ -675,7 +717,9 @@ const awaitsShared = (j) => {
   const head = j.pack && pack.find((x) => x.id === j.pack.id);
   return Boolean(head) && head !== j && Boolean(j.picked) && j.script.status === 'none' && sheetsOf(head).every((s) => s.status === 'ready');
 };
-const working = (j) => j && (awaitsShared(j) || cutsBusy(j) || planning(j) || sheetsOf(j).some((s) => s.status === 'working') || j.script.status === 'working' || scriptDue(j) || filming(j) || j.post?.status === 'working');
+// Just approved: the answer can arrive a moment before the first picture is marked as being drawn.
+const justApproved = (j) => Boolean(j.pro?.approved) && j.script.status === 'none' && sheetsOf(j).some((s) => s.status === 'none');
+const working = (j) => j && (justApproved(j) || awaitsShared(j) || cutsBusy(j) || planning(j) || sheetsOf(j).some((s) => s.status === 'working') || j.script.status === 'working' || scriptDue(j) || filming(j) || j.post?.status === 'working');
 let acting = false;
 async function act(action, body, near) {
   if (acting) return false; // one request at a time: a second click does nothing
@@ -709,6 +753,7 @@ function statusLine() {
   if (group().some(filming)) return 'Making your video. This can take a few minutes; you can leave this open.';
   if (job.direct?.photoUnusable) return 'This photo cannot be used.';
   const screen = screenNow();
+  if (job.pro && screen === 'angles') return job.direct?.status === 'working' ? 'Writing the brief…' : job.pro.approved ? 'This brief is approved. Change what you want, then approve the changes.' : job.direct?.status === 'review' || job.direct?.status === 'ready' ? 'Read the brief and change what you want. Nothing is drawn until you approve it.' : 'The brief was not written.';
   if (screen === 'finish') return 'Your video is ready. Add the words, then save it.';
   if (job.direct?.status === 'working') return 'Planning three angles…';
   if (screen === 'angles') return open('angles') ? 'Pick the one that sounds like your shop.' : planning(job) ? 'Planning three angles…' : 'The angles were not written.';
@@ -813,6 +858,7 @@ const started = new Map();
 function waitSteps(j) {
   if (filming(j)) return ['video', ['Sending your script', 'Filming your video', 'Ready to check'], j.video.status === 'submitting' ? 0 : 1];
   const drawing = sheetsOf(j).some((s) => s.status === 'working');
+  if (j.pro && !j.pro.approved) return ['angles', ['Reading your product', 'Writing the brief'], j.brief.status === 'ready' ? 1 : 0];
   if (j.angles && !j.picked) return ['angles', ['Reading your product', 'Planning three angles'], j.brief.status === 'ready' ? 1 : 0];
   if (j.angles) return ['script', ['Drawing the pictures', 'Writing and checking the script'], drawing ? 0 : 1];
   const at = j.brief.status !== 'ready' ? 0 : j.script.status === 'working' ? 3 : drawing ? 2 : 1;
@@ -858,7 +904,7 @@ function decisions() {
     if (s.status === 'ready' && !job.angles) (d.concepts ?? []).forEach((c, i) => { if (c.idea !== d.idea) rows.push(row('Other idea', c.idea, null, use('idea', i))); });
     if (s.status === 'ready' && job.filming) rows.push(row('Camera', job.filming === 'tripod' ? 'On a tripod' : 'Handheld', by(['tripod', 'handheld'].includes(job.camera) ? 'you' : null)));
     rows.push(row('What happens', config.styles[d.pattern] ?? 'The usual steps for this kind', d.pattern ? by(d.patternBy) : null,
-      waits(el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Try another', title: `Writes ${job.cuts ? 'all three scripts' : 'the script'} again. No picture or video is paid for.`, onclick: () => { if (keepEdits()) act('style', {}); } }))));
+      job.pro ? null : waits(el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Try another', title: `Writes ${job.cuts ? 'all three scripts' : 'the script'} again. No picture or video is paid for.`, onclick: () => { if (keepEdits()) act('style', {}); } }))));
   }
   const L = job.lines;
   const spoken = s.status === 'ready' ? spokenIn(s.prompt) : null;
@@ -988,7 +1034,72 @@ const radio = (name, value, checked, disabled, onchange) => {
   input.dataset.key = `${name}-${value}`;
   return input;
 };
+// The brief of a Pro job: what each worker wrote, open to change, and one button that pays for the pictures.
+const BRIEF_BEAT = [['says', 'Words'], ['feel', 'Voice'], ['face', 'Face'], ['framing', 'Shot'], ['action', 'Action'], ['sfx', 'Sound']];
+function proScreen() {
+  const d = job.direct, b = job.pro.brief;
+  if (job.brief.status === 'failed') return [el('p', { className: 'alert' }, `Could not read your product: ${job.brief.error}`), el('button', { type: 'button', textContent: 'Try again', onclick: () => act('script', {}) }), removeRow()];
+  if (d?.photoUnusable) return [el('p', { className: 'alert' }, 'The photo does not show the product. Start a new video with a clear photo of it. No image was paid for.'), removeRow()];
+  if (planning(job)) return [waitingScreen(job)];
+  if (!b) return [el('p', { className: 'alert' }, `The brief was not written.${d?.error ? ` ${d.error}` : ''}`), el('button', { type: 'button', className: 'primary', textContent: 'Build the brief again', onclick: () => act('plan', {}) }), removeRow()];
+
+  const edit = structuredClone(b), inputs = [];
+  const field = (label, value, set, rows = 1) => {
+    const input = el(rows > 1 ? 'textarea' : 'input', { dir: 'auto', ...(rows > 1 ? { rows } : {}) });
+    input.value = input.defaultValue = value ?? '';
+    input.dataset.field = '';
+    input.addEventListener('input', () => { set(input.value); count(); });
+    inputs.push(input);
+    return el('label', { className: 'field' }, label, input);
+  };
+  const counter = el('p', { className: 'hint' });
+  const count = () => {
+    const n = words(edit.beats.map((x) => x.says).join(' ')), most = lengthOf(job.seconds).most;
+    counter.textContent = `${n} words for ${job.seconds} seconds. ${most} is the most.`;
+    counter.classList.toggle('bad', n > most);
+  };
+  const fact = (what, value) => (value ? [el('dt', {}, what), el('dd', { dir: 'auto' }, value)] : []);
+  const why = el('dl', { className: 'why' }, ...fact('For', b.purpose.who), ...fact('Built on', b.purpose.fact), ...fact('Then they', b.purpose.action),
+    ...fact('Insight', b.insight), ...fact('Stakes', b.stakes), ...fact('First second', b.hook.picture), ...fact('It asks', b.hook.question), ...fact('Answered', b.hook.answer),
+    ...fact('Only this product', b.swap), ...fact('They keep', b.takeaway), ...fact('Seen with sound off', b.proof_beat));
+  const beats = b.beats.map((beat, i) => el('fieldset', { className: 'beat' }, el('legend', {}, `Shot ${i + 1}${beat.job ? `: ${beat.job}` : ''}`),
+    ...BRIEF_BEAT.filter(([k]) => k !== 'says' || currentType()?.spoken).map(([k, label]) => field(label, beat[k], (v) => { edit.beats[i][k] = v; }, k === 'says' ? 2 : 1)),
+    el('details', {}, el('summary', {}, 'Why this shot'), el('dl', { className: 'why' }, ...fact('Feeling', beat.why), ...fact('Because', beat.because), ...fact('So next', beat.therefore), ...fact('Silent', beat.silent)))));
+  const cast = [...['sex', 'age', 'head', 'outfit'].map((k) => config.choices[k][job.pro.chosen?.[k] ?? b.cast[k]]), job.pro.note || b.cast.person_note].filter(Boolean).join(', ');
+  count();
+
+  const sheets = config.demo === 'none' ? config.prices.sheet[job.photos.environment.length] + (config.preset || !job.sheets.character || job.sheets.character.status === 'ready' ? 0 : config.prices.sheet[0]) : 0;
+  const drawn = sheetsOf(job).every((s) => s.status === 'ready');
+  const approve = el('button', { type: 'button', className: 'primary', textContent: drawn ? 'Approve the changes · free' : `Approve and draw the pictures${sheets ? ` · ${usd(sheets)}` : ''}`,
+    onclick: async () => {
+      // What is typed is what is sent, so the redraw that follows loses nothing. A send that fails leaves it unsaved.
+      const before = inputs.map((i) => i.defaultValue), label = approve.textContent;
+      for (const i of inputs) i.defaultValue = i.value;
+      approve.disabled = true;
+      approve.textContent = 'Checking the words…';
+      const sent = await act('brief', { brief: edit }, approve);
+      approve.disabled = false;
+      approve.textContent = label;
+      if (!sent) inputs.forEach((i, at) => { i.defaultValue = before[at]; });
+      else if (job.pro.approved) { view = null; drawn_(); }
+    } });
+  approve.dataset.key = 'approve';
+  const change = el('input', { maxLength: 500, dir: 'auto', placeholder: 'For example: start with the price' });
+  const again = el('button', { type: 'button', textContent: 'Write another brief', onclick: () => { if (confirm('A new brief replaces this one, and this one is not kept. Carry on?')) act('plan', { note: change.value }); } });
+
+  return [el('div', { className: 'brief-screen' },
+    el('p', { className: 'hint' }, 'AI wrote this from your description and it can be wrong. Check every claim before you approve: the words below are what gets said.'),
+    d.error ? el('p', { className: 'alert' }, `No new brief was written, so this one is kept: ${d.error}`) : null,
+    d.problems?.length ? el('div', { className: 'alert' }, el('strong', {}, 'Fix these first:'), el('ul', {}, ...d.problems.map((x) => el('li', {}, x)))) : null,
+    field('Idea', b.idea, (v) => { edit.idea = v; }, 2), why, ...beats, counter,
+    cast ? el('p', { className: 'hint', dir: 'auto' }, `Person: ${cast}. ${b.cast.why}`) : null,
+    b.unresolved.length ? el('details', { className: 'panel' }, el('summary', {}, `Would make it better (${b.unresolved.length})`), el('ul', {}, ...b.unresolved.map((x) => el('li', {}, x)))) : null,
+    el('label', { className: 'field' }, 'Ask for a change', change), el('div', { className: 'actions' }, again),
+    el('div', { className: 'approve' }, el('span', { className: 'hint' }, `Then you read the script and approve the video · ${filmPrice(job.seconds)}.`), approve)), removeRow()];
+}
+const drawn_ = () => { drawn = ''; draw(); };
 function anglesScreen() {
+  if (job.pro) return proScreen();
   const d = job.direct;
   const presenter = job.sheets.character ? ['character', job.sheets.character] : Object.entries(job.sheets)[0];
   const strip = presenter ? el('div', { className: 'presenter' }, sheetCard(...presenter)) : null;
@@ -1060,11 +1171,13 @@ function scriptScreen() {
   if (d?.photoUnusable) return [el('p', { className: 'alert' }, 'The photo does not show the product. Add a clear photo of it and make the script again. No image was paid for.'), unknown, removeRow()];
   const picked = el('p', { className: 'chips' }, job.direct?.title ? el('span', {}, job.direct.title) : null, el('span', {}, `${job.seconds} s · ${job.aspect ?? '9:16'} · ${config.resolution}`), el('span', {}, job.product.language));
   const inFlight = filming(job), done = v.status === 'done', failed = v.status === 'failed';
-  const other = job.angles && !inFlight ? el('p', { className: 'back-angle' }, el('button', { type: 'button', textContent: 'Other angle or length', disabled: !open('angles') || s.status === 'working', onclick: () => { if (keepEdits()) go('angles'); } }),
+  const other = job.pro?.brief && !inFlight ? el('p', { className: 'back-angle' }, el('button', { type: 'button', textContent: 'Back to the brief', disabled: s.status === 'working', onclick: () => { if (keepEdits()) go('angles'); } }))
+    : job.angles && !inFlight ? el('p', { className: 'back-angle' }, el('button', { type: 'button', textContent: 'Other angle or length', disabled: !open('angles') || s.status === 'working', onclick: () => { if (keepEdits()) go('angles'); } }),
     pack.length > 1 && solo ? el('button', { type: 'button', textContent: 'Back to the pack of three', onclick: () => { if (!keepEdits()) return; solo = false; go('video'); } }) : null) : null;
   const alerts = [], script = [];
   let approveBar = null;
-  const facts = understood();
+  // A Pro job's facts are changed in its brief.
+  const facts = job.pro ? null : understood();
   // A script that is in the textarea as it was written no longer needs the words kept aside.
   // After a try that failed they are still not in it.
   const kept = typed.get(job.id);
@@ -1095,7 +1208,7 @@ function scriptScreen() {
     const line = spokenIn(s.prompt);
     const editor = line && !inFlight && currentType()?.spoken ? wordsEditor(line, gate) : null;
     script.push(line ? el('blockquote', { className: 'words' }, el('p', { dir: 'auto' }, line)) : null, editor, storyboard(s.prompt));
-    if (!inFlight) script.push(gapsNote(facts));
+    if (!inFlight && facts) script.push(gapsNote(facts));
     if (!inFlight) approveBar = el('div', { className: done ? 'actions retake' : 'approve' }, note, approve);
     script.push(approveBar, el('details', { className: 'panel', open: s.violations.length > 0 }, el('summary', {}, 'Advanced: the full instructions'),
       el('label', { htmlFor: 'prompt', className: 'hint' }, 'You can edit it. Changes are checked again before you can pay.'), area,
@@ -1110,7 +1223,7 @@ function scriptScreen() {
         el('button', { type: 'button', textContent: 'I checked, let me try again', onclick: () => act('resolve', { action: 'acknowledge' }) }))));
   }
   const pick = job.cuts ? picker : null;
-  if (s.status === 'failed' && !inFlight) alerts.push(gapsNote(facts));
+  if (s.status === 'failed' && !inFlight && facts) alerts.push(gapsNote(facts));
   if (s.status === 'ready' && !inFlight) script.splice(script.indexOf(approveBar), 0, ratingRow());
   alerts.push(earlierVideo());
   const panels = [facts, decisions(), pictures()];
@@ -1460,7 +1573,7 @@ function draw(force = false) {
   const was = shownScreen, screen = screenNow();
   const moved = showScreen();
   $('#new').hidden = false;
-  $('#result-head').textContent = HEAD[screen] ?? (job.product.name || job.product.description.slice(0, 60));
+  $('#result-head').textContent = (job.pro && screen === 'angles' ? 'The brief' : HEAD[screen]) ?? (job.product.name || job.product.description.slice(0, 60));
   announcePost();
   markList();
   say(statusLine());
@@ -1529,10 +1642,11 @@ async function listVideos() {
   let jobs;
   try { ({ jobs } = await api('/api/jobs')); }
   catch { $('#history ul').replaceChildren(el('li', { className: 'empty' }, 'Your videos could not be listed. Reload the page.')); return; }
+  if (proMode) jobs = jobs.filter((j) => j.pro);
   if (!jobs.length) { $('#history ul').replaceChildren(el('li', { className: 'empty' }, 'Your videos will be listed here.')); return; }
   const focused = $('#history').contains(document.activeElement) ? document.activeElement.dataset.id : null;
   $('#history ul').replaceChildren(...jobs.map((j) => {
-    const state = j.video.status === 'done' ? (j.failure ? 'Ready, new try failed' : 'Ready') : filming(j) ? 'Filming' : j.video.status === 'failed' ? 'Video failed' : j.video.status === 'unknown' ? 'Needs a check' : j.script.status === 'ready' ? 'Waiting for you' : j.angles && !j.picked && j.direct?.status === 'ready' ? 'Pick an angle' : 'Draft';
+    const state = j.video.status === 'done' ? (j.failure ? 'Ready, new try failed' : 'Ready') : filming(j) ? 'Filming' : j.video.status === 'failed' ? 'Video failed' : j.video.status === 'unknown' ? 'Needs a check' : j.script.status === 'ready' ? 'Waiting for you' : j.angles && !j.picked && j.direct?.status === 'ready' ? 'Pick an angle' : j.pro && !j.pro.approved && j.direct?.status === 'review' ? 'Read the brief' : 'Draft';
     const b = el('button', { type: 'button', onclick: () => openJob(j) },
       j.photos.product.length ? el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' }) : el('span', {}),
       el('span', {}, el('strong', {}, j.product.name || j.product.description.slice(0, 40)), el('small', {}, `${state}${j.pack ? ` · ${j.direct?.title ?? config.angles?.[j.direct?.angle] ?? `${j.pack.at} of ${j.pack.of}`}` : ''} · ${day.format(new Date(j.createdAt))}`)));
@@ -1582,6 +1696,9 @@ $('#person-picks').replaceChildren(picks('sex'), picks('age'));
 $('#place-picks').replaceChildren(picks('place'));
 $('#more-picks').replaceChildren(...['skin', 'head', 'outfit', 'nails'].map(picks));
 if (config.preset) $('#person-picks').hidden = true;
+$('#modes').hidden = !config.pro;
+$('#pro-seconds').replaceChildren(...config.lengths.map((l, i) => el('label', { className: 'pick' },
+  el('input', { type: 'radio', name: 'seconds', value: String(l.seconds), defaultChecked: i === 0 }), el('span', {}, `${l.seconds} s · ${filmPrice(l.seconds)}`))));
 await loadKept();
 price();
 $('#new').hidden = true;

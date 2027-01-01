@@ -23,6 +23,10 @@
 
 <div class="page">
 <p class="banner" id="banner" hidden></p>
+<div class="modes" id="modes" role="group" aria-label="Mode" hidden>
+  <button type="button" data-mode="quick" aria-pressed="true">Quick</button>
+  <button type="button" data-mode="pro" aria-pressed="false">Pro</button>
+</div>
 <nav class="steps" aria-label="Steps">
   <ol>
     <li><button type="button" data-step="product" aria-current="step">Product</button></li>
@@ -77,7 +81,7 @@
 
   <section id="confirm" class="screen" aria-labelledby="confirm-h" hidden>
     <h1 id="confirm-h" tabindex="-1">Is this right?</h1>
-    <p class="sub">Correct anything that is wrong. Only what is written here is said.</p>
+    <p class="sub" id="confirm-sub">Correct anything that is wrong. Only what is written here is said.</p>
     <form id="brief" class="card" autocomplete="off" novalidate>
       <div class="drop" data-group="product" data-max="4">
         <ul class="thumbs"></ul>
@@ -97,6 +101,11 @@
       <ul class="notes" id="notes" hidden></ul>
       <fieldset class="settings" id="voices-row" hidden><legend>Words from your buyers</legend><ul class="voices" id="voices"></ul></fieldset>
       <p class="followed" id="reference-row" hidden><span>We will follow the rhythm of the video you sent.</span> <button type="button" class="link" id="drop-reference">Remove</button></p>
+
+      <div id="pro-fields" hidden>
+        <label class="field">Angle or main idea<small>Optional. The brief follows it.</small><textarea name="angle" rows="3" maxlength="600" dir="auto"></textarea></label>
+        <div class="set"><span id="len-label">Length</span><div class="seg" id="pro-seconds" role="radiogroup" aria-labelledby="len-label"></div></div>
+      </div>
 
       <details class="more" id="read-panel"><summary>Text we read</summary>
         <label class="field">Product text<textarea name="description" rows="6" maxlength="3000" dir="auto"></textarea></label>

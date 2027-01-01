@@ -13,6 +13,7 @@ import { readDraft } from './intake.mjs';
 import { PLACES, newPlace } from './places.mjs';
 import * as learned from './lessons.mjs';
 import { runDag } from './orchestrator.mjs';
+import { writeBrief, cleanBrief, briefProblems, applyBrief, lineOf } from './pro.mjs';
 import { isDarija, checkDarija, careWords, spell, breathe, tidyEnd } from './darija.mjs';
 
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml' };
@@ -159,7 +160,12 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const place = typeof input.place === 'string' && Object.hasOwn(CHOICES.place, input.place) ? input.place : null;
     const say = text(input.say, core.maxSpoken(core.SECONDS.max));
     // The angles flow has one length, chosen with the angle; it starts at the shortest.
-    const angles = input.angles === true, asked = input.seconds ?? (angles ? core.LENGTHS[0].seconds : null);
+    const pro = input.pro === true;
+    const angle = pro ? text(input.angle, 600) : '';
+    if (pro && !product.description) throw fail(400, 'Paste the product description: the brief is written from it.');
+    if (pro && !core.LENGTHS.some((l) => l.seconds === Number(input.seconds))) throw fail(400, 'Choose a length in seconds.');
+    if (pro && refuseNote(angle)) throw fail(400, refuseNote(angle));
+    const angles = !pro && input.angles === true, asked = input.seconds ?? (angles ? core.LENGTHS[0].seconds : null);
     const voices = voiceList(input.voices), reference = text(input.reference, 600);
     if (refuseNote(reference)) throw fail(400, refuseNote(reference));
     // No length asked: all three are written. Typed words are said word for word in the length they fit.
@@ -173,6 +179,8 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       notes: { character: note, environment: text(input.notes?.environment, 400) },
       choices: cleanChoices(input.presenter), place, camera: Object.hasOwn(core.CAMERA, input.camera) ? input.camera : 'auto', reuse: input.reuse === true, say,
       ...(angles ? { angles: true, confirmed: input.confirmed === true, voices, reference } : {}),
+      // A Pro job waits for its brief to be approved before any picture is paid for.
+      ...(pro ? { say: '', pro: { angle, approved: false, chosen: cleanChoices(input.presenter), note } } : {}),
       photos: {}, sheets: {}, brief: { status: 'none' }, script: { status: 'none' }, video: { status: 'idle' }, feedback: null,
       ...(three ? { typed: say, cuts: core.LENGTHS.map(({ seconds }) => ({ seconds, say: seconds === first.seconds ? say : '', script: { status: 'none' } })) } : {}),
     };
@@ -181,7 +189,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     affordable({ ...job, photos, seconds: core.clampSeconds(job.wantedSeconds) }, person ? ['character', 'environment'] : ['environment']);
     mkdirSync(join(jobsDir, job.id));
     for (const [group, list] of Object.entries(photos)) job.photos[group] = list.map((p) => store(job, group, p.bytes, p.ext));
-    if (given && product.name) prepare(job, given);
+    if (given && product.name && !pro) prepare(job, given);
     jobs.set(job.id, job);
     save(job);
     trace('job_created', job);
@@ -220,7 +228,9 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       const images = job.photos.product.map((f, i) => image(job, f, `Product photo ${i + 1}`));
       // With a confirmed card the shop may have written no description: the card itself is read.
       const card = job.angles && !job.product.description ? [job.product.name, job.product.fact, job.product.size, job.product.price].filter(Boolean).join('. ') : job.product.description;
-      const found = await agents.brief({ description: card, images });
+      const found = await agents.brief({ description: card, images, pro: Boolean(job.pro) });
+      // A fact counts only when its quote is really in the description.
+      if (job.pro) job.pro.facts = (found.facts ?? []).map((f) => ({ says: text(f.says, 200), quote: text(f.quote, 300) })).filter((f) => f.says && f.quote && job.product.description.includes(f.quote)).slice(0, 6);
       for (const k of ['name', 'fact', 'size', 'price', 'language']) job.product[k] ||= text(found[k], 300);
       job.product.name ||= core.fit(job.product.description, 60);
       job.product.care = found.care === true;
@@ -320,6 +330,82 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     trace('angles_ready', job);
   }
 
+  /** A spoken brief is held to the same check as every line. */
+  async function briefCheck(job, brief) {
+    const out = briefProblems(job, brief);
+    if (!out.length && TYPES[job.type].spoken) out.push(...(await lineProblems(job, spokenAs(job, lineOf(brief)))));
+    return [...new Set(out)];
+  }
+
+  /** The Pro workers write a brief and stop. Nothing is drawn until a person approves it. */
+  async function planPro(job) {
+    const previous = job.pro.brief;
+    job.direct = { status: 'working' };
+    save(job);
+    try {
+      const images = job.photos.product.map((f, i) => image(job, f, `@Image${i + 1} (product)`));
+      const made = await writeBrief({ agents, job, images, lessons: lessonsFor(job, 'line'), check: (b) => briefCheck(job, b) });
+      job.pro.brief = made.brief;
+      job.direct = { status: 'review', problems: made.problems, photoUnusable: !made.photoShowsProduct };
+      trace('brief_ready', job);
+    } catch (e) {
+      job.direct = previous ? { status: 'review', problems: [], error: e.message } : { status: 'failed', error: e.message };
+      trace('director_failed', job, { code: codeOf(e) });
+    }
+    save(job);
+  }
+
+  const proIdle = (job) => {
+    if (!job.pro) throw fail(400, 'This video has no brief.');
+    if (busy(job)) throw fail(409, 'Wait for the video to finish.');
+    if (job.brief.status !== 'ready' || job.direct?.status === 'working' || job.script.status === 'working' || Object.values(job.sheets).some((s) => s.status === 'working')) throw fail(409, 'Already working.');
+  };
+
+  /** The brief as the professional left it is checked again, applied, and only then are the pictures drawn. */
+  async function approveBrief(jobId, input) {
+    const job = get(jobId);
+    proIdle(job);
+    if (!job.pro.brief) throw fail(409, 'There is no brief yet.');
+    if (job.direct?.photoUnusable) throw fail(409, 'The photo does not show the product. Start again with a clear photo of it.');
+    const brief = cleanBrief(input?.brief ?? job.pro.brief, core.shotCount(job.seconds));
+    const before = job.direct;
+    job.direct = { status: 'working' }; // a second click is refused while the words are checked
+    let problems;
+    try { problems = await briefCheck(job, brief); }
+    catch (e) { job.direct = before; throw e; }
+    // How often the brief is taken as written is the measure of its quality. Only counts are logged, never the words.
+    const written = (b) => [b.idea, ...b.beats.flatMap((x) => [x.says, x.feel, x.face, x.framing, x.action, x.sfx])];
+    const old = written(job.pro.brief), edited = written(brief).filter((v, i) => v !== old[i]).length;
+    trace(problems.length ? 'brief_refused' : 'brief_approved', job, { edited, problems: problems.length });
+    if (problems.length) {
+      job.pro.brief = brief;
+      job.pro.approved = false;
+      job.direct = { status: 'review', problems };
+      save(job);
+      return { job, done: Promise.resolve() };
+    }
+    applyBrief(job, brief, spokenAs);
+    job.pro.approved = true;
+    delete job.earlier;
+    job.script = { status: 'none' };
+    if (TYPES[job.type].spoken) job.lines = { ...(await judged(job, [{ line: lineOf(brief), tone: brief.tone }])), done: true };
+    save(job);
+    return { job, done: run(jobId) };
+  }
+
+  /** Another brief, with what should change. Free: text only. */
+  function replan(jobId, input) {
+    const job = get(jobId);
+    proIdle(job);
+    const change = text(input?.note, 500);
+    if (refuseNote(change)) throw fail(400, refuseNote(change));
+    trace('brief_rewritten', job, { asked: change ? 1 : 0 });
+    job.pro.change = change;
+    job.pro.approved = false;
+    job.script = { status: 'none' };
+    return { job, done: planPro(job) };
+  }
+
   /** Three angles with distinct titles. A line that fails gets one more try from the line writer, else it says why. */
   async function angled(job, proposed, ways) {
     const list = proposed.length ? proposed : FALLBACK.map(([angle, idea], i) => ({ angle, idea, line: '', tone: 'excited', pattern: ways[i % ways.length] }));
@@ -367,6 +453,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (job.brief.status !== 'ready') await readBrief(job);
     if (job.brief.status !== 'ready') return;
     await noteProduct(job);
+    if (job.pro && !job.pro.approved) return planPro(job);
     const drawn = (kinds ?? Object.keys(job.sheets).filter((k) => job.sheets[k].status !== 'ready')).filter((k) => !job.sheets[k]?.preset && !job.sheets[k]?.shared);
     // A picture that cannot be drawn says why on its own card; it does not take the rest of the work down with it.
     const refused = (k, e) => { const s = job.sheets[k]; if (!s) throw e; if (s.status !== 'working') Object.assign(s, { status: s.file ? 'ready' : 'failed', error: e.message }); save(job); return false; };
@@ -528,6 +615,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       if (!job.picked) throw fail(409, 'Pick an angle first.');
       if (head !== job) return { job, done: startPicked(head) };
     }
+    if (job.pro && !job.pro.approved) return { job, done: run(jobId) };
     return job.brief.status === 'ready' ? writeScript(jobId, edited) : { job, done: run(jobId) };
   }
 
@@ -595,6 +683,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
 
   /** Throws when this picture may not be drawn now. */
   function mayDraw(job, kind) {
+    if (job.pro && !job.pro.approved) throw fail(409, 'Approve the brief first.');
     const sheet = job.sheets[kind];
     if (!sheet) throw fail(400, 'This video type has no such sheet.');
     if (sheet.shared) throw fail(409, 'These pictures come from the first video. Redo them there.');
@@ -968,6 +1057,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   /** Another filming style from the bank, then a new script. Text only: no picture or video is paid for. */
   function restyle(jobId) {
     const job = get(jobId);
+    if (job.pro) throw fail(409, 'Change the brief instead.');
     if (job.direct?.status !== 'ready') throw fail(409, 'Write the script first.');
     const all = presetsFor(job), tried = job.direct.tried ?? [];
     let left = all.filter((e) => !tried.includes(e.id));
@@ -1029,6 +1119,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   /** The shop corrects what was read from its description, and the words and the script are written again from it. */
   function setFacts(jobId, input) {
     const job = get(jobId);
+    if (job.pro) throw fail(409, 'Change the brief instead.');
     const facts = Object.fromEntries(Object.entries(FACTS).filter(([k]) => typeof input?.[k] === 'string').map(([k, max]) => [k, text(input[k], max)]));
     if (facts.name === '') throw fail(400, 'Give the product a name.');
     if (facts.language === '') throw fail(400, 'Say which language is spoken.');
@@ -1270,7 +1361,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     kept: (owner) => ({ person: Boolean(savedPerson(owner, 'person')), hands: Boolean(savedPerson(owner, 'hands')) }),
     keep,
     hide,
-    create, read, pick, more, finish, post, tryAgain, pack: packOf, run, makeSheet, writeScript, useCut, useLine, useIdea, setFacts, useWords, rewrite, restyle, generate, resolve, feedback, rate, get,
+    create, approveBrief, replan, read, pick, more, finish, post, tryAgain, pack: packOf, run, makeSheet, writeScript, useCut, useLine, useIdea, setFacts, useWords, rewrite, restyle, generate, resolve, feedback, rate, get,
     recent: (owner) => [...jobs.values()].filter((j) => !j.hidden && (owner === undefined || !j.owner || j.owner === owner))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30),
     money: () => ({ spent: core.spent(ledger), cap }),

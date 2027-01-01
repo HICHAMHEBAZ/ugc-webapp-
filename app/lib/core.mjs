@@ -314,6 +314,13 @@ export function splitSaid(line, times) {
   });
 }
 
+function byShot(line, counts, shots) {
+  const words = String(line).split(/\s+/).filter(Boolean);
+  if (counts?.length !== shots || counts.reduce((a, b) => a + b, 0) !== words.length) return null;
+  let at = 0;
+  return counts.map((n) => words.slice(at, (at += n)).join(' '));
+}
+
 /** `share` shrinks every written field by the same share. */
 function build(job, plan, share) {
   const type = TYPES[job.type];
@@ -345,7 +352,8 @@ function build(job, plan, share) {
   const tone = [job.line?.tone, job.direct?.tone].find((t) => Object.hasOwn(FEELINGS, t ?? '')) ?? 'excited';
   const shotsHeard = multi ? beats.length : 1;
   const speaker = type.who === 'person' ? 'The person says' : `Off camera, ${type.who === 'hands' ? 'the person whose hands these are' : 'the person holding the phone'} says`;
-  const said = line ? splitSaid(line, times) : [];
+  // A Pro brief says which words fall in which shot; when a hand edit changed the count, the usual cut applies.
+  const said = line ? byShot(line, job.pro?.split, times.length) ?? splitSaid(line, times) : [];
   const cast = job.type === 'clothing_tryon' ? TRY_ON : type.who === 'hands' && mode === 'handheld' && plan.pattern ? ONE_HAND : WHO[type.who];
   const sheetWho = type.who === 'none' ? '' : clip(job.sheets.character?.who, 160).replace(/["{}\[\]]/g, '').replace(/[\s.,;:]+$/, '');
   const parts = visibleParts(job);
@@ -368,7 +376,7 @@ function build(job, plan, share) {
     look(type.who, outdoors, mode),
     `CAMERA: ${camera}`,
     'SHOTS:',
-    ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${multi ? `SHOT ${i + 1}. ` : ''}${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750 * share)}${said[i] ? ` Says: "${said[i]}"` : ''}`),
+    ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${multi ? `SHOT ${i + 1}. ` : ''}${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750 * share)}${job.pro?.cues?.[i] ? ` ${job.pro.cues[i]}` : ''}${said[i] ? ` Says: "${said[i]}"` : ''}`),
     ...(human.length ? ['HUMAN DETAILS:', ...human] : []),
     `AMBIENT: phone microphone, ${outdoors ? 'open air' : 'lived-in room'}, ${sounds.join(', ')}, heard from the first frame to the last${multi ? ' and across the cuts' : ''}, in every breath and pause, never dead silence, quieter than the voice. No music.`,
     `SFX: ${sfx} Each sound lands exactly when the action is seen, close and dry, quieter than the voice.`,

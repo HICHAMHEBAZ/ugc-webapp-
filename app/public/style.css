@@ -386,3 +386,14 @@ dialog .primary { width: 100%; margin-top: 8px; }
 body.missing { display: block; }
 .missing main { max-width: 32rem; margin: 15vh auto; padding: 0 16px; text-align: center; }
 .failed-take { margin-bottom: 20px; }
+
+/* Quick or Pro, for the studio owner only */
+.modes { display: flex; justify-content: center; gap: 4px; margin: 16px auto 0; }
+.modes button { min-width: 88px; }
+.modes button[aria-pressed="true"] { border-color: var(--ink); background: var(--mint); font-weight: 700; }
+.brief-screen .why { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px 12px; margin: 0 0 16px; font-size: 14px; }
+.brief-screen .why dt { color: var(--muted); }
+.brief-screen .why dd { margin: 0; overflow-wrap: anywhere; }
+.brief-screen .beat { border: 1px solid var(--line); border-radius: var(--r-m); margin: 0 0 12px; padding: 12px 16px; min-width: 0; }
+.brief-screen .beat legend { font-weight: 700; font-size: 14px; }
+@media (max-width: 480px) { .brief-screen .why { grid-template-columns: minmax(0, 1fr); } }
