@@ -4,11 +4,11 @@
 
 /** One for each tone: the feeling at the start, after that and at the end, and how the loudness moves. */
 export const FEELINGS = {
-  excited: { open: 'bursting, cannot hold it in, the voice high and bright', turn: 'more thrilled with every word, leaning into it', land: 'a quick happy laugh breaks through, warm and proud', volume: 'starts loud, jumps louder still on the key words, dips for one quick aside and bursts up again' },
-  teasing: { open: 'low and sly, a smile heard at one corner of the mouth', turn: 'playing with it, drawing the listener in with a little chuckle', land: 'the secret is out, an open laugh in the voice', volume: 'starts low and sly, swells to a clear peak on the reveal, ends in a chuckle' },
-  surprised: { open: 'caught off guard, a small gasp and then a high disbelieving voice', turn: 'it sinks in, wondering, the pitch climbing', land: 'a short amazed laugh that turns warm', volume: 'jumps up right after the gasp, pulls back while looking at it, then an amazed peak' },
-  confiding: { open: 'hushed and close, almost a whisper, sharing a secret', turn: 'warming up and forgetting to whisper, surer with each word', land: 'pleased and tender, a small happy sigh through a smile', volume: 'starts near a whisper, rises to a clear peak in the middle, then settles close again' },
-  matter_of_fact: { open: 'plain and sure, everyday talk', turn: 'leaning on the point with real conviction', land: 'relaxed and friendly, a short little laugh', volume: 'a steady talking voice, a firm push on the point that matters, then easy at the end' },
+  excited: { open: 'cannot hold it in, high and bright', turn: 'more thrilled, leaning into it', land: 'a quick happy laugh breaks through', volume: 'starts loud, dips for one aside and bursts up again' },
+  teasing: { open: 'low and sly, a smile in the voice', turn: 'playing with it, a little chuckle', land: 'the secret is out, an open laugh', volume: 'starts low, swells to a clear peak on the reveal' },
+  surprised: { open: 'a small gasp, then a high disbelieving voice', turn: 'it sinks in, wondering', land: 'a short amazed laugh that turns warm', volume: 'jumps up after the gasp, pulls back, then an amazed peak' },
+  confiding: { open: 'hushed and close, sharing a secret', turn: 'forgetting to whisper, surer with each word', land: 'pleased and tender, a small happy sigh', volume: 'starts near a whisper, rises to a clear peak, then settles close again' },
+  matter_of_fact: { open: 'plain and sure, everyday talk', turn: 'leaning on the point with real conviction', land: 'relaxed and friendly, a short little laugh', volume: 'steady, a firm push on the point that matters, then easy at the end' },
 };
 // The two extra shots of a 20 second video.
 const MIDDLE = ['lighter for a quick aside, like remembering something on the spot', 'the most alive moment of all, completely sure of it'];
@@ -16,16 +16,16 @@ const MIDDLE = ['lighter for a quick aside, like remembering something on the sp
 const joined = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 
 /** `cuts`: the second at which each shot after the first starts. */
-export const breathLine = (cuts) => `A quick, audible breath in before the first word${cuts.length ? `, another at ${joined(cuts.map((at) => `${at}s`))} just before the next words` : ''}, and a short catch of breath at each comma and question mark. Every breath is heard on the microphone.`;
+export const breathLine = (cuts) => `A quick, audible breath in before the first word${cuts.length ? `, another at ${joined(cuts.map((at) => `${at}s`))} just before the next words` : ''}.`;
 
 export function feelingLine({ open, turn, land }, shots) {
-  const lead = 'The feeling is clearly heard, changes as it goes and matches the face. Laughs, sighs and gasps are sounds, never extra words.';
+  const lead = 'Clearly heard, and it changes as it goes. A laugh or a sigh is a sound, never an extra word.';
   if (shots < 2) return `${lead} It is first ${open}, then ${turn}, and on the last words ${land}.`;
   const middle = shots === 5 ? [turn, ...MIDDLE] : Array(shots - 2).fill(turn);
   return `${lead} ${[open, ...middle, land].map((f, i) => `Shot ${i + 1}: ${f}.`).join(' ')}`;
 }
 
-export const loudLine = ({ volume }, shots) => `Never one level: the voice ${volume}. ${shots > 1 ? 'In every shot one key word' : 'Twice in the sentence a key word'} jumps out loud and high, and the small words around it stay soft.`;
+export const loudLine = ({ volume }, shots) => `Never one level: the voice ${volume}. ${shots > 1 ? 'In every shot one key word' : 'Twice in the sentence a key word'} jumps out loud, the small words stay soft.`;
 
 // What a real place sounds like. Two are heard in a video; which two differs from one video to the next.
 export const BACKGROUNDS = {

@@ -51,7 +51,6 @@ test('property: every video says where the speaker breathes, what they feel and 
     const { job, prompt } = build(v), shots = core.shotCount(job.seconds);
     const breaths = part(prompt, 'BREATHS'), feeling = part(prompt, 'FEELING'), loud = part(prompt, 'LOUDNESS');
     assert.match(breaths, /audible breath in before the first word/);
-    assert.match(breaths, /comma/);
     if (shots > 1) {
       for (const [at] of core.beatTimes(shots, job.seconds).slice(1)) assert.ok(breaths.includes(`${at}s`), `no breath at the cut at ${at}s: ${breaths}`);
       assert.match(feeling, /Shot 1: /);

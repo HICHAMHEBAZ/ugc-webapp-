@@ -190,6 +190,8 @@ export function createApp({ studio, need = async () => {}, demo, preset = false,
       };
       // Before any job exists. What was sent is never logged.
       if (pathname === '/api/read') return send(res, 200, { draft: await studio.read(input, who) });
+      // The same words and photos go to the product reader early; the answer is used only if the video is then made from them.
+      if (pathname === '/api/ahead') return send(res, 202, { reading: studio.readAhead(input, who) });
       // The Pro tab belongs to the person who runs the studio.
       const admin = access ? access.admin(req) : true;
       const forAdmin = () => { if (!admin) throw Object.assign(new Error('Only the studio owner can use the Pro tab.'), { status: 403 }); };

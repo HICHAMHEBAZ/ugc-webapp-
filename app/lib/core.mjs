@@ -12,9 +12,9 @@ export const SECONDS = { min: 4, max: 20 }; // Muse Video 2 makes 4 to 30 second
  * as the shop reads it; `arc` is the same for whoever writes the words.
  */
 export const LENGTHS = [
-  { id: 'short', label: 'One line', seconds: 6, brief: 'One thought: a question or a remark, and its answer', arc: 'One thought in one or two short sentences, in two halves: an opening that makes the viewer want the answer (a question, a doubt, a remark to a friend), then the one fact or benefit that answers it, said as the speaker\'s own small conclusion. Only one fact: no second benefit, no list, no explanation. It is a small complete video, never a longer one squeezed.' },
+  { id: 'short', label: 'One line', seconds: 6, brief: 'One thought: a question or a remark, and its answer', arc: 'One thought in one or two short sentences: an opening that makes the viewer want the answer (a question, a doubt, a remark to a friend), then the one fact that answers it, said as the speaker\'s own small conclusion.' },
   { id: 'medium', label: 'Small scene', seconds: 10, brief: 'A question, the answer seen up close, a reaction', arc: 'Three beats with one goal: a hook that opens a small tension or question, then the fact that settles it, then what the speaker wants or does now.' },
-  { id: 'long', label: 'Story', seconds: 20, brief: 'Hook, the product, an everyday moment, a detail, the reason to want it', arc: 'Five beats of about the same length, one for each shot: 1. a hook; 2. what the product is, with its main benefit or fact; 3. the moment of the viewer\'s day it is for; 4. another fact the shop gave, or how or when it is used; 5. why it is worth having, as a full thought that lands. Each beat says something new. With few facts, tell more of the viewer\'s day: never make up a fact and never say one twice.' },
+  { id: 'long', label: 'Story', seconds: 20, brief: 'Hook, the product, an everyday moment, a detail, the reason to want it', arc: 'Five beats of about the same length, one for each shot: 1. a hook; 2. what the product is, with its main benefit or fact; 3. the moment of the viewer\'s day it is for; 4. another fact the shop gave, or how or when it is used; 5. why it is worth having, as a full thought that lands. Each beat says something new. With few facts, tell more of the viewer\'s day.' },
 ];
 /** How the words of this length are built. */
 export const arcOf = (seconds) => LENGTHS.findLast((l) => seconds >= l.seconds)?.arc ?? LENGTHS[0].arc;
@@ -67,17 +67,16 @@ function secondVoice(job) {
   const main = job.choices?.sex ?? /\b(woman|man)\b/i.exec(job.sheets?.character?.prompt ?? '')?.[1]?.toLowerCase(), { sex, age } = job.pro?.companion ?? {};
   return `said by another adult${sex ? `, a ${sex}` : ''}${age ? ` in their ${age}` : ''}, ${sex && main && sex !== main ? '' : 'clearly lower and rougher than the main voice, '}a little further from the microphone`;
 }
-const delivery = (job, seconds, count, shots) => {
+const delivery = (job, seconds, count) => {
   const language = job.product.language ?? '';
   const [from, to] = speechWindow(seconds);
   return [
     voiceOf(job),
     `TEMPO: the first word lands at ${from}s and the last one is finished by ${to}s: ${count} words in ${cents(to - from)} seconds, ${speed(count / (to - from))}.`,
-    `ENDING: the last word is said in full, its sound dying away naturally. From ${to}s to ${seconds}s nobody speaks: only the look and the room are left.`,
-    shots > 1 ? 'The voice carries on over the cuts.' : '',
-    'The pitch jumps up on the key words and drops at the end of a thought, and short words run together the way people really talk.',
+    `ENDING: the last word is said in full, and nobody speaks from ${to}s to ${seconds}s.`,
+    'Short words run together the way people really talk.',
     /moroc|maroc|dar[ie]?d?ji?a|مغرب|دارجة/i.test(language) ? 'Accent: a young Moroccan from Casablanca talking to a friend, everyday street Darija, never the accent of the news or of another Arab country.' : 'Accent: the everyday accent of a native speaker talking to a friend, never an announcer.',
-    "Recorded by the phone's own microphone at arm's length, with every breath and the sound of the room in it.",
+    "Recorded by the phone's own microphone.",
   ].filter(Boolean).join(' ');
 };
 /** Longest spoken text kept, in characters: a 20 second line has twice the words of a 10 second one. */
@@ -292,7 +291,7 @@ export const cameraText = (text, mode) => ((/tripod|mount|propped|locked/i.test(
 // The look is one fixed sentence too: a story someone posts from their phone, never a produced advert.
 const look = (who, outdoors, mode) => {
   const lit = who === 'person' ? 'the face and the product' : 'the product', stand = mode === 'tripod' && !outdoors;
-  return `LOOK: a casual Snapchat story shot on an iPhone${stand ? ' on a ring-light stand at home' : ''}, raw and unpolished, phone auto exposure, true everyday colours, ${who === 'person' ? 'natural skin with pores, small marks and a little shine, a few loose hairs, ' : ''}sharp from the front to the back wall. ${outdoors ? `Open daylight on ${lit}.` : stand ? `Soft even white ring light straight from the front on ${lit}, ${who === 'person' ? 'one small round reflection in each eye, ' : ''}ordinary room light behind.` : `Ordinary daylight and room light on ${lit}.`}`;
+  return `LOOK: a casual Snapchat story shot on an iPhone${stand ? ' on a ring-light stand at home' : ''}, raw and unpolished, true everyday colours, ${who === 'person' ? 'natural skin with pores, small marks and a little shine, ' : ''}sharp from the front to the back wall. ${outdoors ? `Open daylight on ${lit}.` : stand ? `Soft even white ring light straight from the front on ${lit}, ordinary room light behind.` : `Ordinary daylight and room light on ${lit}.`}`;
 };
 /** The same look for reference pictures. */
 export const PHOTO_LOOK = 'Raw iPhone photo, sharp from front to back, true everyday colours, bright even neutral-white light from the front.';
@@ -326,13 +325,11 @@ export function conflicts(prompt) {
   return out;
 }
 
-const DETAIL = { scene: 200, layout: 200, camera: 80, behaviour: 200, movement: 200 };
+const DETAIL = { scene: 150, layout: 60, camera: 60, behaviour: 100, movement: 100 };
 /** Detail is asked field by field. One total length made the writer pad and contradict itself. */
 export function thin(plan, who = 'person') {
   const out = Object.entries(DETAIL).filter(([k]) => !(k === 'behaviour' && who === 'none')).filter(([k, n]) => String(plan[k] ?? '').trim().length < n).map(([k, n]) => `Write ${k} in more detail: at least ${n} characters.`);
-  if ((plan.beats ?? []).some((b) => String(b).trim().length < 150)) out.push('Write each of the beats in more detail: at least 150 characters.');
-  const measured = /\d\s*(cm|mm)\b/i;
-  if (String(plan.movement ?? '').length >= DETAIL.movement && !measured.test(plan.movement)) out.push('Give the movement distances in cm or mm.');
+  if ((plan.beats ?? []).some((b) => String(b).trim().length < 60)) out.push('Write each of the beats in more detail: at least 60 characters.');
   return out;
 }
 
@@ -413,7 +410,7 @@ function build(job, plan, share) {
   const sheetWho = type.who === 'none' ? '' : clip(job.sheets.character?.who, 160).replace(/["{}\[\]]/g, '').replace(/[\s.,;:]+$/, '');
   const parts = visibleParts(job), items = packItems(job);
   const human = [['BEHAVIOUR', type.who === 'none' ? '' : plan.behaviour, 1050], ['FACE AND EXPRESSION', type.who === 'person' ? plan.expression : '', 1050], ['PRODUCT MOVEMENT', plan.movement, 1050]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max * share)}`);
-  const mouth = type.who !== 'person' ? 'No face or mouth is in the picture.' : multi ? 'Lips match every word whenever the face is in the picture; over the close-up the same voice carries straight on.' : 'Lips match every word.';
+  const mouth = type.who !== 'person' ? 'No face or mouth is in the picture.' : multi ? 'Lips match every word whenever the face is in the picture.' : 'Lips match every word.';
   return [
     `FORMAT: ${frame(job.aspect)} phone video, ${seconds} seconds, ${multi ? `${beats.length} shots joined by hard cuts at the times below, casual phone footage` : 'one continuous casual phone clip'}, unpolished.`,
     referenceMap(refs, job.type),
@@ -437,14 +434,14 @@ function build(job, plan, share) {
     ...(human.length ? ['HUMAN DETAILS:', ...human] : []),
     `AMBIENT: phone microphone, ${outdoors ? 'open air' : 'lived-in room'}, ${sounds.join(', ')}, heard from the first frame to the last${multi ? ' and across the cuts' : ''}, in every breath and pause, never dead silence, quieter than the voice. No music.`,
     `SFX: ${sfx} Each sound lands exactly when the action is seen, close and dry, quieter than the voice.`,
-    line ? `VOICE: ${voices ? `Two people talk, one after the other, never at once. The words after "the second voice" are ${secondVoice(job)}; all the other quoted words are the main voice. ` : ''}${speaker} only the quoted words of the shots, in ${clip(job.product.language, 60)}, in order, once each${voices ? ', each turn starting just after the other ends' : ', as one flow that carries across the cuts'}. ${mouth} ${voices ? delivery(job, seconds, heard, shotsHeard).replace(/^One single adult voice/, 'The main voice is one adult voice') : delivery(job, seconds, heard, shotsHeard)}${isDarija(job.product.language) ? ` ${sayingLine([line, ...(job.pro?.cues ?? []).map((c) => / Says: "([^"]*)"/.exec(c)?.[1] ?? '')].join(' '))}` : ''}` : 'VOICE: none.',
+    line ? `VOICE: ${voices ? `Two people talk, one after the other, never at once. The words after "the second voice" are ${secondVoice(job)}; all the other quoted words are the main voice. ` : ''}${speaker} only the quoted words of the shots, in ${clip(job.product.language, 60)}, in order, once each${voices ? ', each turn starting just after the other ends' : ', as one flow across the cuts'}. ${mouth} ${voices ? delivery(job, seconds, heard).replace(/^One single adult voice/, 'The main voice is one adult voice') : delivery(job, seconds, heard)}${isDarija(job.product.language) ? ` ${sayingLine([line, ...(job.pro?.cues ?? []).map((c) => / Says: "([^"]*)"/.exec(c)?.[1] ?? '')].join(' '))}` : ''}` : 'VOICE: none.',
     ...(line ? [
       `BREATHS: ${breathLine(multi ? times.slice(1).map(([at]) => at) : [])}`,
       `FEELING: ${feelingLine(FEELINGS[voiceTone], shotsHeard)}`,
       `LOUDNESS: ${loudLine(FEELINGS[voiceTone], shotsHeard)}`,
     ] : []),
-    `LOCKS: the same product shape, colour and parts${type.who === 'none' ? '' : type.who === 'hands' ? ', the same hands' : ', the same face, hair and clothes'}, the same ${elsewhere ? 'two places' : 'room'} and the same light from the first frame to the last.`,
-    `AVOID: ${type.who === 'none' ? 'extra products' : 'extra hands or products'}, a product that changes shape or colour, objects that float or jump${type.who === 'person' ? ', a face that changes between shots, airbrushed skin, stiff or theatrical acting' : ''}, a flat read at one volume, dead silence behind the voice.`,
+    `LOCKS: the same product${type.who === 'none' ? '' : type.who === 'hands' ? ', hands' : ', face, hair, clothes'}, ${elsewhere ? 'two places' : 'room'} and light from the first frame to the last.`,
+    `AVOID: ${type.who === 'none' ? 'extra products' : 'extra hands or products'}, objects that float or jump${type.who === 'person' ? ', airbrushed skin, stiff or theatrical acting' : ''}, a flat read at one volume.`,
     END,
   ].join('\n');
 }
@@ -539,14 +536,14 @@ export function unreal(job, prompt) {
   const part = (name) => lines.find((l) => l.startsWith(`${name}:`))?.slice(name.length + 1).trim() ?? '';
   const need = (ok, what) => { if (!ok) out.push(`The script does not say ${what}, so the video model would guess it.`); };
   if (type.spoken) need(/TEMPO:.*Accent:/.test(lines.find(isVoice) ?? ''), 'how fast and with what accent the words are said');
-  if (type.who === 'person') need(part('FACE AND EXPRESSION').length >= 200, 'what the face does');
-  if (type.who !== 'none') need(part('BEHAVIOUR').length >= 200, `how the ${type.who === 'person' ? 'person moves' : 'hands move'}`);
+  if (type.who === 'person') need(part('FACE AND EXPRESSION').length >= 75, 'what the face does');
+  if (type.who !== 'none') need(part('BEHAVIOUR').length >= 90, `how the ${type.who === 'person' ? 'person moves' : 'hands move'}`);
   need(part('PRODUCT MOVEMENT').length >= 100, 'how the product moves');
   need(/iPhone/.test(part('LOOK')) && part('CAMERA').length >= 60, 'how it is filmed');
   need(/(lived-in room|open air), [^,]+, [^,]+,.*never dead silence/.test(part('AMBIENT')), 'what the room sounds like');
   if (type.spoken) {
     need(/breath in before the first word/.test(part('BREATHS')), 'where the speaker breathes');
-    need(part('FEELING').length >= 150, 'what the voice feels as it goes');
+    need(part('FEELING').length >= 80, 'what the voice feels as it goes');
     need(/\bloud\b/.test(part('LOUDNESS')) && /\bsoft\b/.test(part('LOUDNESS')), 'where the voice gets loud and soft');
   }
   const shots = lines.filter((l) => /^[\d.]+s to [\d.]+s: SHOT \d/.test(l)).length;

@@ -5,7 +5,7 @@ import { fit, inventedIn, shotCount, shotsFor, riskyWords, ownWords, isCare, spo
 import { CHOICES, cleanChoices, refuseNote, showsChild } from './persona.mjs';
 import { PLACES } from './places.mjs';
 import { TONES, isSelfie, framings } from './filming.mjs';
-import { shotNotes, sameFraming, faceless, ON_SCREEN } from './skeleton.mjs';
+import { agree, shotNotes, sameFraming, faceless, ON_SCREEN } from './skeleton.mjs';
 import { wrongShots, WRONG } from './usage.mjs';
 import { TYPES } from './types.mjs';
 import { text } from './input.mjs';
@@ -151,7 +151,7 @@ const over = (before, now) => ({ ...before, ...Object.fromEntries(Object.entries
 
 /**
  * Runs the workers and returns the brief. `check` judges a brief and returns what blocks it; `review` answers for one
- * worker with the faults its reviewer sees. A fault sends that one part back once; what code refuses, once more.
+ * worker with the faults its reviewer sees. Whatever is wrong goes back together, once; what is left is shown to the person.
  */
 export async function writeBrief({ agents, job, images, lessons = [], check, review = async () => [] }) {
   const n = shotCount(job.seconds);
@@ -186,19 +186,18 @@ export async function writeBrief({ agents, job, images, lessons = [], check, rev
   for (let pass = 0; ; pass++) {
     brief = join();
     const craft = craftNotes(job, brief);
-    const [refused, words, pictures] = await Promise.all([check(brief), ...(pass < 2 ? [look('script', brief), look('shots', brief)] : [])]);
+    const [refused, words, pictures] = await Promise.all([check(brief), look('script', brief), look('shots', brief)]);
     problems = refused;
-    if (pass < 2) notes = { script: words, shots: [...pictures, ...craft] };
-    // The last pass is only for what is still refused: advice is not asked for again.
-    const advice = pass ? { script: [], shots: [] } : notes;
-    if (pass === 2 || (!problems.length && !advice.script.length && !advice.shots.length)) break;
+    notes = { script: words, shots: [...pictures, ...craft] };
+    if (pass || (!problems.length && !notes.script.length && !notes.shots.length)) break;
     // The words are judged alone only when nothing else is wrong, so then only their writer is asked.
     const both = briefProblems(job, brief).length ? problems : problems.filter(isUse);
-    [script, shots] = await Promise.all([again('script', script, [...problems.filter((p) => !isUse(p)), ...advice.script]), again('shots', shots, [...both, ...advice.shots])]);
+    [script, shots] = await Promise.all([again('script', script, [...problems.filter((p) => !isUse(p)), ...notes.script]), again('shots', shots, [...both, ...notes.shots])]);
   }
   // Two shots framed alike look like one: the second takes the usual distance of its place.
   const usual = framings({ ...job, pro: { ...job.pro, story: { voice: brief.cast.companion.voice } } }, n);
   brief.beats.forEach((b, i) => { if (i && (!b.framing || sameFraming(b.framing, brief.beats[i - 1].framing)) && !sameFraming(usual[i], brief.beats[i - 1].framing)) b.framing = usual[i]; });
+  brief.beats = agree(heardIn(brief), brief.beats);
   // A direction left in Arabic would be read as something to say.
   for (const b of brief.beats) for (const k of ['feel', 'face']) if (ARABIC.test(b[k])) b[k] = '';
   const left = [...notes.script.map((x) => `Words: ${x}`), ...notes.shots.map((x) => (x.startsWith('Shot ') ? x : `Pictures: ${x}`))];

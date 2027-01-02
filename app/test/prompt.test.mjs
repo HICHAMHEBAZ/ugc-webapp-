@@ -110,7 +110,6 @@ test('thin fields are named, detailed ones pass', async () => {
     const out = core.thin({ ...full, [key]: 'short' });
     assert.ok(out.length === 1 && out[0].includes(key), out.join());
   }));
-  assert.ok(core.thin({ ...full, movement: long(300) }).some((v) => /movement/.test(v)), 'movement needs a measure');
 });
 
 const jpg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0, 1]).toString('base64')}`;

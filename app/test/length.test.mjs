@@ -26,7 +26,7 @@ test('every script leaves room after the last word and says so in its last shot'
     assert.ok(seconds - end > 0.89);
     assert.equal(shots.length, core.shotCount(seconds));
     assert.ok(shots.at(-1).includes(`By ${end}s the last word is finished`));
-    assert.match(job.script.prompt, new RegExp(`From ${end}s to ${seconds}s nobody speaks`.replaceAll('.', '\\.')));
+    assert.match(job.script.prompt, new RegExp(`nobody speaks from ${end}s to ${seconds}s`.replaceAll('.', '\\.')));
   }
 });
 

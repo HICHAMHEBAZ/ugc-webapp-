@@ -108,9 +108,9 @@ test('every reviewer reads its own part against the same main idea, and a silent
   assert.equal(calls.length, 3);
 });
 
-test('what code refuses is asked for twice at most, of the writer of the words when only the words are wrong', async () => {
+test('what is refused is written again once, by the writer of the words when only the words are wrong', async () => {
   const { calls, problems } = await asked({ check: async () => ['broken'], review: async (s) => (s === 'shots' ? ['Closer.'] : []) });
-  assert.deepEqual(calls.slice(3), [['script', ['broken']], ['shots', ['Closer.']], ['script', ['broken']]]);
+  assert.deepEqual(calls.slice(3), [['script', ['broken']], ['shots', ['Closer.']]]);
   assert.deepEqual(problems, ['broken']);
 });
 
@@ -172,7 +172,7 @@ test('every Pro writer gets the chosen type, the anchor order, the usage card, a
     await createAgents('k', fake).pro({ step, job, n: 3, images: [], data: {} }).catch(() => {});
     const at = `${type} ${step}`;
     assert.ok(sent.includes(`"${TYPES[type].label}"`) && sent.includes(TYPES[type].stays), at);
-    assert.match(sent, /opens on a hook only this product could have/, at);
+    assert.match(sent, /real UGC: a person with a phone, never an advert\. A hook only this product could have/, at);
     assert.ok(sent.includes(AREAS.hair) && sent.includes('A drop on the roots.') && sent.includes('the hands'), at);
     assert.equal(/SKELETON/i.test(sent.split('USAGE CARD')[1]), step === 'shots', at);
   }

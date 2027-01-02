@@ -7,7 +7,7 @@ import * as core from './core.mjs';
 import { CHOICES, cleanChoices, choiceWords, refuseNote, showsChild } from './persona.mjs';
 import { TYPES } from './types.mjs';
 import { TONES } from './filming.mjs';
-import { shotNotes, ON_SCREEN } from './skeleton.mjs';
+import { agree, shotNotes, ON_SCREEN } from './skeleton.mjs';
 import { AREAS, cleanUsage, usageCard, usageOf, wrongShots, WRONG, MISUSE } from './usage.mjs';
 import { ANGLES } from './charters.mjs';
 import { fail, text, decode, voiceList } from './input.mjs';
@@ -144,14 +144,42 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       (e) => { trace('read_failed', null, { code: codeOf(e) }); throw e; });
   }
 
+  // The product is read while the shop still looks at its card, so the wait after the button starts at the ideas.
+  // An answer is used only for the very same words and photos; anything changed since is read again.
+  const ahead = new Map(), AHEAD_MS = 30 * 60_000;
+  const sameProduct = (owner, pro, card, images) => createHash('sha256').update(JSON.stringify([owner, Boolean(pro), card, images.map((i) => i.data)])).digest('hex');
+  const productOf = (input) => ({
+    description: text(input?.description, 3000), name: text(input?.product?.name, 160), fact: text(input?.product?.fact, 300),
+    size: text(input?.product?.size, 60), price: text(input?.product?.price, 40), language: text(input?.product?.language, 60),
+  });
+  function readAhead(input, owner = null) {
+    const product = productOf(input), card = cardOf({ product }), pro = input?.pro === true;
+    if (!card || !input.photos?.product?.length) return false;
+    const images = decode(input.photos.product, core.MAX_PRODUCT_PHOTOS, 'Product').map((p, i) => ({ label: `Product photo ${i + 1}`, mime: MIME[p.ext], data: p.bytes.toString('base64') }));
+    const now = Date.now(), key = sameProduct(owner, pro, card, images);
+    for (const [k, v] of ahead) if (now - v.at > AHEAD_MS) ahead.delete(k);
+    if (ahead.has(key)) return true;
+    // Each is a model call nobody is billed for. Past the limit the product is simply read later, as before.
+    const mine = [...ahead.values()].filter((v) => v.owner === owner);
+    if (mine.length >= READS || ahead.size >= 200) return false;
+    const found = agents.brief({ description: card, images, pro });
+    found.catch((e) => { ahead.delete(key); console.error('ahead', e.message); });
+    ahead.set(key, { at: now, owner, found });
+    return true;
+  }
+  /** What the product reader says of a job: the answer that is already there or on its way, else a new one. */
+  async function readingOf(job) {
+    const description = cardOf(job), images = photosOf(job), pro = Boolean(job.pro);
+    const early = ahead.get(sameProduct(job.owner ?? null, pro, description, images));
+    if (early && Date.now() - early.at <= AHEAD_MS) try { return structuredClone(await early.found); } catch { /* read again below */ }
+    return agents.brief({ description, images, pro });
+  }
+
   function create(input, owner = null) {
     if (input?.seconds != null && !['number', 'string'].includes(typeof input.seconds)) throw fail(400, 'Choose a length in seconds.');
     const given = input?.type && input.type !== 'auto' ? input.type : null;
     if (given && (typeof given !== 'string' || !Object.hasOwn(TYPES, given))) throw fail(400, 'Unknown video type.');
-    const product = {
-      description: text(input?.description, 3000), name: text(input?.product?.name, 160), fact: text(input?.product?.fact, 300),
-      size: text(input?.product?.size, 60), price: text(input?.product?.price, 40), language: text(input?.product?.language, 60),
-    };
+    const product = productOf(input);
     if (!product.description && !product.name) throw fail(400, 'Paste the product description.');
     if (!input.photos?.product?.length) throw fail(400, 'Add a photo of the product: the video copies it from the photo.');
     const photos = {
@@ -248,7 +276,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     save(job);
     try {
       if (await quickKind(job)) return save(job);
-      const found = await agents.brief({ description: cardOf(job), images: photosOf(job), pro: Boolean(job.pro) });
+      const found = await readingOf(job);
       absorb(job, found);
       let picked = job.type, by = 'you';
       if (!picked && jev) { picked = await jev.pickType(job.product.description || job.product.name).catch(() => null); by = 'Jev'; }
@@ -286,7 +314,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   }
   async function readProduct(job) {
     try {
-      const found = await agents.brief({ description: cardOf(job), images: photosOf(job), pro: Boolean(job.pro) });
+      const found = await readingOf(job);
       absorb(job, found);
       job.brief.photoProblem = text(found.photo_problem, 160);
     } catch (e) {
@@ -343,7 +371,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     learn(refused, job.owner, 'strategy');
     if (proposed.length && !concepts.length) gaps.unshift('Every idea proposed made a promise or showed a child, so the video follows the usual action of its format.');
     // In the angles flow the shop picks, so every option is shown, each with its line checked.
-    if (job.angles) concepts.splice(0, concepts.length, ...(await angled(job, concepts)));
+    if (job.angles) concepts.splice(0, concepts.length, ...(await angled(job, concepts, (early) => { job.direct = { status: 'working', early }; save(job); })));
     // The words decide which option is filmed: each line is checked, and the best one that passes brings its angle with it.
     const spoken = !job.angles && TYPES[job.type].spoken && !job.say && concepts.some((c) => c.line);
     let at = 0, by = null;
@@ -519,8 +547,8 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     return { job, done: job.pro.brief || job.pro.picked ? planPro(job, pickedBefore) : planAngles(job) };
   }
 
-  /** Three angles with distinct titles. A line that fails gets one more try from the line writer, else it says why. */
-  async function angled(job, proposed) {
+  /** Three angles with distinct titles. A line that fails gets one more try from the line writer, else it says why. `show` gets each idea at once, and its words as soon as they are checked. */
+  async function angled(job, proposed, show = () => {}) {
     const list = proposed.length ? proposed : FALLBACK.map(([angle, idea]) => ({ angle, idea, line: '', tone: 'excited' }));
     const free = Object.keys(ANGLES).filter((k) => k !== 'offer' || job.product.price), used = new Set();
     for (const c of list) {
@@ -528,7 +556,15 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       used.add(c.angle);
     }
     const spoken = TYPES[job.type].spoken && !job.say;
-    return Promise.all(list.map(async ({ angle, idea, goal, shows, line, tone }) => {
+    const early = list.map(({ angle, idea }) => ({ angle, title: ANGLES[angle], idea, line: '', ready: false }));
+    show([...early]);
+    return Promise.all(list.map(async (c, i) => {
+      const done = await checked(c);
+      early[i] = { ...early[i], line: done.line && !done.problems.length ? done.line : '', ready: true };
+      show([...early]);
+      return done;
+    }));
+    async function checked({ angle, idea, goal, shows, line, tone }) {
       // The goal and what is shown stay with the angle: the later steps are held to them.
       const out = (fields) => ({ angle, title: ANGLES[angle], idea, ...(goal ? { goal } : {}), ...(shows ? { shows } : {}), line: '', tone, problems: [], ...fields });
       if (!spoken) return out();
@@ -549,7 +585,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
         } catch (e) { console.error('lines', e.message); }
       }
       return out({ line: first?.line ?? '', problems: first?.problems ?? ['No line was written yet.'] });
-    }));
+    }
   }
 
   /** The same step for the length in hand and for the two others, at the same time, so three scripts take as long as one. */
@@ -1039,23 +1075,23 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const images = job.photos.product.map((f, i) => image(job, f, `@Image${i + 1} (product)`));
     const ask = (problems) => agents.scenes({ job, images, lessons: lessonsFor(job), note, problems, avoid: job.direct?.avoid ?? [] });
     const cut = (plan) => plan.shots.slice(0, core.shotsFor(job)).map((s) => ({ framing: core.fit(text(s?.framing, 900), 320), action: core.fit(text(s?.action, 900), 320), sfx: core.fit(text(s?.sfx, 400), 120) }));
-    const kept = Boolean(job.scenes?.changed);
+    const kept = Boolean(job.scenes?.changed), spoken = job.say || job.lines?.options?.[job.lines.chosen]?.line || '';
     let plan = await ask([]), shots = null, wrong = [];
     // A note about the words goes to the line writer, not to the pictures.
     const words = note && plan?.about_words, pictures = !(note && kept && plan?.about_pictures === false);
     for (let attempt = 0; pictures && plan?.shots?.length; attempt++) {
       const now = cut(plan), idea = [ideaOf(job), note || job.direction ? `The shop asked for: ${note || job.direction}` : ''].filter(Boolean).join('\n');
       const unfit = now.flatMap((s, i) => Object.values(s).map((v) => badPlan(job, v)).filter(Boolean).map((why) => `Shot ${i + 1} cannot be filmed: ${why}.`));
-      const [bad, faults] = await Promise.all([misuse(job, now), attempt < 2 ? review('scenes', job, idea, now) : []]);
+      const [bad, faults] = await Promise.all([misuse(job, now), !attempt ? review('scenes', job, idea, `${JSON.stringify(now)}${spoken ? `\nWords said over them, in order: "${spoken}"` : ''}`) : []]);
       const problems = [...new Set([...bad, ...unfit, ...shotNotes(now), ...faults])];
-      // Advice alone never loses a plan that is free of wrong use.
+      // One rewrite, for everything at once. Advice alone never loses a plan that is free of wrong use.
       if (!shots || bad.length <= wrong.length) { shots = now; wrong = bad; }
-      if (!problems.length || attempt === 2 || (attempt === 1 && !bad.length && !unfit.length)) break;
+      if (!problems.length || attempt) break;
       plan = await ask(problems).catch(() => null);
     }
     if (words) { delete job.lines; await linesFor(job, note); }
     if (!shots) return;
-    // Used in the wrong place three times: the plain skeleton, which follows the card, is filmed instead.
+    // Used in the wrong place twice: the plain skeleton, which follows the card, is filmed instead.
     if (wrong.length) {
       trace('wrong_use', job, { shots: wrong.length });
       learn(wrong, job.owner);
@@ -1064,7 +1100,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       throw new Error('That change would use the product in the wrong way, so the shots stay as they were.');
     }
     const safe = (v) => (badPlan(job, v) ? '' : v);
-    job.scenes = { changed: true, ambient: safe(core.fit(text(plan?.ambient, 400), 160)), shots: shots.map((s) => ({ framing: safe(s.framing), action: safe(s.action), sfx: safe(s.sfx) })) };
+    job.scenes = { changed: true, ambient: safe(core.fit(text(plan?.ambient, 400), 160)), shots: agree(spoken, shots.map((s) => ({ framing: safe(s.framing), action: safe(s.action), sfx: safe(s.sfx) }))) };
     save(job);
   }
 
@@ -1527,7 +1563,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     kept: (owner) => ({ person: Boolean(savedPerson(owner, 'person')), hands: Boolean(savedPerson(owner, 'hands')) }),
     keep,
     hide,
-    create, approveBrief, replan, read, pick, more, finish, post, tryAgain, pack: packOf, run, makeSheet, writeScript, useCut, useLine, useIdea, setFacts, useWords, rewrite, restyle, generate, resolve, feedback, rate, get,
+    create, approveBrief, replan, read, readAhead, pick, more, finish, post, tryAgain, pack: packOf, run, makeSheet, writeScript, useCut, useLine, useIdea, setFacts, useWords, rewrite, restyle, generate, resolve, feedback, rate, get,
     recent: (owner) => [...jobs.values()].filter((j) => !j.hidden && (owner === undefined || !j.owner || j.owner === owner))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30),
     money: () => ({ spent: core.spent(ledger), cap }),

@@ -2,29 +2,27 @@
 // written for each product from the skeleton (skeleton.mjs) and its usage card (usage.mjs).
 import { TYPES } from './types.mjs';
 import { PLACES, usualPlace } from './places.mjs';
-import { plain } from './skeleton.mjs';
+import { plain, faceless, agree } from './skeleton.mjs';
 import { usageOf, onBody, wrongPlace, thing } from './usage.mjs';
 import { cameraMode, conflicts, framing, isMultiShot, shotsFor, jewelPiece, references, riskyWords, ownWords, isCare, FILM, soundLine } from './core.mjs';
 
 /** How the line is said. The agent picks the word; the face is written here: `face` on the hook, `end` on the close. */
 export const TONES = {
-  excited: { label: 'excited, cannot wait to show it', face: 'Eyes wide open and bright, brows jump up on the key word, a quick open smile between two phrases', end: 'The smile gets wider, the chin lifts a little and the eyes stay bright after the last word' },
-  teasing: { label: 'teasing, half a smile, knows something', face: 'One brow a little higher than the other, half a smile at one corner of the mouth, eyes narrow a little before the key word', end: 'The half smile opens into a real one and one brow jumps up, as if to say: see?' },
-  surprised: { label: 'surprised, as if noticing it right now', face: 'Brows up and lips apart at the start, a short look down at the product, then wide eyes straight back to the viewer', end: 'The surprise melts into a laugh that is held back, lips pressed for an instant, brows still up' },
-  confiding: { label: 'like telling a close friend a secret', face: 'Head tipped a few degrees to one side, soft eyes, brows drawn together for a moment, then a small smile', end: 'The brows relax, the eyes soften and a small sure smile stays' },
-  matter_of_fact: { label: 'plain and sure, everyday talk', face: 'Relaxed brows, steady eyes, small quick nods, one brow lifts on the key word', end: 'The lips press together for an instant with a little shrug of the mouth, then a short warm smile' },
+  excited: { label: 'excited, cannot wait to show it', face: 'eyes bright, brows jump on the key word, a quick open smile', end: 'the smile gets wider and stays after the last word' },
+  teasing: { label: 'teasing, half a smile, knows something', face: 'one brow higher than the other, half a smile at one corner of the mouth', end: 'the half smile opens into a real one' },
+  surprised: { label: 'surprised, as if noticing it right now', face: 'brows up, lips apart, a short look down at the product, then straight back to the viewer', end: 'the surprise turns into a laugh that is held back' },
+  confiding: { label: 'like telling a close friend a secret', face: 'head a little to one side, soft eyes, then a small smile', end: 'the eyes soften and a small sure smile stays' },
+  matter_of_fact: { label: 'matter of fact, everyday talk', face: 'a relaxed face, one brow lifts on the point that matters', end: 'a short nod and an easy smile at one corner of the mouth' },
 };
-
 // A real talking face is never one held expression.
-const ALIVE = 'The face never holds one expression: each lasts under a second and melts into the next, the two sides of the face are a little different, and the cheeks and brows move with the stressed words. Lips, teeth, tongue and jaw shape every word. Natural blinks every 2 to 4 seconds; the eyes dart aside for an instant to find the next word, then come back.';
-const ENERGY = { excited: 'talking with the energy of someone who cannot keep it in', teasing: 'talking playfully, in no hurry to give it away', surprised: 'talking like someone who has only just noticed it', confiding: 'talking calmly and close, as to one friend', matter_of_fact: 'talking easily and surely, as on any normal day' };
-// How the body lives in each type while the voice runs. Motion that the format needs is written, never left to the model.
-const SELFIE = 'The head bobs and tips with the rhythm of the words, the shoulders lift on the key word, and the upper body sways a few centimetres. The hand with the product beats time with the voice in small quick jolts. Hair and sleeves follow each movement a moment later, with real weight.';
+const ALIVE = 'The face keeps changing with the words, never one held smile. Lips, teeth and jaw shape every word; the blinks are natural.';
+const ENERGY = { excited: 'talking as if they cannot keep it in', teasing: 'talking playfully, in no hurry to give it away', surprised: 'talking like someone who has only just noticed it', confiding: 'talking close, as to one friend', matter_of_fact: 'talking easily, as on any normal day' };
+// How the body lives in each type while the voice runs: enough to be a person, and the rest is left to the video model.
+const SELFIE = 'Head, shoulders and the free hand move with the words, loose and unrehearsed.';
+const STANDING = 'The weight goes from one leg to the other and the free hand talks along; clothes swing and settle with real weight.';
 const BODY = {
-  talking_creator: SELFIE, beauty_apply: SELFIE, food_taste: SELFIE,
-  clothing_tryon: 'The weight goes from one leg to the other, the hips and shoulders turn a few degrees left and right, and the free arm talks along with loose, quick gestures at waist height. The fabric swings after each movement and settles with real folds and weight.',
-  bags_shoes: 'The weight goes from one leg to the other, the shoulders turn a few degrees left and right, and the free hand talks along with loose, quick gestures at waist height. Clothes and straps swing after each movement and settle with real weight.',
-  jewelry: 'The chest rises with quick breaths between two thoughts, the shoulders lift a little on the key word, and the skin and the tendons under it move naturally with the talking. Loose hair and the edge of the clothes follow a moment later.',
+  talking_creator: SELFIE, beauty_apply: SELFIE, food_taste: SELFIE, clothing_tryon: STANDING, bags_shoes: STANDING,
+  jewelry: 'The chest and shoulders move a little with the breath and the words.',
 };
 
 // Full-body formats cannot be filmed at arm's length: when the phone is in a hand, a friend holds it.
@@ -81,8 +79,9 @@ function room(job, where) {
     return s && !seen.has(key) && seen.add(key) && allowed(job, s) && !/\.\.|[,;:]\.|\.,/.test(s);
   }).join(' ');
   const text = kept && !conflicts(kept).length ? kept : '';
-  const same = `Everything stands exactly as in ${where}: the same walls, floor, furniture and small things, each at the same place and size in every shot. The spot used for filming is clear, about 100 cm wide, and nothing is added to the room.`;
-  return text.length >= 250 ? text : `${text ? `${text.replace(/[\s.,;:]*$/, '.')} ` : ''}${same}`;
+  // The picture of the place says the rest: only its first sentences are written out.
+  const short = text.split(/(?<=\.)\s+/).reduce((out, x) => (out.length + x.length < 300 ? `${out} ${x}`.trim() : out), '');
+  return `Everything stands as in ${where}, at the same place and size in every shot.${short ? ` ${short.replace(/[\s.,;:]*$/, '.')}` : ''}`;
 }
 
 /** The usual framing of each of `count` shots. Where the product is used on the body, the close shot is where it goes. */
@@ -111,41 +110,40 @@ export function filmPlan(job, { shots: written = null } = {}) {
   const act = [u.act, d.shows].map(clean).filter(fits).map(bare)[0] ?? '';
   const multi = isMultiShot(job.seconds), tripod = modeOf(job) === 'tripod', view = views(job), count = shotsFor(job);
   const onFace = person && (count !== 2 || !worn(job)), frames = framings(job, count);
-  const shots = plain(job, count, d.way ?? 0, act).map(([action, sfx], i) => {
+  const filled = plain(job, count, d.way ?? 0, act).map(([action, sfx], i) => {
     const own = written?.[i] ?? {};
     return { framing: own.framing || frames[i], action: own.action || action, sfx: soundLine(own.sfx, '') ? own.sfx : sfx }; // the voice is no sound of an action
   });
+  // An approved brief is filmed as it was approved: its numbers were put right when it was written.
+  const shots = job.pro?.brief ? filled : agree(job.line?.line || job.say, filled);
+  // Near the face a close view may hold it; near the hair, the neck or the product it does not.
+  const facing = shots.flatMap((s, i) => (faceless(s.framing) && !['face', 'lips', 'eyes', 'mouth'].includes(u.area) ? [] : [i + 1]));
+  const first = facing[0] ?? 1, last = facing.at(-1) ?? 1, away = multi && facing.length < shots.length ? ' The face is directed only in the shots that show it.' : '';
   // The viewer sees a person react, not only hold a thing. From the chin down there is no face to react with.
   const react = clean(d.reaction).replace(/[\s.,;:]+$/, '');
   if (onFace && !written && react && !framing(job).includes('from the chin') && allowed(job, react)) shots.at(-1).action = `${shots.at(-1).action.replace(/[\s.,;:]*$/, '.')} Then the reaction: ${react[0].toLowerCase()}${react.slice(1)}.`;
   const tone = TONES[job.line?.tone] ?? TONES[d.tone] ?? TONES.excited;
   // From the chin down there are no eyes to describe.
   const chin = framing(job).includes('from the chin'), noEyes = chin && !multi;
-  const steady = [
-    // Fingers are named only where a hand holds the product: a word for a hand puts a hand in the picture.
-    (action) => (who !== 'none' && /\bhand\b[^.;]*\b(holds|lifts|brings|lowers|carries)\b/i.test(action) ? 'The product keeps its exact shape, size and front, and the contact between the fingers and the product stays firm.' : 'The product keeps its exact shape, size and front.'),
-    () => person ? 'The talking carries on while this happens, and the room behind stays as it is.' : 'The voice carries on over it, and the room stays as it is.',
-  ];
-  const beat = (s) => `${s.framing.replace(/[\s.,;:]*$/, '.')} ${s.action.replace(/[\s.,;:]*$/, '.')} `;
-  const beats = shots.map((s, i) => beat(s) + steady[i % 2](s.action));
+  const beats = shots.map((s) => `${s.framing.replace(/[\s.,;:]*$/, '.')} ${s.action.replace(/[\s.,;:]*$/, '.')}`);
   if (!multi) beats.push(`The same view goes on without a cut. ${person ? 'The talking runs on to the last word' : 'The voice runs on to the last word'}, the product stays in clear view with its front to the viewer, ${person ? 'and one small nod lands with the last word' : 'and everything comes to rest'}.`);
   const outdoors = /\b(street|outdoors?|terrace|rooftop|balcony|garden|market|park|beach|courtyard|patio)\b/i.exec([job.notes?.environment, d.setting, job.photos?.environment?.length ? job.sheets?.environment?.prompt?.slice(0, 150) : ''].filter(Boolean).join(' '))?.[0];
   return {
     // The room whose sounds are heard, when the shop or the director named none.
     place: [job.place, d.place].find((p) => Object.hasOwn(PLACES, p ?? '')) ?? usualPlace(job.type),
     shots,
-    scene: `${person ? `${withFriend(job) ? 'One adult talks with a friend, near the phone,' : `One adult talks to ${tripod || FULL.has(job.type) ? 'the phone' : 'their own phone'}`} in the place of ${where} and shows ${product}` : who === 'hands' ? `Someone films ${product} at the place of ${where} while they talk` : `${product[0].toUpperCase()}${product.slice(1)} stands at the place of ${where} while the person filming talks about it`}. ${outdoors ? `It is outdoors, a ${outdoors.toLowerCase()}. ` : ''}It is an ordinary moment of the day in a lived-in place, and the product is in the picture from the first frame. It looks like a quick story sent to friends, with a few everyday things around.`,
+    scene: `${person ? `${withFriend(job) ? 'One adult talks with a friend, near the phone,' : `One adult talks to ${tripod || FULL.has(job.type) ? 'the phone' : 'their own phone'}`} in the place of ${where} and shows ${product}` : who === 'hands' ? `Someone films ${product} at the place of ${where} while they talk` : `${product[0].toUpperCase()}${product.slice(1)} stands at the place of ${where} while the person filming talks about it`}. ${outdoors ? `It is outdoors, a ${outdoors.toLowerCase()}. ` : ''}An ordinary moment in a lived-in place, like a quick story sent to friends. The product is in the picture from the first frame.`,
     layout: room(job, where),
-    camera: `${view.camera}${multi ? ' Each shot has its own distance, given below.' : ''}`,
+    camera: `${view.camera}`,
     left_hand: '',
     right_hand: '',
     behaviour: who === 'none' ? '' : person
-      ? `${FULL.has(job.type) ? 'Stands on one spot with the weight on one leg' : 'Stays on one spot, shoulders loose'}, ${ENERGY[d.tone] ?? ENERGY.excited}. ${BODY[job.type]}${noEyes ? '' : ' The gaze is on the viewer most of the time, with one short look at the product.'} The pose is casual, a little off balance, as in a video nobody rehearsed.`
-      : 'The hand moves like the hand of someone who uses this every day: quick to arrive, then calm and sure. The wrist is relaxed, the fingers close softly around the product, and it gives small quick beats with the voice, as people do when they talk. The fingertips press the material and pale a little, the tendons move under the skin. Skin, knuckles and nails look natural.',
-    expression: !person ? '' : job.pro?.cues?.some((c) => c.includes('Face:')) ? `Each shot says what the face does in it; where a shot says nothing, the face talks on. ${ALIVE}` : noEyes ? 'The mouth never holds one shape while it talks: lips, teeth, tongue and jaw form every word, one corner of the mouth pulls a little higher than the other, and a quick smile passes between two phrases. The chin and the neck move with the words.' : `${multi ? 'Shot 1' : 'First'}: ${tone.face}. ${!onFace ? 'As shot 1 ends' : multi ? `Shot ${count}` : 'At the end'}: ${tone.end}. ${ALIVE}`,
+      ? `${FULL.has(job.type) ? 'Stands on one spot with the weight on one leg' : 'Stays on one spot, shoulders loose'}, ${ENERGY[d.tone] ?? ENERGY.excited}. ${BODY[job.type]}${noEyes ? '' : ' The eyes are on the viewer, with one short look at the product.'}`
+      : 'The hand of someone who uses this every day: relaxed, quick to arrive, then calm and sure. Skin, knuckles and nails look natural.',
+    expression: !person ? '' : job.pro?.cues?.some((c) => c.includes('Face:')) ? `Each shot says what the face does in it. ${ALIVE}` : noEyes ? 'Lips, teeth and jaw form every word, and a quick smile passes between two phrases.' : `${multi ? `Shot ${first}` : 'First'}: ${tone.face}. ${multi && (!onFace || first === last) ? `As shot ${first} ends` : multi ? `Shot ${last}` : 'At the end'}: ${tone.end}.${away} ${ALIVE}`,
     movement: worn(job) || job.type === 'clothing_tryon'
-      ? 'The product is worn the normal way and stays in full contact with the body. It follows the breath and small movements by a few millimetres, 3 mm at most, with its real weight, and comes back to rest. It keeps its exact size, shape and place on the body in every shot.'
-      : `The product moves only when a hand moves it, never more than 15 cm at a time, with its real weight. In the hand the fingers wrap its sides with 0 cm of gap and leave its front uncovered; on a surface it stands flat with a small contact shadow. It keeps its exact size and shape, and it is upright at the end of every shot.`,
+      ? 'The product is worn the normal way and follows the body with its real weight. It keeps its exact size, shape and place in every shot.'
+      : 'The product moves only when a hand moves it, with its real weight. Fingers hold its sides and leave its front uncovered; on a surface it stands flat. It keeps its exact size and shape.',
     beats,
     sound: shots.map((s) => s.sfx).join(', '),
     not_in_video: [],

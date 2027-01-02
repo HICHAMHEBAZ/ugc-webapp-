@@ -184,6 +184,7 @@ function thumbs(name) {
       name !== 'product' ? null : i === 0 ? el('span', { className: 'main-mark' }, 'Main photo')
         : el('button', { type: 'button', className: 'link', textContent: 'Make main', ariaLabel: `Make photo ${i + 1} the main one`, onclick: () => { photos.product.unshift(...photos.product.splice(i, 1)); thumbs(name); keepDraft(); $(`#f-${name}`).focus(); } }))));
   if (config && name === 'environment') showPicks();
+  if (name === 'product' && mode === 'confirm') readAhead();
   price();
 }
 for (const drop of document.querySelectorAll('.drop')) {
@@ -452,7 +453,23 @@ function toConfirm(draft) {
   // Open only when something must be written.
   $('#facts').open = !form.elements.name.value || (proMode && !form.elements.description.value);
   showMode('confirm');
+  readAhead();
 }
+// The product is read while the card is still being checked, so the ideas come sooner. Nothing waits for it and a failure is not shown.
+let aheadTimer = null, aheadSent = '';
+function readAhead() {
+  clearTimeout(aheadTimer);
+  aheadTimer = setTimeout(() => {
+    if (mode !== 'confirm' || sending || !photos.product.length) return;
+    const get = (k) => form.elements[k].value.trim();
+    const description = get('description'), product = { name: get('name'), fact: get('fact'), size: get('size'), price: get('price') };
+    const stamp = JSON.stringify([proMode, description || product, photos.product]);
+    if (stamp === aheadSent || !(description || product.name)) return;
+    aheadSent = stamp;
+    api('/api/ahead', { pro: proMode, description, product, photos: { product: photos.product } }).catch(() => { aheadSent = ''; });
+  }, 800);
+}
+for (const k of ['description', 'name', 'fact', 'size', 'price']) form.elements[k].addEventListener('change', readAhead);
 function showMode(next) {
   mode = next;
   if (next === 'confirm') { pickType(typeId); thumbs('product'); drawCardExtras(); }
@@ -908,14 +925,18 @@ function waitingScreen(j) {
     // The product on a phone screen of the shape that was chosen.
     const art = el('div', { className: `finder ${shapeClass(j.aspect)}`, ariaHidden: 'true' }, el('img', { src: `/media/${j.id}/${j.photos.product[0]}`, alt: '' }),
       el('span', { className: 'rec' }, kind === 'video' ? 'Filming' : 'Writing'));
-    waiting = el('div', { className: `wait ${kind}` }, art,
+    waiting = el('div', { className: 'wait' }, art,
       el('p', { className: 'now-step' }), el('ol', { className: 'progress' }, ...steps.map((s) => el('li', {}, el('span', {}, s)))),
-      el('p', { className: 'clock' }), el('p', { className: 'hint' }, kind === 'video' ? 'This can take a few minutes. You can leave this page open and come back.' : 'Usually under a minute. Nothing is filmed until you approve the price.'));
+      el('ul', { className: 'early' }), el('p', { className: 'clock' }), el('p', { className: 'hint' }, kind === 'video' ? 'This can take a few minutes. You can leave this page open and come back.' : 'Usually under a minute. Nothing is filmed until you approve the price.'));
     waiting.dataset.key = key;
   }
   [...$('.progress', waiting).children].forEach((li, i) => { li.className = i < at ? 'done' : i === at ? 'now' : ''; });
   $('.now-step', waiting).textContent = steps[at];
   $('.clock', waiting).textContent = clock(since(key));
+  // Each idea is shown as it comes: first what it is, then its words once they are checked.
+  const early = kind === 'angles' && !j.pro ? j.direct?.early ?? [] : [];
+  $('.early', waiting).replaceChildren(...early.map((c) => el('li', { className: c.ready ? 'ready' : '' }, el('strong', {}, c.title), c.line ? el('q', { dir: 'auto' }, c.line) : el('span', { dir: 'auto' }, c.idea),
+    c.ready ? null : el('small', {}, 'Checking the words…'))));
   return waiting;
 }
 setInterval(() => {

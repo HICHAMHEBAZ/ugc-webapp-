@@ -14,13 +14,8 @@ export const JOBS = {
   payoff: 'The ending that answers shot 1: a reaction, a choice or what happens next.',
 };
 const FIXED = [
-  'One shot holds one small action of one hand, begun and finished in its seconds: one main verb. Nothing else happens at the same time but talking.',
+  'One shot holds one small action of one hand, begun and finished in its seconds.',
   'The product keeps its shape, colours and front. Each shot is plainly nearer or further than the one before it.',
-];
-const BLANKS = [
-  'what is in the hand: the product, or the one item of the pack this shot is about',
-  'where it goes and how it is used: from the usage card, never from habit with other products',
-  'the action, the distance, what fills the picture, the small sound it makes and the mood: new for this product and this idea',
 ];
 
 /** The skeleton as the planner of the shots reads it. `views` are the usual distances of this way of filming. */
@@ -30,7 +25,7 @@ export function skeleton(job, count, views, written = []) {
     usageCard(job),
     `THE SKELETON. Fixed, never changed:\n${FIXED.map((f) => `- ${f}`).join('\n')}`,
     roles.slice(0, count).map((role, i) => `- Shot ${i + 1}, ${role}: ${JOBS[role]}${count === 2 && i ? ' With two shots this is the proof as well.' : ''} Usual distance: ${views[i]}`).join('\n'),
-    `Blank, filled by you:\n${BLANKS.map((b) => `- ${b}`).join('\n')}`,
+    'Blank, filled by you, new for this product and this idea: the action, the distance, what fills the picture, its small sound and the mood.',
     used ? `At least one shot shows the product in real use, ${AREAS[u.area][0].toLowerCase()}${AREAS[u.area].slice(1)}: holding it beside the face in every shot is not enough.${onBody(u.area) ? ' Show the act, never a result of it.' : ''}` : '',
     `The format: ${type.stays} ${SEEN[type.who]}`,
   ].filter(Boolean).join('\n\n');
@@ -125,10 +120,54 @@ export function sameFraming(a, b) {
 const ACTS = /\b(lifts?|raises?|brings?|holds?|twists?|opens?|unscrews?|pours?|sips?|drinks?|bites?|sprays?|taps?|turns?|sets|puts?|places?|nods?|presses|rubs?|spreads?|points?|picks?|takes?|slides?|shakes?|massages?|parts|smells?|zips?|squeezes?|dips?|wipes?|folds?|throws?|counts?)\b/gi;
 /** How many different things one shot asks for. */
 export const actsIn = (action) => new Set((String(action ?? '').toLowerCase().match(ACTS) ?? []).map((w) => w.replace(/(es|s)$/, ''))).size;
+// A close view of the hair, the neck or a wrist has no face in it either.
+const PART = '(?:hands?|fingers?|fingertips?|scalp|parting|roots?|hair|strands?|neck|wrists?|forearms?|nails?|product|bottle|pack|jar|tube)';
+const FILLED = new RegExp(`\\b${PART}\\b[^.;]{0,60}\\bfills?\\b[^.;]{0,25}\\b(?:picture|frame)\\b|\\b(?:close|tight|macro)\\b[^.;]{0,30}\\b${PART}\\b`, 'i');
 /** A close shot of the product or the hands: no face is in it, so none is directed. */
-export const faceless = (framing) => /\bonly the (product|fingers?|hands?|item|bottle|pack|box|jar|tube)\b|\b(close|tight|macro)\b[^.,;]{0,30}\b(product|fingers?|hands?|bottle|pack|box|jar|tube|label)\b/i.test(framing ?? '') && !/\b(face|selfie|chest|mouth|eyes|cheek|chin|lips|shoulders?)\b/i.test(framing);
+export const faceless = (framing) => FILLED.test(framing ?? '') && !/\b(face|head|selfie|chest|mouth|eyes|cheek|chin|lips|forehead|shoulders?|person)\b/i.test(framing) || /\bonly the (product|fingers?|hands?|item|bottle|pack|box|jar|tube)\b|\b(close|tight|macro)\b[^.,;]{0,30}\b(product|fingers?|hands?|bottle|pack|box|jar|tube|label)\b/i.test(framing ?? '') && !/\b(face|selfie|chest|mouth|eyes|cheek|chin|lips|shoulders?)\b/i.test(framing);
 /** Words on the picture. A phone or a machine has a screen of its own, so "screen" alone is allowed. */
 export const ON_SCREEN = /\b(on[- ]screen (text|words?|caption|title|label|message|line)|(text|words?|title|name|price)\b[^.;]{0,20}\bon[- ]screen|captions?|subtitles?|overlays?|end[- ]?cards?|stickers?|(text|words) (appears?|reads?|pops? up))\b/i;
+
+// ---------- a number that is said is the number that is seen ----------
+const NUMBERS = [['one', 'une?', 'a single'], ['two', 'deux'], ['three', 'trois']];
+const numberOf = (w) => Number(w) || NUMBERS.findIndex((set) => new RegExp(`^(?:${set.join('|')})$`, 'i').test(w)) + 1;
+const NUM = `(\\d+|${NUMBERS.flat().join('|')})`, TIMES = ['once', 'twice', 'three times'], WORD = ['one', 'two', 'three'];
+// [as it is said, as a shot names it, as a shot does it]
+const COUNTED = [
+  ['(?:sprays?|spritz(?:es)?|pschitts?)', 'spray|spritz', 'spray(?:s|ing)?|spritz(?:es|ing)?'],
+  ['(?:drops?|gouttes?)', 'drop|droplet', ''],
+  ['(?:pumps?|pressions?)', 'pump', 'pumps?|pumping'],
+  ['(?:taps?)', 'tap', 'taps?|tapping'],
+];
+// A spray bottle and a pump head are things, not actions.
+const PART_OF = '(?!\\s+(?:bottle|can|cap|head|nozzle|top|dispenser)\\b)';
+const ARABIC_COUNT = [[/بخ(?:ة|ات|تين)|بخّ/, 0], [/قطر(?:ة|ات|تين)|نقط(?:ة|تين)?/, 1]];
+/** How often the words say the thing is done, or 0 when they do not say, or give a range. */
+function saidCount(line, kind) {
+  const words = String(line ?? ''), m = new RegExp(`${NUM}(?:\\s*(-|–|or|to|ou|à)\\s*${NUM})?\\s+(?:\\p{L}+\\s+)?${COUNTED[kind][0]}(?!\\p{L})`, 'iu').exec(words);
+  if (m) return m[2] ? 0 : numberOf(m[1]);
+  const arabic = ARABIC_COUNT.find(([re, k]) => k === kind && re.test(words));
+  return arabic && /(?:بخ|قطر|نقط)تين|جوج|زوج/.test(words) ? 2 : 0;
+}
+/** The shots with the number the words give: "two sprays" is not filmed as one. Other shots are left as they are. */
+export function agree(line, shots) {
+  const out = shots.map((s) => ({ ...s }));
+  COUNTED.forEach(([, noun, verb], kind) => {
+    const n = saidCount(line, kind);
+    if (!n || n > 3) return;
+    const named = new RegExp(`\\b${NUM}((?:\\s+[a-z]+)?\\s+)(${noun})(e?s)?\\b${PART_OF}`, 'i');
+    const done = verb ? new RegExp(`\\b((?:${verb})\\b${PART_OF}[^.;]*?)\\b(once|twice|(?:two|three|\\d) times)\\b`, 'i') : null;
+    const seen = out.map(({ action }) => {
+      const a = named.exec(action ?? ''), b = done?.exec(action ?? '');
+      return a ? numberOf(a[1]) : b ? { once: 1, twice: 2 }[b[2].toLowerCase()] ?? numberOf(b[2].split(' ')[0]) : 0;
+    });
+    const total = seen.reduce((a, b) => a + b, 0), at = seen.findIndex(Boolean);
+    if (!total || total === n || seen.includes(n)) return;
+    const s = out[at];
+    s.action = named.test(s.action) ? s.action.replace(named, (_, num, gap, what) => `${/^\p{Lu}/u.test(num) ? WORD[n - 1].replace(/^./, (c) => c.toUpperCase()) : WORD[n - 1]}${gap}${what}${n > 1 ? 's' : ''}`) : s.action.replace(done, (_, before) => `${before}${TIMES[n - 1]}`);
+  });
+  return out;
+}
 
 /** What makes a plan weaker without being wrong: told to its planner once more, never a reason to hold it back. */
 export function shotNotes(shots) {

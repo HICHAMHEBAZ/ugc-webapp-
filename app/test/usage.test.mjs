@@ -5,7 +5,7 @@ import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
 import { cleanUsage, usageCard, wrongPlace, thing, AREAS, WRONG } from '../lib/usage.mjs';
-import { skeleton, faceless, plain, shotNotes } from '../lib/skeleton.mjs';
+import { skeleton, faceless, plain, shotNotes, agree } from '../lib/skeleton.mjs';
 import { cleanBrief, briefProblems, applyBrief } from '../lib/pro.mjs';
 import { filmPlan } from '../lib/filming.mjs';
 import { tempDir } from './support/tmp.mjs';
@@ -113,13 +113,13 @@ function studioWith({ agents = {}, jev = null, media = demoMedia } = {}) {
 const order = (o = {}) => ({ type: 'beauty_apply', seconds: 10, description: 'A hair oil for the scalp.', product: { name: 'Hair oil', language: 'English' }, photos: { product: [png] }, ...o });
 const shotsWith = (action) => async () => ({ ambient: '', shots: beats(action).map(({ framing, action: a, sfx }) => ({ framing, action: a, sfx })) });
 
-test('Quick: a planner that puts hair oil on a hand is told, and after three tries the plain shots are filmed', async () => {
+test('Quick: a planner that puts hair oil on a hand is told, and after one rewrite the plain shots are filmed', async () => {
   const told = [];
   const studio = studioWith({ agents: { scenes: async (x) => { told.push(x.problems); return shotsWith(WRONG_SHOT)(); } } });
   const job = studio.create(order({ angles: true }));
   await studio.run(job.id);
   await studio.pick(job.id, { angles: [0], seconds: 10 }).done;
-  assert.equal(told.length, 3);
+  assert.equal(told.length, 2);
   assert.ok(told[1].some((p) => p.startsWith(WRONG)));
   assert.equal(job.script.status, 'ready');
   assert.doesNotMatch(job.script.prompt, /back of the left hand/);
@@ -175,4 +175,33 @@ test('a person corrects the card: it is kept as stated, and an untouched one sta
   await studio.setFacts(job.id, { name: 'Beard oil', usage: { ...usage, area: 'face', act: 'dabs one drop on the cheek' } }).done;
   assert.deepEqual([job.product.usage.area, job.product.usage.stated], ['face', true]);
   assert.match(job.script.prompt, /dabs one drop on the cheek/);
+});
+
+test('the number that is said is the number that is filmed', () => {
+  const act = (line, ...actions) => agree(line, actions.map((action) => ({ action }))).map((s) => s.action);
+  assert.deepEqual(act('Two sprays and I am out the door.', 'Lifts the bottle', 'The right hand sprays the neck once.'), ['Lifts the bottle', 'The right hand sprays the neck twice.']);
+  assert.deepEqual(act('Three drops is all you take', 'One drop falls on the scalp.'), ['Three drops falls on the scalp.']);
+  assert.deepEqual(act('deux gouttes le soir', 'Presses one small drop onto the cheek'), ['Presses two small drops onto the cheek']);
+  assert.deepEqual(act('غير قطرتين ديال الزيت', 'one drop on the parting'), ['two drops on the parting']);
+  // Nothing to correct: a range, no number, the right number, the right total, or another thing counted.
+  for (const [line, ...shots] of [['Two or three drops', 'one drop lands'], ['A few drops', 'one drop lands'], ['Two sprays', 'sprays the neck twice'], ['Two sprays', 'sprays the neck once', 'sprays the wrist once'], ['Two sprays', 'The right hand lifts the spray bottle once'], ['This one is for two people', 'sprays once'], ['Ten drops', 'one drop lands']]) assert.deepEqual(act(line, ...shots), shots, line);
+});
+
+test('the plan of a video follows the words, and a shot without a face is given no expression', () => {
+  const job = jobOf('Hair oil', { area: 'hair', act: 'presses one drop onto the parting' }, { seconds: 6, line: { line: 'Two drops, right at the roots.' } });
+  const shots = [{ framing: 'Head and chest, 60 cm away', action: 'Lifts the bottle', sfx: 'sleeve' }, { framing: 'From 20 cm, the parting and the fingertips fill the picture', action: 'Presses one drop onto the parting', sfx: 'a tap' }];
+  const plan = filmPlan(job, { shots });
+  assert.match(plan.beats.join(' '), /two drops onto the parting/i);
+  assert.doesNotMatch(plan.expression, /Shot 2/);
+  assert.match(plan.expression, /Shot 1: .* As shot 1 ends: /);
+  for (const f of ['Selfie, the fingertips at the hair', 'The face fills the picture, a hand beside it', 'Head and shoulders, the hair in view']) assert.ok(!faceless(f), f);
+});
+
+test('the reviewer of the Quick shots reads the words said over them', async () => {
+  let seen = '';
+  const studio = studioWith({ agents: { scenes: shotsWith("The fingertips massage a drop into the scalp") }, jev: { review: async (text, ask) => { if (ask.clash) seen = text; return []; } } });
+  const job = studio.create(order({ angles: true, direction: "calm evening" }));
+  await studio.run(job.id);
+  await studio.pick(job.id, { angles: [0], seconds: 10 }).done;
+  assert.match(seen, /Words said over them, in order: "\S/);
 });

@@ -104,7 +104,7 @@ test('every type says its tempo, voice, face, body, breaths, feeling, loudness, 
     assert.match(line('VOICE'), new RegExp(`${core.wordCount(said)} words in .* seconds.*Accent:.*phone's own microphone`), at);
     assert.match(line('AMBIENT'), /(lived-in room|open air), \p{L}+.*never dead silence, quieter than the voice/u, at);
     if (core.isMultiShot(job.seconds)) assert.match(line('SFX'), new RegExp(Array.from({ length: core.shotCount(job.seconds) }, (_, i) => `Shot ${i + 1}: .+`).join(' ')), at);
-    if (who === 'person') { assert.match(line('FACE AND EXPRESSION'), /Lips?.*teeth/i, at); assert.ok(line('BEHAVIOUR').length > 350, at); }
+    if (who === 'person') { assert.match(line('FACE AND EXPRESSION'), /Lips?.*teeth/i, at); assert.ok(line('BEHAVIOUR').length > 120, at); }
     assert.deepEqual(core.unreal(job, prompt), [], at);
     // Each part is guarded: without it the script cannot be paid for.
     for (const name of ['AMBIENT', 'SFX', 'BREATHS', 'FEELING', 'LOUDNESS', 'PRODUCT MOVEMENT', ...(who === 'none' ? [] : ['BEHAVIOUR']), ...(who === 'person' ? ['FACE AND EXPRESSION'] : [])]) {
