@@ -15,7 +15,7 @@ import { rmSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as core from '../lib/core.mjs';
 import { TYPES } from '../lib/types.mjs';
-import { presetsFor } from '../lib/presets.mjs';
+import { plain } from '../lib/skeleton.mjs';
 import { openrouter } from '../lib/media.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
@@ -271,7 +271,7 @@ test('no agent is given a tool', async () => {
 // Bug found in the first browser run: two types read a default that did not exist.
 test('no video type skeleton has a hole in it', async () => {
   for (const [id, t] of Object.entries(TYPES)) {
-    for (const [, , beat] of t.shots(t.defaults)) assert.doesNotMatch(beat, /undefined|null|NaN|\[object/, id);
+    for (const n of [1, 2, 3, 5]) for (const [beat] of plain({ type: id, product: {} }, n)) assert.doesNotMatch(beat, /undefined|null|NaN|\[object/, id);
     for (const k of ['camera', 'setting', 'sfx']) assert.ok(t.defaults[k], `${id} lacks ${k}`);
   }
 });
@@ -529,15 +529,13 @@ test('the chosen shape reaches the script, the approval and the video request', 
   clean();
 });
 
-test('another filming style is a different pattern, a new script, and no video', async () => {
+test('another way is another opening, a new script, and no video', async () => {
   const { studio, sent, clean } = setup();
   const job = studio.create(brief);
   await studio.run(job.id);
-  const seen = [job.direct.pattern];
-  for (let i = 0; i < 3; i++) { await studio.restyle(job.id).done; seen.push(job.direct.pattern); assert.equal(job.script.status, 'ready'); }
-  const ways = presetsFor(job).length;
-  assert.ok(ways >= 2);
-  assert.equal(new Set(seen).size, Math.min(4, ways), 'every way is shown before one comes back');
+  const seen = [job.script.prompt];
+  for (let i = 0; i < 3; i++) { await studio.restyle(job.id).done; seen.push(job.script.prompt); assert.equal(job.script.status, 'ready'); }
+  assert.equal(job.direct.way, 3);
   for (let i = 1; i < seen.length; i++) assert.notEqual(seen[i], seen[i - 1]);
   assert.equal(sent.length, 0);
   clean();

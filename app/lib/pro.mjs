@@ -1,17 +1,20 @@
 // The Pro brief: a strategist sets one main idea, then the words and the shots are written side by side from it, and each
 // is read by its own reviewer. Only a part with a fault is written again, by the worker that wrote it.
 // Code here only orders the workers and cleans what they say; nothing in this file can spend money.
-import { shotCount, shotsFor, riskyWords, ownWords, isCare, spokenLimit, wordCount, FILM, ABSENT_IN_SHOT } from './core.mjs';
+import { fit, inventedIn, shotCount, shotsFor, riskyWords, ownWords, isCare, spokenLimit, wordCount, FILM, ABSENT_IN_SHOT } from './core.mjs';
 import { CHOICES, cleanChoices, refuseNote, showsChild } from './persona.mjs';
 import { PLACES } from './places.mjs';
-import { TONES, presetsFor, isSelfie } from './presets.mjs';
+import { TONES, isSelfie, framings } from './filming.mjs';
+import { shotNotes, sameFraming, faceless, ON_SCREEN } from './skeleton.mjs';
+import { wrongShots, WRONG } from './usage.mjs';
 import { TYPES } from './types.mjs';
 import { text } from './input.mjs';
 import { shapeOf, rolesFor, goalProblems, ideaOfBrief } from './story.mjs';
 
-const BEAT = { job: 160, says: 300, reply: 120, feel: 120, why: 240, face: 160, framing: 240, action: 240, sfx: 100, because: 200, therefore: 200, silent: 200 };
+const BEAT = { job: 160, says: 300, reply: 120, feel: 120, why: 240, face: 160, framing: 320, action: 320, sfx: 100, because: 200, therefore: 200, silent: 240 };
 const CAST = ['sex', 'age', 'head', 'outfit'];
-const fields = (from, limits) => Object.fromEntries(Object.entries(limits).map(([k, max]) => [k, text(from?.[k], max)]));
+// Cut at a whole word: an action cut in the middle of one reached a real script.
+const fields = (from, limits) => Object.fromEntries(Object.entries(limits).map(([k, max]) => [k, fit(text(from?.[k], max * 4), max)]));
 
 const yes = (v) => v === true || v === 'yes';
 const VOICES = ['none', 'off', 'seen'];
@@ -81,9 +84,6 @@ export const lineOf = (brief) => brief.beats.map((b) => b.says).filter(Boolean).
 /** Everything heard, both voices, in the order it is said: in a shot the second voice speaks first. */
 export const heardIn = (brief) => brief.beats.flatMap((b) => [b.reply, b.says]).filter(Boolean).join(' ');
 
-// Words on the picture. A phone or a machine has a screen of its own, so "screen" alone is allowed.
-const ON_SCREEN = /\b(on[- ]screen (text|words?|caption|title|label|message|line)|captions?|subtitles?|overlays?|end[- ]?cards?|stickers?|(text|words) (appears?|reads?|pops? up))\b/i;
-
 // A type without a face, or without anyone, is not left for its shots to break.
 const OUTSIDE = {
   hands: [/\b((her|his|their) (face|mouth|cheek|eyes|lips|head)|smil(es?|ing)|nods?|(woman|man|person)(?!['’]s\s+(\w+\s+)?(hands?|fingers?|fingertips?|thumbs?)))\b/i, 'This format shows hands only: no face and no person in the picture.'],
@@ -101,13 +101,17 @@ export function briefProblems(job, brief) {
   }
   const every = [...directions, brief.idea, brief.cast.person_note, brief.cast.place_note, ...brief.beats.flatMap((b) => [b.says, b.reply])];
   for (const words of every) if (refuseNote(words)) out.push(refuseNote(words));
-  if (brief.beats.some((b) => [b.framing, b.action].some((w) => ON_SCREEN.test(w)))) out.push('The video has no captions or text on screen: show it with the product or a gesture.');
+  if (brief.beats.some((b) => [b.framing, b.action, b.sfx, b.face, b.silent].some((w) => ON_SCREEN.test(w)))) out.push('The video has no captions or text on screen: show it with the product or a gesture.');
   // The finished script is refused for these, after the pictures are paid: they are refused here, where the writers can still fix them.
   for (const words of directions) {
     const film = String(words ?? '').match(FILM)?.[0];
     if (film) out.push(`Remove "${film}": the look is a plain phone video.`);
     if (ABSENT_IN_SHOT.test(words ?? '')) out.push('Say what is in the picture, not what is missing from it.');
   }
+  // Said here, before the pictures are paid for: the script check would refuse it after.
+  const invented = inventedIn(job, brief.beats.map((b) => `${b.framing}. ${b.action}. ${b.sfx}`).join(' '));
+  if (invented) out.push(`Shots: "${invented}" is not in your description.`);
+  out.push(...wrongShots(job, brief.beats.map((b) => `${b.action}. ${b.silent}`)));
   const [outside, why] = OUTSIDE[TYPES[job.type].who] ?? [];
   if (outside && brief.beats.some((b) => [b.framing, b.action].some((w) => outside.test(w)))) out.push(why);
   if ([brief.cast.person_note, companion.age, ...directions].some((w) => showsChild(w))) out.push('Only adults may be in the video.');
@@ -124,23 +128,17 @@ export function briefProblems(job, brief) {
 }
 
 const ARABIC = /[\u0600-\u06FF]/;
-const apart = (w) => new Set(String(w).toLowerCase().match(/[a-z]{3,}|\d+/g) ?? []);
-/** Two framings that say the same thing in nearly the same words: their cut is not seen. */
-export function sameFraming(a, b) {
-  const x = apart(a), y = apart(b), both = [...x].filter((w) => y.has(w)).length;
-  return x.size > 0 && y.size > 0 && both / (x.size + y.size - both) > 0.7;
-}
 /** What makes a video weaker without being wrong: told to the planner of the shots, never a reason to hold the brief back. */
 export function craftNotes(job, brief) {
-  const out = [], selfie = isSelfie({ ...job, pro: { ...job.pro, story: { voice: brief.cast.companion.voice } } });
+  const out = shotNotes(brief.beats), selfie = isSelfie({ ...job, pro: { ...job.pro, story: { voice: brief.cast.companion.voice } } });
   brief.beats.forEach((b, i) => {
     if ([b.feel, b.face, b.framing, b.action, b.sfx].some((w) => ARABIC.test(w))) out.push(`Shot ${i + 1}: write feel, face, framing, action and sfx in English. Only the spoken words are in the product's language.`);
-    if (i && b.framing && sameFraming(b.framing, brief.beats[i - 1].framing)) out.push(`Shot ${i + 1} is framed like shot ${i}: choose a plainly nearer or further distance, or the cut is not seen.`);
     if (selfie && /\b(both|two|left) hands?\b/i.test(b.action)) out.push(`Shot ${i + 1}: the left hand holds the phone. Only the right hand can act.`);
   });
   return out;
 }
 
+const isUse = (p) => p.startsWith(WRONG);
 /** What each reviewer reads: the part its worker wrote, and for the shots also the words they must agree with. */
 const WORK = {
   strategy: (b) => ({ purpose: b.purpose, idea: b.idea, takeaway: b.takeaway, proof: b.proof_beat }),
@@ -163,8 +161,11 @@ export async function writeBrief({ agents, job, images, lessons = [], check, rev
   let strategy = await ask('strategy');
   // A wrong main idea would be wrong in everything after it, so it is read before anyone builds on it.
   const shape = (s) => cleanBrief(s, job, n);
-  const wrong = [...(angleProblem(job, { idea: strategy.idea }) ? [angleProblem(job, { idea: strategy.idea })] : []), ...goalProblems({ ...shape(strategy), beats: [] }), ...await look('strategy', shape(strategy))];
+  const onScreen = (b) => [b.proof_beat, b.hook?.picture].some((w) => ON_SCREEN.test(w ?? ''));
+  const wrong = [...(onScreen(strategy) ? ['The video has no captions or text on screen: show the proof with the product itself.'] : []), ...(angleProblem(job, { idea: strategy.idea }) ? [angleProblem(job, { idea: strategy.idea })] : []), ...goalProblems({ ...shape(strategy), beats: [] }), ...await look('strategy', shape(strategy))];
   if (wrong.length) strategy = await ask('strategy', strategy, wrong).catch(() => strategy);
+  // Asked twice for words on the picture: the planner of the shots then finds the proof itself.
+  if (onScreen(strategy)) strategy = { ...strategy, proof_beat: '', hook: { ...strategy.hook, picture: '' } };
   const cast = strategy.cast;
 
   let [script, shots] = await Promise.all([ask('script', strategy), ask('shots', strategy)]);
@@ -192,9 +193,12 @@ export async function writeBrief({ agents, job, images, lessons = [], check, rev
     const advice = pass ? { script: [], shots: [] } : notes;
     if (pass === 2 || (!problems.length && !advice.script.length && !advice.shots.length)) break;
     // The words are judged alone only when nothing else is wrong, so then only their writer is asked.
-    const both = briefProblems(job, brief).length ? problems : [];
-    [script, shots] = await Promise.all([again('script', script, [...problems, ...advice.script]), again('shots', shots, [...both, ...advice.shots])]);
+    const both = briefProblems(job, brief).length ? problems : problems.filter(isUse);
+    [script, shots] = await Promise.all([again('script', script, [...problems.filter((p) => !isUse(p)), ...advice.script]), again('shots', shots, [...both, ...advice.shots])]);
   }
+  // Two shots framed alike look like one: the second takes the usual distance of its place.
+  const usual = framings({ ...job, pro: { ...job.pro, story: { voice: brief.cast.companion.voice } } }, n);
+  brief.beats.forEach((b, i) => { if (i && (!b.framing || sameFraming(b.framing, brief.beats[i - 1].framing)) && !sameFraming(usual[i], brief.beats[i - 1].framing)) b.framing = usual[i]; });
   // A direction left in Arabic would be read as something to say.
   for (const b of brief.beats) for (const k of ['feel', 'face']) if (ARABIC.test(b[k])) b[k] = '';
   const left = [...notes.script.map((x) => `Words: ${x}`), ...notes.shots.map((x) => (x.startsWith('Shot ') ? x : `Pictures: ${x}`))];
@@ -203,24 +207,25 @@ export async function writeBrief({ agents, job, images, lessons = [], check, rev
 
 /** An approved brief becomes the direction, the shots and the per-shot cues the rest of the studio already reads. */
 export function applyBrief(job, brief, spokenAs) {
-  const pattern = presetsFor(job)[0].id, cast = brief.cast;
+  const cast = brief.cast;
   // What the professional chose on the form wins over the caster.
   job.choices = { ...Object.fromEntries(CAST.filter((k) => cast[k]).map((k) => [k, cast[k]])), ...job.pro.chosen };
   job.notes.character = job.pro.note || cast.person_note;
   const place = job.place || !cast.place || cast.place === 'other' ? null : cast.place;
   job.direct = {
-    status: 'ready', idea: brief.idea, insight: brief.insight, tone: brief.tone, pattern, patternBy: 'the director', ideaBy: 'you',
-    concepts: [], tried: [pattern], ambience: brief.ambient, place,
+    status: 'ready', idea: brief.idea, insight: brief.insight, tone: brief.tone, way: 0, ideaBy: 'you',
+    concepts: [], ambience: brief.ambient, place,
     setting: job.place ? CHOICES.place[job.place] : place ? PLACES[place].label : cast.place_note,
-    wishChangesShots: false, unresolved: brief.unresolved,
+    unresolved: brief.unresolved,
   };
   job.scenes = { changed: true, ambient: brief.ambient, shots: brief.beats.map(({ framing, action, sfx }) => ({ framing, action, sfx })) };
   job.pro.brief = brief;
   job.pro.split = brief.beats.map((b) => spokenAs(job, b.says).split(/\s+/).filter(Boolean).length);
   const { companion, second_place } = cast;
   const clean = (v) => v.replace(/["{}\[\]]/g, '').replace(/[.\s]+$/, '');
-  job.pro.cues = brief.beats.map(({ face, feel, reply }) => {
-    const notes = [face && TYPES[job.type].who === 'person' ? `Face: ${clean(face)}.` : '', feel ? `Voice: ${clean(feel)}.` : ''];
+  job.pro.cues = brief.beats.map(({ face, feel, reply, framing }) => {
+    // A close shot of the product has no face in it to direct.
+    const notes = [face && !faceless(framing) && TYPES[job.type].who === 'person' ? `Face: ${clean(face)}.` : '', feel ? `Voice: ${clean(feel)}.` : ''];
     // Quoted like the main words, so every check that reads what is said reads this too.
     if (reply) notes.push(`First the second voice, ${companion.voice === 'seen' ? 'the other person in the picture' : 'from behind the phone'}, Says: "${spokenAs(job, reply)}"`);
     return notes.filter(Boolean).join(' ');

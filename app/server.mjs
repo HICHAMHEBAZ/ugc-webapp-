@@ -16,7 +16,7 @@ import { createAccess, hostedKeys } from './lib/access.mjs';
 import { randomBytes } from 'node:crypto';
 import { TYPES } from './lib/types.mjs';
 import { newPerson, CHOICES } from './lib/persona.mjs';
-import { PRESET_TITLES } from './lib/presets.mjs';
+import { AREAS } from './lib/usage.mjs';
 import { MEDIA_PATH, SECONDS, LENGTHS, shotCount, spokenMin, spokenLimit, ASPECTS, RESOLUTION, videoPrice, sheetPrice, parseCap, SILENCE, TAIL, PACES } from './lib/core.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -48,7 +48,7 @@ const NOT_FOUND = `<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 export function createApp({ studio, need = async () => {}, demo, preset = false, access = null, contact = '', hosted = false, log = () => {} }) {
   const config = {
     demo, preset, choices: CHOICES, seconds: SECONDS, aspects: ASPECTS, resolution: RESOLUTION,
-    styles: PRESET_TITLES,
+    areas: AREAS,
     lengths: LENGTHS.map(({ arc, ...l }) => ({ ...l, shots: shotCount(l.seconds), least: spokenMin(l.seconds), most: spokenLimit(l.seconds), words: Object.fromEntries(Object.keys(PACES).map((p) => [p, { least: spokenMin(l.seconds, p), most: spokenLimit(l.seconds, p) }])) })),
     paces: Object.entries(PACES).map(([id, p]) => ({ id, label: p.label })),
     prices: { video: Array.from({ length: SECONDS.max + 1 }, (_, s) => videoPrice(s)), sheet: [0, 1, 2, 3].map(sheetPrice) },

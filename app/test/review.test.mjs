@@ -10,7 +10,7 @@ import { tempDir } from './support/tmp.mjs';
 const photo = `data:image/png;base64,${Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64')}`;
 const LINE = 'This clay cup keeps your fingers cool while the tea stays warm, so pour it hot and sit down with me for a minute now';
 const BETTER = 'Why does this clay cup never burn your fingers? The wall is thick, so pour the tea hot and come sit here with me now';
-const option = { angle: 'moment', idea: 'Hot tea, cool fingers', goal: 'Pick it up tomorrow', shows: 'lifts the cup', line: LINE, tone: 'excited', preset: 'talk-bring-up' };
+const option = { angle: 'moment', idea: 'Hot tea, cool fingers', goal: 'Pick it up tomorrow', shows: 'lifts the cup', line: LINE, tone: 'excited' };
 function make({ agents = {}, jev = {}, order = {} } = {}) {
   const jevs = { pickKind: async () => ({ type: 'talking_creator', care: false }), pickType: async () => null, pickLine: async () => null, guard: async () => [], ...jev };
   const studio = createStudio({ dir: tempDir('ugc-review-'), jev: jevs, media: demoMedia, pollMs: 1, maxPolls: 3, cap: 100,
@@ -22,13 +22,14 @@ function make({ agents = {}, jev = {}, order = {} } = {}) {
 test('words that leave the main idea go back once with the reason, and the angle keeps its goal', async () => {
   const told = [], read = [];
   const { studio, job } = make({
-    jev: { review: async (state) => { read.push(state); return ['The words would fit any other product.']; } },
+    jev: { review: async (state) => { read.push(state); if (!/The work to review/.test(state)) return []; return ['The words would fit any other product.']; } },
     agents: { lines: async (x) => { told.push(x); return { options: [{ line: BETTER, tone: 'excited' }] }; } },
   });
   await studio.run(job.id);
   assert.equal(told.length, 1);
   assert.match(told[0].problems.join(' '), /would fit any other product/);
   assert.equal(told[0].job.direct.goal, option.goal);
+  assert.match(read[0], /USAGE CARD/);
   assert.match(read[0], /Idea: Hot tea, cool fingers\nThe viewer should: Pick it up tomorrow/);
   const [c] = job.direct.concepts;
   assert.deepEqual([c.line, c.goal, c.shows, c.problems], [BETTER, option.goal, option.shows, []]);
@@ -43,17 +44,15 @@ test('a reviewer never holds a line back: when the second try fails, or it does 
   }
 });
 
-test('the ideas do not wait for the product to be read, and what the reading finds still arrives', async () => {
+test('the product is read before the first idea, so no idea is built on a guess of how it is used', async () => {
   const order = [];
-  let finish;
   const { studio, job } = make({ agents: {
-    brief: () => new Promise((r) => { finish = () => { order.push('read'); r({ parts: 'one cup', care: true, fact: 'cool fingers', photo_problem: 'A hand covers it' }); }; }),
-    direct: async () => { order.push('ideas'); setTimeout(finish, 5); return { photo_shows_product: true, options: [option] }; },
+    brief: async () => { await new Promise((r) => setTimeout(r, 5)); order.push('read'); return { parts: 'one cup', care: true, fact: 'cool fingers', photo_problem: 'A hand covers it', usage: { area: 'mouth', how: 'Sip tea from it.', act: 'lifts it for one sip', never: '', items: [], stated: false } }; },
+    direct: async (x) => { order.push(`ideas ${x.job.product.usage.area}`); return { photo_shows_product: true, options: [option] }; },
   } });
   await studio.run(job.id);
-  assert.deepEqual(order, ['ideas', 'read']);
+  assert.deepEqual(order, ['read', 'ideas mouth']);
   assert.deepEqual([job.product.parts, job.product.fact], ['one cup', 'cool fingers']);
-  // The ideas were written under this flag, so a later reading does not turn it round.
   assert.equal(job.product.care, false);
   assert.ok(job.direct.unresolved.includes('Product photo: A hand covers it'));
 });
@@ -79,8 +78,8 @@ test('a Pro brief waits for the reading, so its words are in the language of the
   } });
   await studio.run(job.id);
   await studio.replan(job.id, { angle: 0 }).done;
-  assert.deepEqual(seen[0], ['angles', '']);
-  assert.ok(seen.slice(1).length >= 3 && seen.slice(1).every(([, l]) => l === 'French'), JSON.stringify(seen));
+  assert.equal(seen[0][0], 'angles');
+  assert.ok(seen.length >= 4 && seen.every(([, l]) => l === 'French'), JSON.stringify(seen));
 });
 
 test('a reading that fails without a language stops the brief and can be tried again', async () => {

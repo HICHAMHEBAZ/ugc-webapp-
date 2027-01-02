@@ -56,7 +56,9 @@ The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they
 | `lib/core.mjs` | rules: prices, spend ledger, video states, prompt assembly |
 | `lib/types.mjs` | the video types |
 | `lib/agents.mjs` | the writing agents (Muse Spark and DeepSeek) and their briefs |
-| `lib/presets.mjs` | 34 ready-made ways to film, by video type, and 5 ways to say the line; the director picks one of each |
+| `lib/usage.mjs` | the usage card: where a product goes, how it is used, the items of a pack; every worker follows it and the wrong-use check reads it |
+| `lib/skeleton.mjs` | what each shot is for, its limits and its blanks; the shots are written fresh for every product |
+| `lib/filming.mjs` | the distances, the camera, the face and the body, and 5 ways to say the line |
 | `lib/places.mjs` | the ready-made places: what is in them, their picture prompt and their measured layout |
 | `lib/link.mjs` | reading a product page safely (no private addresses, size and time limits) |
 | `lib/intake.mjs`, `lib/input.mjs` | turning what the shop dropped into one draft, and checking what it sent |

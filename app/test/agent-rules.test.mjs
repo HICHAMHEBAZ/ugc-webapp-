@@ -9,7 +9,8 @@ import { newPerson } from '../lib/persona.mjs';
 import { createAgents, demoAgents, calmFrame } from '../lib/agents.mjs';
 import { createJev } from '../lib/jev.mjs';
 import { demoMedia } from '../lib/media.mjs';
-import { TONES, presetsFor } from '../lib/presets.mjs';
+import { TONES } from '../lib/filming.mjs';
+import { plain } from '../lib/skeleton.mjs';
 import { PLACES } from '../lib/places.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { tempDir } from './support/tmp.mjs';
@@ -50,18 +51,18 @@ test('the video prompt is written by code: no model call, and the same choices g
   }));
 });
 
-test('the director chooses from lists: every tone, preset and place it may name exists', async () => {
+test('the director chooses from lists: every tone and place it may name exists', async () => {
   await fc.assert(fc.asyncProperty(fc.constantFrom(...Object.keys(TYPES)), async (type) => {
     const job = jobOf({ type }), { schema } = await sent((a) => a.direct({ job, images: [] })), option = schema.properties.options.items.properties;
-    assert.deepEqual(option.preset.enum, presetsFor(job).map((p) => p.id));
+    assert.equal(option.preset, undefined, 'there is no ready-made shot to pick');
     assert.deepEqual(option.tone.enum, Object.keys(TONES));
     assert.deepEqual(schema.properties.place.enum, [...Object.keys(PLACES), 'other']);
   }));
 });
 
 test('no format beat asks a person for what the calm frame forbids', async () => {
-  await fc.assert(fc.property(fc.constantFrom(...Object.keys(TYPES)), fc.boolean(), (type, cuts) => {
-    const beats = TYPES[type].shots({ ...TYPES[type].defaults, cuts }).map((s) => s[2]).join(' ');
+  await fc.assert(fc.property(fc.constantFrom(...Object.keys(TYPES)), fc.constantFrom(1, 2, 3, 5), fc.nat(3), (type, n, way) => {
+    const beats = plain(jobOf({ type }), n, way).map(([a]) => a).join(' ');
     assert.doesNotMatch(beats, /\b(walk\w*|mid-step|steps? \d|two steps|leans?|half turn|turns? around)\b/i, type);
   }));
 });
@@ -174,7 +175,7 @@ test('code never names what is absent when it describes the cast, and keeps the 
 
 test('a refused idea is taught to the strategist only, and nobody waits for it', async () => {
   const taught = [];
-  const idea = (text) => ({ idea: text, line: GOOD, tone: 'excited', preset: 'talk-bring-up' });
+  const idea = (text) => ({ idea: text, line: GOOD, tone: 'excited' });
   const studio = studioWith({ agents: {
     direct: async () => ({ photo_shows_product: true, insight: 'x', options: [idea('A cup that cures the morning'), idea('A cup beside the tea')], unresolved: [] }),
     learn: async ({ failures }) => { taught.push(...failures); return { rules: ['Show the cup in use.'] }; },

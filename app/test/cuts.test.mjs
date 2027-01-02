@@ -6,7 +6,7 @@ import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
 import * as core from '../lib/core.mjs';
-import { presetPlan } from '../lib/presets.mjs';
+import { filmPlan } from '../lib/filming.mjs';
 import { tempDir } from './support/tmp.mjs';
 
 const png = `data:image/png;base64,${Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64')}`;
@@ -91,7 +91,7 @@ test('words the shop typed are said in the shortest length they fit, and the oth
 });
 
 test('another style changes all three; a change by hand only the one in hand', async (t) => {
-  const { studio, job } = await made(t, { agents: { write: async ({ job: j }) => ({ ...presetPlan(j), spoken_line: '' }) } });
+  const { studio, job } = await made(t, { agents: { write: async ({ job: j }) => ({ ...filmPlan(j), spoken_line: '' }) } });
   const before = LENGTHS.map((s) => cut(job, s).script.prompt);
   await studio.restyle(job.id).done;
   const after = LENGTHS.map((s) => cut(job, s).script.prompt);
@@ -151,7 +151,7 @@ test('a new picture is followed by all three scripts', async (t) => {
 
 test('the shop\'s wish for other shots reaches each length without mixing them up', async (t) => {
   const scenes = async ({ job }) => { await wait(job.seconds); return { ambient: '', shots: Array.from({ length: core.shotCount(job.seconds) }, () => ({ framing: '', action: `The right hand taps the cup ${job.seconds} times`, sfx: '' })) }; };
-  const { job } = await made(t, { agents: { scenes, direct: async (x) => ({ ...(await demoAgents.direct(x)), wish_changes_shots: true }) }, input: { direction: 'tap the cup' } });
+  const { job } = await made(t, { agents: { scenes }, input: { direction: 'tap the cup' } });
   for (const s of LENGTHS) {
     const c = cut(job, s);
     assert.ok(c.scenes.shots.every((x) => x.action.includes(`cup ${s} times`)), String(s));

@@ -16,7 +16,7 @@ async function scripted({ type = 'talking_creator', seconds = 10, scenes = async
   const asked = [];
   const studio = createStudio({
     dir: tempDir('scenes-'), media: demoMedia,
-    agents: { ...demoAgents, scenes, async direct() { return { options: [{ idea: 'by the sink', line: LINE, tone: 'excited', preset: '' }], place: 'bathroom', wish_changes_shots: true, unresolved: [] }; }, async write(x) { asked.push(x); return { ...(await demoAgents.write(x)), spoken_line: LINE }; }, ...agents },
+    agents: { ...demoAgents, scenes, async direct() { return { options: [{ idea: 'by the sink', line: LINE, tone: 'excited' }], place: 'bathroom', unresolved: [] }; }, async write(x) { asked.push(x); return { ...(await demoAgents.write(x)), spoken_line: LINE }; }, ...agents },
   });
   const job = studio.create({ type, seconds, description: 'A serum that cuts oil.', product: { name: 'serum' }, photos: { product: [png] } });
   await studio.run(job.id);
@@ -35,19 +35,19 @@ test('every type is spoken, and its script carries ambient sound, effects and th
   }
 });
 
-test('a planned word the gate refuses is left out rather than filmed, and the preset fills the gap', async () => {
+test('a planned word the gate refuses is left out rather than filmed, and the skeleton fills the gap', async () => {
   const { job } = await scripted({ scenes: async () => ({ ambient: 'cinematic hum', shots: structuredClone(shots) }) });
   assert.equal(job.scenes.ambient, '');
   assert.deepEqual(job.script.violations, []);
 });
 
-test('the shots are planned by an agent only when the shop asks to see something else', async () => {
+test('the shots are written for every product, and once more when the shop asks for a change', async () => {
   let calls = 0;
-  const direct = async () => ({ options: [{ idea: 'by the sink', line: LINE, tone: 'excited', preset: '' }], place: 'bathroom', unresolved: [] });
+  const direct = async () => ({ options: [{ idea: 'by the sink', line: LINE, tone: 'excited' }], place: 'bathroom', unresolved: [] });
   const { studio, job } = await scripted({ scenes: async () => { calls++; return { about_words: false, about_pictures: true, ambient: '', shots: structuredClone(shots) }; }, agents: { direct } });
-  assert.equal(calls, 0);
-  await studio.rewrite(job.id, 'show the label closer').done;
   assert.equal(calls, 1);
+  await studio.rewrite(job.id, 'show the label closer').done;
+  assert.equal(calls, 2);
   assert.match(job.script.prompt, /a soft cap click/);
 });
 

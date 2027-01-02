@@ -409,9 +409,9 @@ function build(job, plan, share) {
   const heard = wordCount(line) + replies.reduce((a, b) => a + b, 0), [, lastWord] = speechWindow(seconds);
   // Said in the last shot itself: a voice still talking on the last frame is heard as a cut.
   const rest = line ? ` By ${lastWord}s the last word is finished; ${type.who === 'person' ? 'the lips close and the look is held, breathing,' : 'the picture is held and only the room is heard'} until ${seconds}s.` : '';
-  const cast = job.type === 'clothing_tryon' ? TRY_ON : type.who === 'hands' && mode === 'handheld' && plan.pattern ? ONE_HAND : WHO[type.who];
+  const cast = job.type === 'clothing_tryon' ? TRY_ON : type.who === 'hands' && mode === 'handheld' && plan.place ? ONE_HAND : WHO[type.who];
   const sheetWho = type.who === 'none' ? '' : clip(job.sheets.character?.who, 160).replace(/["{}\[\]]/g, '').replace(/[\s.,;:]+$/, '');
-  const parts = visibleParts(job);
+  const parts = visibleParts(job), items = packItems(job);
   const human = [['BEHAVIOUR', type.who === 'none' ? '' : plan.behaviour, 1050], ['FACE AND EXPRESSION', type.who === 'person' ? plan.expression : '', 1050], ['PRODUCT MOVEMENT', plan.movement, 1050]].filter(([, v]) => v).map(([k, v, max]) => `${k}: ${sentence(v, max * share)}`);
   const mouth = type.who !== 'person' ? 'No face or mouth is in the picture.' : multi ? 'Lips match every word whenever the face is in the picture; over the close-up the same voice carries straight on.' : 'Lips match every word.';
   return [
@@ -422,7 +422,7 @@ function build(job, plan, share) {
       other ? `A second invented adult, the one on ${other}, with another face and other clothes, appears only in the shots that say so.` : '',
       voices && !other ? 'A friend films and is only heard, from behind the phone.' : '',
       type.who === 'person' && /\b(hands?|fingers?|fingertips?|thumbs?)\b/i.test(`${plan.scene} ${beats.join(' ')}`) ? (other ? 'Each person has at most two hands in the picture, five fingers each.' : 'At most two hands are in the picture, five fingers each.') : ''].filter(Boolean).join(' '),
-    `PRODUCT (highest priority): the exact object in ${product}. It MUST look like ${product} in every frame: shape, colour, material, motifs, engraving and lettering come ONLY from ${product}. NEVER redesign it or add to it.${parts ? ` Parts that stay as they are: ${parts}.` : ''}${size ? ` Real size: ${sentence(size, 200)}` : ''}`,
+    `PRODUCT (highest priority): the exact object in ${product}. It MUST look like ${product} in every frame: shape, colour, material, motifs, engraving and lettering come ONLY from ${product}. NEVER redesign it or add to it.${parts ? ` Parts that stay as they are: ${parts}.` : ''}${items.length ? ` ${product} shows ${items.length} separate things sold together, never one object: ${items.join('; ')}. Each keeps its own shape, size and label. A hand holds only the one its shot names; the others stand behind it.` : ''}${size ? ` ${items.length ? 'Size written by the shop, for the single things and not for the whole set' : 'Real size'}: ${sentence(size, 200)}` : ''}`,
     // One close-up for every shot would contradict the cuts, so with several shots it belongs to the closest one.
     ...(framing(job) && !job.pro?.story ? [`FRAMING: ${multi ? 'Shot 2 only. ' : ''}${framing(job)}`] : []),
     ...(hands ? [`HANDS: ${hands}`] : []),
@@ -456,6 +456,11 @@ function visibleParts(job) {
   if (!v || FILM.test(v) || riskyWords(v, ownWords(job), isCare(job))) return '';
   return (v.match(INVENTABLE) ?? []).every((w) => ownWords(job).toLowerCase().includes(w.toLowerCase())) ? v : '';
 }
+/** The separate things of a pack, as the usage card names them; one that promises something is left out. */
+function packItems(job) {
+  const list = (job.product.usage?.items ?? []).map((i) => clip(i, 140).replace(/["{}\[\]]/g, '').split(':')[0].replace(/[\s.,;]+$/, '')).filter((i) => i && !FILM.test(i) && !riskyWords(i, ownWords(job), isCare(job)));
+  return list.length > 1 ? list : [];
+}
 /** A shot's line without the words said in it: those are judged as speech, not as directions. */
 const unsaid = (l) => l.replace(/ Says: "[^"]*"/g, '');
 /** The line that says how the words are said. Older scripts start with "The person says". */
@@ -480,6 +485,12 @@ export const badText = (line) => MISSING.test(line) || brokenMarks(line) || repe
 /** Wording about what is not there: the video model draws it. */
 export const ABSENT_IN_SHOT = /\bnot (worn|shown|visible|used|in (this|the) (video|clip|frame))\b/i;
 
+/** A material or the like in the pictures that neither the shop nor the photo gives, or undefined. An item of a pack is named by its look. */
+export function inventedIn(job, shown) {
+  const said = ownWords(job);
+  const facts = [said, ...(job.product.usage?.items ?? []), ...TRANSLATED.filter(([, re]) => re.test(said)).map(([w]) => w)].join(' ').toLowerCase();
+  return String(shown).match(INVENTABLE)?.find((w) => !facts.includes(w.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '')));
+}
 export function lint(job, prompt) {
   const out = conflicts(prompt);
   const lines = String(prompt).split('\n');
@@ -505,9 +516,7 @@ export function lint(job, prompt) {
   }
   if (broken || at !== job.seconds) out.push(`The timed beats must run from 0 to ${job.seconds} s, once each.`);
   if (lines.at(-1) !== END) out.push('The end of the script is missing.');
-  const said = ownWords(job);
-  const facts = [said, ...TRANSLATED.filter(([, re]) => re.test(said)).map(([w]) => w)].join(' ').toLowerCase();
-  const invented = lines.filter((l) => /^[\d.]+s to /.test(l)).map(unsaid).join(' ').match(INVENTABLE)?.find((w) => !facts.includes(w.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '')));
+  const invented = inventedIn(job, lines.filter((l) => /^[\d.]+s to /.test(l)).map(unsaid).join(' '));
   if (invented) out.push(`"${invented}" is not in your description.`);
   const type = TYPES[job.type];
   const written = lines.filter((l) => !isVoice(l)).map(unsaid);

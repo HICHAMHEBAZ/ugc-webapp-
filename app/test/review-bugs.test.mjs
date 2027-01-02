@@ -41,16 +41,15 @@ test('corrected facts reach every video of a pack', async (t) => {
   for (const j of out.pack) assert.equal(j.script.status, 'ready');
 });
 
-test('a wish to see something is planned in the angles flow too', async (t) => {
+test('the shots are written in the angles flow too, once an angle is picked', async (t) => {
   let planned = 0;
-  const studio = make(t, {
-    direct: async (x) => ({ ...(await demoAgents.direct(x)), wish_changes_shots: true }),
-    scenes: async () => { planned++; return { shots: [] }; },
-  });
+  const studio = make(t, { scenes: async () => { planned++; return { shots: [{ framing: '', action: 'The right hand fills the cup', sfx: '' }, { framing: '', action: 'The person sips once', sfx: '' }] }; } });
   const job = studio.create(order({ direction: 'show it being filled' }));
   await studio.run(job.id);
+  assert.equal(planned, 0);
   await studio.pick(job.id, { angles: [0], seconds: 6 }).done;
   assert.equal(planned, 1);
+  assert.match(job.script.prompt, /fills the cup/);
 });
 
 test('the product is read also when the kind of video is chosen by hand', async (t) => {

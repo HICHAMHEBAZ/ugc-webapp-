@@ -37,7 +37,7 @@ function messages() {
     const b = JSON.parse(o.body), worker = b.response_format.json_schema.name, { schema } = b.response_format.json_schema;
     calls.push({ worker, system: b.messages[0].content, user: last(b.messages[1].content).text });
     const answer = {
-      orchestrator: { photo_shows_product: true, insight: 'n', options: [{ idea: 'i', line: 'l', tone: 'excited', preset: schema.properties.options?.items.properties.preset.enum[0] }], use: 'lifts it', place: 'kitchen', place_words: '', unresolved: [] },
+      orchestrator: { photo_shows_product: true, insight: 'n', options: [{ idea: 'i', line: 'l', tone: 'excited' }], place: 'kitchen', place_words: '', unresolved: [] },
       character: { prompt: 'p' },
     }[worker];
     return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify(answer) } }] }) };

@@ -15,7 +15,7 @@ import { tempDir } from './support/tmp.mjs';
 const photo = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]).toString('base64')}`;
 const temp = () => tempDir('changes-');
 const LINES = ['My tea stays warm in this cup all morning, I swear, every day', 'This cup keeps the tea warm while I work, look at it', 'You see this cup right here, my bread and tea every single morning'];
-const IDEAS = ['A cup beside the tea', 'A cup on the desk', 'A cup by the bread'].map((idea, i) => ({ idea, line: LINES[i], tone: ['excited', 'teasing', 'confiding'][i], preset: 'x' }));
+const IDEAS = ['A cup beside the tea', 'A cup on the desk', 'A cup by the bread'].map((idea, i) => ({ idea, line: LINES[i], tone: ['excited', 'teasing', 'confiding'][i] }));
 
 function rig({ down = () => false, jev } = {}) {
   const seen = { writer: [], lines: 0 };

@@ -2,11 +2,13 @@
 // files) and a JSON schema. The orchestrator is plain code in studio.mjs.
 import { shapeOf, ROLES, ideaOf, ideaOfBrief } from './story.mjs';
 import { CHARTERS, ANGLES, MODEL, compile } from './charters.mjs';
-import { frame, cameraMode, cameraText, jewelPiece, isCare, spokenLimit, spokenMin, spokenFloor, arcOf, shotCount, wordCount, paceOf } from './core.mjs';
+import { frame, cameraMode, cameraText, jewelPiece, isCare, spokenLimit, spokenMin, spokenFloor, arcOf, shotsFor, wordCount, paceOf } from './core.mjs';
 import { TYPES, SEEN } from './types.mjs';
 import { ORIGIN, CHOICES, choiceWords } from './persona.mjs';
 import { PLACES } from './places.mjs';
-import { TONES, presetsFor, presetPlan } from './presets.mjs';
+import { TONES, filmPlan, framings } from './filming.mjs';
+import { skeleton } from './skeleton.mjs';
+import { AREAS, usageCard } from './usage.mjs';
 import { isDarija, DARIJA_WRITER } from './darija.mjs';
 import { frenchFor } from './loanwords.mjs';
 import { readFileSync } from 'node:fs';
@@ -61,7 +63,7 @@ const retry = (problems) => (problems?.length ? `Your last answer was refused. F
 
 const URL = 'https://openrouter.ai/api/v1/chat/completions';
 
-const EXTRA = new Set(['parts', 'reaction', 'who', 'ambience', 'goal', 'shows', 'cast', 'insight', 'unresolved', 'why', 'second_place_note', 'person_note', 'place_note', 'swap', 'takeaway']);
+const EXTRA = new Set(['parts', 'usage', 'how', 'act', 'never', 'items', 'stated', 'reaction', 'who', 'ambience', 'goal', 'shows', 'cast', 'insight', 'unresolved', 'why', 'second_place_note', 'person_note', 'place_note', 'swap', 'takeaway']);
 
 /** What is wrong with an answer, or null. Lists that are too long are cut here rather than refused. */
 function misfit(value, schema) {
@@ -134,10 +136,10 @@ export function createAgents(key, doFetch = fetch) {
     brief({ description, images, pro = false }) {
       return ask({
         worker: 'brief',
-        text: `Formats:\n${Object.entries(TYPES).map(([id, t]) => `${id}: ${t.label} (${t.bestFor})`).join('\n')}\n\nDescription:\n${description}`,
+        text: `usage.area, where the product goes:\n${Object.entries(AREAS).map(([id, label]) => `${id}: ${label}`).join('\n')}\n\nFormats:\n${Object.entries(TYPES).map(([id, t]) => `${id}: ${t.label} (${t.bestFor})`).join('\n')}\n\nDescription:\n${description}`,
         images,
         ...(pro ? { extra: 'facts: up to 6 separate stated facts, each with says (the fact, short) and quote (the exact words of the description that state it, copied character for character).' } : {}),
-        schema: obj({ name: str, fact: str, parts: str, size: str, price: str, language: str, type: { type: 'string', enum: Object.keys(TYPES) }, photo_problem: str, care: { type: 'boolean' }, ...(pro ? { facts: { type: 'array', items: obj({ says: str, quote: str }), minItems: 0, maxItems: 6 } } : {}) }),
+        schema: obj({ name: str, fact: str, parts: str, size: str, price: str, language: str, type: { type: 'string', enum: Object.keys(TYPES) }, photo_problem: str, care: { type: 'boolean' }, usage: obj({ area: pickOne(Object.keys(AREAS)), how: str, act: str, never: str, items: list(0, 6), stated: { type: 'boolean' } }), ...(pro ? { facts: { type: 'array', items: obj({ says: str, quote: str }), minItems: 0, maxItems: 6 } } : {}) }),
       });
     },
 
@@ -146,7 +148,9 @@ export function createAgents(key, doFetch = fetch) {
       const beats = (properties) => ({ type: 'array', items: obj(properties), minItems: n, maxItems: n });
       const bool = { type: 'boolean' }, shape = shapeOf(job.seconds), pick = (k) => pickOne(Object.keys(CHOICES[k]));
       const format = TYPES[job.type];
-      const moves = step === 'shots' ? [`The bank of ways this format is filmed, by what is done in each shot. Build the shots from moves like these and never from harder ones:`, ...presetsFor(job).map((p) => `- ${p.title} (${p.when}): ${p.shots.map(([a]) => a.replaceAll('{P}', 'the product in @Image1').replaceAll('{U}', 'does its one normal use with it')).join(' Then: ')}`)].join('\n') : '';
+      // The planner of the shots knows who films: with a companion, a friend does.
+      const filmed = { ...job, pro: { ...job.pro, story: { voice: data?.cast?.companion_voice } } };
+      const bones = step === 'shots' ? skeleton(job, n, framings(filmed, n), (data?.beats ?? []).map((b) => b?.role)) : usageCard(job);
       const schema = {
         angles: () => obj({ options: { type: 'array', items: obj({ title: str, who: str, idea: str, hook: str, why: str }), minItems: 6, maxItems: 6 } }),
         strategy: () => obj({
@@ -160,8 +164,8 @@ export function createAgents(key, doFetch = fetch) {
       const words = step === 'script' ? `${lineRules(job, [])}\nThe word count is for all ${n} shots together: about ${Math.round(least(job) / n)} to ${Math.floor(most(job) / n)} words a shot, reply and says counted together. A shot lasts as long as its words, so a shot with an action to watch may have fewer.` : '';
       return ask({
         worker: `pro_${step}`,
-        extra: [`The shop chose the format "${format.label}". ${format.stays} ${SEEN[format.who]} The story may change, the format may not: every shot and every idea stays inside it.`, `The video is ${job.seconds} seconds, ${n} shots joined by hard cuts. ${shape.goal}`, `It holds at most ${shape.seen} people in the picture and ${shape.places} place${shape.places > 1 ? 's' : ''}.${job.seconds < 9 ? ' It is too short for a second voice: one person speaks.' : ''}`, format.who === 'person' && modeOf(job) === 'handheld' && !['clothing_tryon', 'bags_shoes'].includes(job.type) ? 'Who films: without a companion the speaker holds the phone in the left hand, so only the right hand can do anything. With a companion the friend holds the phone: both hands are free and no shot is a selfie.' : '', words, moves, step === 'script' ? learnt(lessons) : ''].filter(Boolean).join('\n\n'),
-        images: step === 'strategy' || step === 'angles' ? images : [],
+        extra: [`The shop chose the format "${format.label}". ${format.stays} ${SEEN[format.who]} The story may change, who is seen may not. What is done with the product comes from its usage card, which wins over the format.`, `The video is ${job.seconds} seconds, ${n} shots joined by hard cuts. ${shape.goal}`, `It holds at most ${shape.seen} people in the picture and ${shape.places} place${shape.places > 1 ? 's' : ''}.${job.seconds < 9 ? ' It is too short for a second voice: one person speaks.' : ''}`, format.who === 'person' && modeOf(job) === 'handheld' && !['clothing_tryon', 'bags_shoes'].includes(job.type) ? 'Who films: without a companion the speaker holds the phone in the left hand, so only the right hand can do anything. With a companion the friend holds the phone: both hands are free and no shot is a selfie.' : '', words, bones, step === 'script' ? learnt(lessons) : ''].filter(Boolean).join('\n\n'),
+        images: step === 'script' ? [] : images,
         text: [
           retry(problems),
           `Product: ${job.product.name || 'named in the description'}. Main fact: ${job.product.fact || 'none given'}. Language: ${job.product.language || 'that of the description'}.`,
@@ -221,7 +225,7 @@ export function createAgents(key, doFetch = fetch) {
 
     /** The director: one call that returns up to 3 complete options. Everything that can be a choice from a list is one. */
     direct({ job, images, lessons = [], problems = [], approved = [] }) {
-      const type = TYPES[job.type], ways = presetsFor(job), acts = ways.some((p) => p.shots.some(([s]) => s.includes('{U}')));
+      const type = TYPES[job.type];
       const drawn = job.sheets?.environment?.status === 'ready', free = !job.place && !drawn && !job.photos?.environment?.length;
       const wish = [choiceWords(job.choices, job.type), job.notes?.character].filter(Boolean).join('. ');
       // Only an offer that has a price can be made.
@@ -240,23 +244,21 @@ export function createAgents(key, doFetch = fetch) {
           job.notes?.environment ? `The shop says about the place: ${job.notes.environment}` : '',
           type.who !== 'none' && wish ? `Who the shop chose: ${wish}` : '',
           jewelPiece(job) ? `It is filmed worn as ${WORN[jewelPiece(job)]}.` : '',
-          `preset, the ways to film it:\n${ways.map((p) => `${p.id}: ${p.title} (${p.when})`).join('\n')}`,
+          usageCard(job),
           `tone, how the line is said:\n${tones}`,
           job.angles ? `Return 3 options, each with a different angle:\n${angles.map((k) => `${k}: ${ANGLES[k]}`).join('\n')}` : '',
           voicesLine(job),
-          job.reference ? `Follow this structure where the presets allow: ${job.reference}` : '',
+          job.reference ? `Follow this structure where it suits this product: ${job.reference}` : '',
           job.like ? `This angle and line worked for the shop. Write 3 fresh openings in the same spirit, none a copy.\nAngle: ${job.like.title} ${job.like.idea}\nLine: ${job.like.line}` : '',
           free ? `place, where it is filmed: the most natural one for this product. "other" only when the shop asks for a place that is not listed; then say it in place_words.` : '',
         ].filter(Boolean).join('\n'),
         images,
         schema: obj({
           photo_shows_product: { type: 'boolean' }, insight: str,
-          options: { type: 'array', items: obj({ ...(job.angles ? { angle: pickOne(angles) } : {}), idea: str, line: str, goal: str, shows: str, tone: TONE, preset: pickOne(ways.map((p) => p.id)) }), minItems: 1, maxItems: 3 },
+          options: { type: 'array', items: obj({ ...(job.angles ? { angle: pickOne(angles) } : {}), idea: str, line: str, goal: str, shows: str, tone: TONE }), minItems: 1, maxItems: 3 },
           ...(type.who === 'person' ? { reaction: { type: 'string', description: 'The one small honest reaction the person has at the end, under 12 words, for example: a brow lifts, then a small pleased smile' } } : {}),
           ambience: { type: 'string', description: 'The background sounds of this exact place and moment, 2 or 3, under 15 words, for example: a kettle heating, a moped passing under the window' },
-          ...(acts ? { use: { type: 'string', description: 'What the right hand does with this product in its one use, starting with a verb, under 14 words, for example: presses the garlic through it onto the board' } } : {}),
           ...(free ? { place: pickOne([...Object.keys(PLACES), 'other']), place_words: str } : {}),
-          ...(job.direction ? { wish_changes_shots: { type: 'boolean', description: "true only when the shop's wish asks to SEE something that no preset shows" } } : {}),
           unresolved: list(0, 3),
         }),
       });
@@ -285,22 +287,28 @@ export function createAgents(key, doFetch = fetch) {
       });
     },
 
-    /** Changes the planned shots when the shop asks to see something the presets do not show. */
-    scenes({ job, lessons = [], problems = [], note = '' }) {
-      const type = TYPES[job.type], now = presetPlan(job, { changed: job.scenes?.shots ?? null }).shots, n = now.length;
+    /** Writes the shots of one video from the skeleton and the usage card, or changes the ones it has when the shop asks. */
+    scenes({ job, images = [], lessons = [], problems = [], note = '', avoid = [] }) {
+      const type = TYPES[job.type], n = shotsFor(job), now = job.scenes?.changed ? job.scenes.shots : null;
       const one = type.who !== 'none' && modeOf(job) !== 'tripod' && !['clothing_tryon', 'bags_shoes'].includes(job.type);
+      const said = job.say || (job.lines?.chosen != null ? job.lines.options[job.lines.chosen]?.line : '');
       return ask({
         worker: 'scenes',
-        extra: `The clip is ${job.seconds} seconds, ${frame(job.aspect)}: exactly ${n} shot${n > 1 ? `s joined by hard cuts. ${n > 2 ? 'Shot 2 stays a close-up of the product' : 'Shot 2 shows the product nearer than shot 1'}` : ''}. The phone is ${modeOf(job) === 'tripod' ? 'on a ring-light stand' : 'in a hand'}.${one ? ' The person holds it, so exactly one hand is free, and it can do only one thing.' : ''} Within each shot: ${calmFrame(type, job.photos?.product?.length > 1)}\nWrite in English, each field under 30 words. Call it "the product in @Image1".\n\n${learnt(lessons)}`,
+        extra: `The clip is ${job.seconds} seconds, ${frame(job.aspect)}: exactly ${n} shot${n > 1 ? 's joined by hard cuts' : ''}. The phone is ${modeOf(job) === 'tripod' ? 'on a ring-light stand' : 'in a hand'}.${one ? ' The person holds it, so exactly one hand is free, and it can do only one thing.' : ''} Within each shot: ${calmFrame(type, job.photos?.product?.length > 1)}\nWrite in English, each field under 30 words. Call it "the product in @Image1", or name the item of the pack "in @Image1".\n\n${skeleton(job, n, framings(job, n))}\n\n${learnt(lessons)}`,
+        images,
         text: [
           retry(problems),
           `Product: ${job.product.name}. Shop description: ${job.product.description || 'none'}`,
-          `The shots now:\n${now.map((s, i) => `${i + 1}. framing: ${s.framing} action: ${s.action} sfx: ${s.sfx}`).join('\n')}`,
-          job.direct?.idea ? `The main idea, which the shots keep showing:\n${ideaOf(job)}` : '',
+          job.direct?.idea ? `The main idea, which the shots show:\n${ideaOf(job)}` : '',
+          job.direct?.reaction && type.who === 'person' ? `The reaction at the end: ${job.direct.reaction}` : '',
+          said ? `The words said over the shots, in order: "${said}"` : '',
           job.sheets?.environment?.layout ? `The room: ${job.sheets.environment.layout.slice(0, 500)}` : '',
-          `The shop asks: ${note || job.direction}`,
+          job.reference ? `A video the shop likes is built like this; follow it where it suits this product: ${job.reference}` : '',
+          avoid.length ? `Already filmed this way. Write clearly other actions and another opening:\n${avoid.join('\n')}` : '',
+          note && now ? `The shots now:\n${now.map((s, i) => `${i + 1}. framing: ${s.framing} action: ${s.action} sfx: ${s.sfx}`).join('\n')}\nChange only what the request needs and copy the rest word for word.` : '',
+          note || job.direction ? `The shop asks: ${note || job.direction}` : '',
         ].filter(Boolean).join('\n'),
-        schema: obj({ about_words: { type: 'boolean', description: 'true when the shop asks to change what is said' }, about_pictures: { type: 'boolean', description: 'true when the shop asks to change what is seen or heard besides the words' }, ambient: { type: 'string', description: 'only the sounds heard beyond silence, like a fan or street traffic' }, shots: { type: 'array', items: obj({ framing: str, action: str, sfx: str }), minItems: n, maxItems: n } }),
+        schema: obj({ about_words: { type: 'boolean', description: 'true when the shop asks to change what is said' }, about_pictures: { type: 'boolean', description: 'true when the shots are new, or when the shop asks to change what is seen or heard besides the words' }, ambient: { type: 'string', description: 'only the sounds heard beyond silence, like a fan or street traffic' }, shots: { type: 'array', items: obj({ framing: str, action: str, sfx: str }), minItems: n, maxItems: n } }),
       });
     },
 
@@ -328,9 +336,9 @@ export function createAgents(key, doFetch = fetch) {
       });
     },
 
-    /** The plan of the video prompt. Code, not a model: the choices were made by the director, the wording is in presets.mjs. */
+    /** The plan of the video prompt. Code, not a model: the shots were written before, the camera and the face are in filming.mjs. */
     async write({ job }) {
-      return { ...presetPlan(job, { changed: job.scenes?.changed ? job.scenes.shots : null }), spoken_line: job.say || job.line?.line || '' };
+      return { ...filmPlan(job, { shots: job.scenes?.changed ? job.scenes.shots : null }), spoken_line: job.say || job.line?.line || '' };
     },
 
     /** Turns a failure into a short rule for the next script, so it is not repeated. */
@@ -375,10 +383,10 @@ function demoLine(job, at) {
 export const demoAgents = {
   async direct({ job } = {}) {
     if (!job?.angles) return { idea: '[demo] one close look at the product', unresolved: [] };
-    const ways = presetsFor(job), tones = Object.keys(TONES);
+    const tones = Object.keys(TONES);
     return {
       options: [['problem', 'the small thing that bothers every day'], ['moment', 'one everyday moment with it'], ['question', 'the question a buyer asks first']]
-        .map(([angle, idea], i) => ({ angle, idea: `[demo] ${idea}`, line: demoLine(job, i), tone: tones[i], preset: ways[i % ways.length].id })),
+        .map(([angle, idea], i) => ({ angle, idea: `[demo] ${idea}`, line: demoLine(job, i), tone: tones[i] })),
       unresolved: [],
     };
   },
@@ -396,11 +404,11 @@ export const demoAgents = {
   async sheet({ kind, note }) { return { prompt: `[demo] ${kind} sheet. ${note || 'no wish given'}` }; },
   async write({ job }) {
     // An approved Pro brief is filmed the way the real writer films it, so the demo shows the shots that were approved.
-    if (job.pro) return { ...presetPlan(job, { changed: job.scenes?.changed ? job.scenes.shots : null }), spoken_line: job.say || job.line?.line || demoLine(job, 0) };
+    if (job.pro) return { ...filmPlan(job, { shots: job.scenes?.changed ? job.scenes.shots : null }), spoken_line: job.say || job.line?.line || demoLine(job, 0) };
     const t = TYPES[job.type];
     return {
       scene: t.defaults.setting, camera: cameraText(t.defaults.camera, modeOf(job)),
-      beats: shotCount(job.seconds) === 5 ? presetPlan(job).beats : t.shots(t.defaults).map((s) => s[2]).slice(0, shotCount(job.seconds) === 2 ? 2 : 3),
+      beats: filmPlan(job, { shots: job.scenes?.changed ? job.scenes.shots : null }).beats,
       spoken_line: job.angles ? job.say || job.line?.line || demoLine(job, 0) : `${isDarija(job.product.language) ? 'شوف هاد الحاجة مزيانة.' : t.defaults.line ?? 'Look at this one, it is right here.'}${job.cuts && !isDarija(job.product.language) ? ` Demo words for the ${job.seconds} second script.` : ''}`, sound: t.defaults.sfx,
     };
   },

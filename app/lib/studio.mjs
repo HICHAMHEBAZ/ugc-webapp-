@@ -6,7 +6,9 @@ import { isDeepStrictEqual } from 'node:util';
 import * as core from './core.mjs';
 import { CHOICES, cleanChoices, choiceWords, refuseNote, showsChild } from './persona.mjs';
 import { TYPES } from './types.mjs';
-import { TONES, presetsFor } from './presets.mjs';
+import { TONES } from './filming.mjs';
+import { shotNotes, ON_SCREEN } from './skeleton.mjs';
+import { AREAS, cleanUsage, usageCard, usageOf, wrongShots, WRONG, MISUSE } from './usage.mjs';
 import { ANGLES } from './charters.mjs';
 import { fail, text, decode, voiceList } from './input.mjs';
 import { readDraft } from './intake.mjs';
@@ -236,6 +238,8 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     job.product.name ||= core.fit(job.product.description, 60);
     job.product.care ??= found.care === true;
     job.product.parts = text(found.parts, 200);
+    // What the shop corrected stays.
+    job.product.usage ??= cleanUsage(found.usage, job);
   }
 
   /** Reads the description, picks the video type (Jev when there is a key), and fills what the shop did not say. */
@@ -259,7 +263,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     save(job);
   }
 
-  /** The kind and the care flag in under a second, so the ideas start at once and the full reading runs beside them (noteProduct). */
+  /** The kind and the care flag in under a second, so the ideas start at once and the full reading runs beside it (noteProduct). */
   async function quickKind(job) {
     // The Quick tab writes words from the card, so there it has to hold the name and the language. The Pro angles need only the description.
     if (!jev?.pickKind || !(job.pro || (job.angles && job.product.name && job.product.language))) return false;
@@ -273,10 +277,10 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     return true;
   }
 
-  /** The full reading, when a kind was chosen by hand or by the quick answer: parts, facts, and what is wrong with the photo. */
+  /** The full reading, when a kind was chosen by hand or by the quick answer: where and how it is used, parts, facts, and what is wrong with the photo. */
   const readings = new Map();
   function noteProduct(job) {
-    if (!(job.angles || job.pro) || job.product.parts !== undefined) return Promise.resolve();
+    if (!(job.angles || job.pro) || job.product.usage !== undefined) return Promise.resolve();
     if (!readings.has(job.id)) readings.set(job.id, readProduct(job).finally(() => readings.delete(job.id)));
     return readings.get(job.id);
   }
@@ -306,7 +310,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   const NO_PRICE = 'No price given, so none is said.', NO_SIZE = 'No size given, so the scale may be wrong.';
   const missing = (product) => [product.price ? '' : NO_PRICE, product.size ? '' : NO_SIZE].filter(Boolean);
 
-  /** The director's options for this product: angle, words, tone and preset together. If it fails, the first preset still applies. */
+  /** The director's options for this product: angle, words and tone together. If it fails, the plain skeleton is filmed. */
   async function direct(job) {
     job.direct = { status: 'working' };
     save(job);
@@ -323,13 +327,12 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       plan = await agents.direct({ job, images, lessons: [...lessonsFor(job, 'strategy'), ...lessonsFor(job, 'line')], approved: approvedFor(job) });
     } catch (e) {
       trace('director_failed', job, { code: codeOf(e) });
-      gaps.unshift(`The orchestrator did not answer (${e.message}), so the usual way of filming is used.`);
+      gaps.unshift(`The orchestrator did not answer (${e.message}), so the plain way of filming is used.`);
     }
     // A concept that makes a promise is dropped before anyone can choose it.
     const proposed = (Array.isArray(plan.options) ? plan.options : []).slice(0, 3), refused = [];
-    const ways = presetsFor(job).map((p) => p.id);
     const concepts = proposed
-      .map((c) => ({ ...(job.angles ? { angle: c?.angle } : {}), idea: text(c?.idea, 300), ...(c?.goal ? { goal: text(c.goal, 200) } : {}), ...(c?.shows ? { shows: text(c.shows, 160) } : {}), line: text(c?.line, core.maxSpoken(job.seconds)), tone: Object.hasOwn(TONES, c?.tone) ? c.tone : 'excited', pattern: ways.includes(c?.preset) ? c.preset : ways[0] }))
+      .map((c) => ({ ...(job.angles ? { angle: c?.angle } : {}), idea: text(c?.idea, 300), ...(c?.goal ? { goal: text(c.goal, 200) } : {}), ...(c?.shows ? { shows: text(c.shows, 160) } : {}), line: text(c?.line, core.maxSpoken(job.seconds)), tone: Object.hasOwn(TONES, c?.tone) ? c.tone : 'excited' }))
       .filter((c) => c.idea)
       .filter((c) => {
         const word = core.riskyWords(c.idea, core.ownWords(job), core.isCare(job));
@@ -340,20 +343,19 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     learn(refused, job.owner, 'strategy');
     if (proposed.length && !concepts.length) gaps.unshift('Every idea proposed made a promise or showed a child, so the video follows the usual action of its format.');
     // In the angles flow the shop picks, so every option is shown, each with its line checked.
-    if (job.angles) concepts.splice(0, concepts.length, ...(await angled(job, concepts, ways)));
-    // The words decide which option is filmed: each line is checked, and the best one that passes brings its angle and preset with it.
+    if (job.angles) concepts.splice(0, concepts.length, ...(await angled(job, concepts)));
+    // The words decide which option is filmed: each line is checked, and the best one that passes brings its angle with it.
     const spoken = !job.angles && TYPES[job.type].spoken && !job.say && concepts.some((c) => c.line);
     let at = 0, by = null;
     if (spoken) {
       job.lines = await judged(job, concepts.map((c) => ({ line: c.line, tone: c.tone })));
       if (job.lines.chosen !== null) ({ chosen: at, by } = job.lines);
     }
-    const { line: _, problems: __, ...chosen } = concepts[at] ?? { idea: '', tone: 'excited', pattern: ways[0] };
+    const { line: _, problems: __, ...chosen } = concepts[at] ?? { idea: '', tone: 'excited' };
     job.direct = {
       ...(job.angles ? { seconds: job.seconds } : {}),
-      status: 'ready', ...chosen, concepts, insight: text(plan.insight, 300), ideaBy: by === 'Jev' ? 'Jev' : null, patternBy: concepts.length ? 'the director' : null, tried: [chosen.pattern],
-      use: text(plan.use, 160), reaction: text(plan.reaction, 100), ambience: text(plan.ambience, 160), place: Object.hasOwn(PLACES, plan.place) ? plan.place : null, setting: Object.hasOwn(PLACES, plan.place) ? PLACES[plan.place].label : text(plan.place_words, 200),
-      wishChangesShots: plan.wish_changes_shots === true,
+      status: 'ready', ...chosen, concepts, insight: text(plan.insight, 300), ideaBy: by === 'Jev' ? 'Jev' : null, way: 0,
+      reaction: text(plan.reaction, 100), ambience: text(plan.ambience, 160), place: Object.hasOwn(PLACES, plan.place) ? plan.place : null, setting: Object.hasOwn(PLACES, plan.place) ? PLACES[plan.place].label : text(plan.place_words, 200),
       photoUnusable: plan.photo_shows_product === false,
       unresolved: [...gaps, ...(Array.isArray(plan.unresolved) ? plan.unresolved.slice(0, 5) : [])].map((g) => text(g, 160)).filter(Boolean),
     };
@@ -365,7 +367,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   async function review(worker, job, idea, work) {
     if (!jev?.review || !idea) return [];
     try {
-      const found = await jev.review(`The shop's text:\n${shopText(job)}\n\nThe main idea of the video:\n${idea}\n\nThe work to review:\n${typeof work === 'string' ? work : JSON.stringify(work)}`, CHARTERS[worker].review);
+      const found = await jev.review(`The shop's text:\n${shopText(job)}\n\n${usageCard(job)}\n\nThe main idea of the video:\n${idea}\n\nThe work to review:\n${typeof work === 'string' ? work : JSON.stringify(work)}`, CHARTERS[worker].review);
       if (found.length) trace('sent_back', job, { worker, faults: found.length });
       return found;
     } catch (e) { console.error('review', e.message); return []; }
@@ -377,9 +379,20 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (said && !job.direct.unresolved?.includes(said)) { job.direct.unresolved = [said, ...(job.direct.unresolved ?? [])]; save(job); }
   }
 
-  /** A spoken brief is held to the same check as every line. */
+  /** A product used in the wrong place or the wrong way: the one fault of the pictures that stops a video before it is paid for. */
+  async function misuse(job, shots) {
+    const seen = wrongShots(job, shots.map((s) => `${s.action}. ${s.silent ?? ''}`));
+    if (seen.length || !jev?.review) return seen;
+    const { item, ...rest } = MISUSE, ask = usageOf(job).items.length ? { ...rest, item } : rest;
+    try {
+      const found = await jev.review(`The product: ${job.product.name}\n\n${usageCard(job)}\n\nThe shots of the video:\n${shots.map((s, i) => `${i + 1}. ${s.framing}. ${s.action}`).join('\n')}`, ask);
+      return found.map((f) => `${WRONG}: ${f}`);
+    } catch (e) { console.error('misuse', e.message); return []; }
+  }
+
+  /** A spoken brief is held to the same check as every line, and every brief to the usage card. */
   async function briefCheck(job, brief) {
-    const out = briefProblems(job, brief);
+    const out = briefProblems(job, brief), wrong = out.some((p) => p.startsWith(WRONG)) ? Promise.resolve([]) : misuse(job, brief.beats);
     if (!out.length && TYPES[job.type].spoken) {
       const found = await lineProblems(job, spokenAs(job, heardIn(brief)));
       out.push(...found);
@@ -391,7 +404,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
         out.push(...shots.filter(Boolean));
       }
     }
-    return [...new Set(out)];
+    return [...new Set([...out, ...(await wrong)])];
   }
 
   /** Six angles for a Pro job. A brief already there stays as it is. */
@@ -440,6 +453,13 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (job.brief.status !== 'ready' || job.direct?.status === 'working' || job.script.status === 'working' || Object.values(job.sheets).some((s) => s.status === 'working')) throw fail(409, 'Already working.');
   };
 
+  /** The usage card as a person corrected it. An untouched card keeps its "guessed" mark. */
+  function takeUsage(job, input) {
+    if (!input || typeof input !== 'object') return;
+    const was = usageOf(job), now = cleanUsage({ ...was, ...input, stated: was.stated }, job);
+    if (!isDeepStrictEqual(was, now)) job.product.usage = { ...now, stated: true };
+  }
+
   /** The brief as the professional left it is checked again, applied, and only then are the pictures drawn. */
   async function approveBrief(jobId, input) {
     const job = get(jobId);
@@ -447,6 +467,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (!job.pro.brief) throw fail(409, 'There is no brief yet.');
     if (job.direct?.photoUnusable) throw fail(409, 'The photo does not show the product. Start again with a clear photo of it.');
     const brief = cleanBrief(input?.brief ?? job.pro.brief, job);
+    takeUsage(job, input?.usage);
     const before = job.direct;
     job.direct = { status: 'working' }; // a second click is refused while the words are checked
     let problems;
@@ -477,6 +498,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   function replan(jobId, input) {
     const job = get(jobId);
     proIdle(job);
+    takeUsage(job, input?.usage);
     if (input?.more === true) return { job, done: planAngles(job) };
     const pickedBefore = job.pro.picked;
     if (input?.angle !== undefined) {
@@ -498,17 +520,17 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   }
 
   /** Three angles with distinct titles. A line that fails gets one more try from the line writer, else it says why. */
-  async function angled(job, proposed, ways) {
-    const list = proposed.length ? proposed : FALLBACK.map(([angle, idea], i) => ({ angle, idea, line: '', tone: 'excited', pattern: ways[i % ways.length] }));
+  async function angled(job, proposed) {
+    const list = proposed.length ? proposed : FALLBACK.map(([angle, idea]) => ({ angle, idea, line: '', tone: 'excited' }));
     const free = Object.keys(ANGLES).filter((k) => k !== 'offer' || job.product.price), used = new Set();
     for (const c of list) {
       if (!free.includes(c.angle) || used.has(c.angle)) c.angle = free.find((k) => !used.has(k) && !list.some((o) => o.angle === k)) ?? free.find((k) => !used.has(k));
       used.add(c.angle);
     }
     const spoken = TYPES[job.type].spoken && !job.say;
-    return Promise.all(list.map(async ({ angle, idea, goal, shows, line, tone, pattern }) => {
+    return Promise.all(list.map(async ({ angle, idea, goal, shows, line, tone }) => {
       // The goal and what is shown stay with the angle: the later steps are held to them.
-      const out = (fields) => ({ angle, title: ANGLES[angle], idea, ...(goal ? { goal } : {}), ...(shows ? { shows } : {}), line: '', tone, pattern, problems: [], ...fields });
+      const out = (fields) => ({ angle, title: ANGLES[angle], idea, ...(goal ? { goal } : {}), ...(shows ? { shows } : {}), line: '', tone, problems: [], ...fields });
       if (!spoken) return out();
       const main = mainIdea({ idea, goal, shows, fact: job.product.fact }), read = (worker, words) => review(worker, job, main, words);
       const [first, faults] = line ? await Promise.all([judged(job, [{ line, tone }]).then((j) => j.options[0]), read('orchestrator', line)]) : [null, []];
@@ -549,13 +571,11 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (job.brief.status === 'failed') job.writes = (job.writes ?? 0) + 1; // reading again counts as a try
     if (job.brief.status !== 'ready') await readBrief(job);
     if (job.brief.status !== 'ready') return;
-    // A care flag changes what may be said, so it is known before the first word; the rest is read beside the ideas.
-    const reading = noteProduct(job);
-    if (job.product.care === undefined && jev?.pickKind) job.product.care = (await jev.pickKind(cardOf(job)).catch(() => null))?.care;
-    if (job.product.care === undefined) await reading;
+    // Where and how the product is used is known before the first idea: an idea built on a guess filmed a hair oil on a hand.
+    await noteProduct(job);
+    if (job.brief.status !== 'ready') return;
     if (job.pro && !job.pro.approved) {
-      if (!job.pro.brief && !job.pro.picked) return void await Promise.all([planAngles(job), reading]);
-      await reading;
+      if (!job.pro.brief && !job.pro.picked) return void await planAngles(job);
       return planPro(job);
     }
     const drawn = (kinds ?? Object.keys(job.sheets).filter((k) => job.sheets[k].status !== 'ready')).filter((k) => !job.sheets[k]?.preset && !job.sheets[k]?.shared);
@@ -573,12 +593,12 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     }]);
     await runDag({
       // An unusable photo stops everything here, before any image is paid for.
-      orchestrator: async () => { if (job.direct?.status !== 'ready') await direct(job); await reading; photoNote(job); return !job.direct.photoUnusable; },
+      orchestrator: async () => { if (job.direct?.status !== 'ready') await direct(job); photoNote(job); return !job.direct.photoUnusable; },
       // The words need the idea only, so they are written while the pictures are drawn. Without them the writer asks again.
       // An angles job has no words or shots to prepare until the shop picks an angle.
       ...(job.angles ? {} : { lines: async () => { await everyCut(job, (c) => linesFor(c).catch((e) => console.error('lines', e.message))); } }),
-      // The presets already hold a plan. A model is asked only when the shop wants to see something they do not show.
-      ...(job.angles ? {} : { scenes: async () => { if (job.direct.wishChangesShots) await everyCut(job, (c) => scenesFor(c).catch((e) => console.error('scenes', e.message))); } }),
+      // The shots are written for this product and these words; the plain skeleton is filmed only when nobody answers.
+      ...(job.angles ? {} : { scenes: async () => { await everyCut(job, (c) => scenesFor(c).catch((e) => console.error('scenes', e.message))); } }),
       ...Object.fromEntries(sheetWork),
       writer: async () => {
         if (!sheetsReady(job)) return false;
@@ -638,14 +658,16 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     }));
   }
 
+  // A new idea starts its shots from nothing. Jobs made before the skeleton carry the name of a ready-made one: it goes.
+  const FRESH = { way: 0, avoid: undefined, pattern: undefined, patternBy: undefined, tried: undefined };
   /** Makes a job's direction the picked angle. The line is kept when it was checked for this length, else its opening is. */
   function takeAngle(job, index, seconds) {
-    const { line, problems, angle, title, idea, goal, shows, tone, pattern } = job.direct.concepts[index];
+    const { line, problems, angle, title, idea, goal, shows, tone } = job.direct.concepts[index];
     job.seconds = job.wantedSeconds = seconds;
     // Words typed for one script stay with that script: a newly picked angle says its own line again.
     if (job.sayFirst !== undefined) { job.say = job.sayFirst; delete job.sayFirst; }
     for (const k of ['lines', 'line', 'scenes', 'opening', 'earlier']) delete job[k];
-    Object.assign(job.direct, { angle, title, idea, goal, shows, tone, pattern, ideaBy: 'you', patternBy: 'the director', tried: [pattern] });
+    Object.assign(job.direct, { angle, title, idea, goal, shows, tone, ideaBy: 'you', ...FRESH });
     if (line && !problems.length && !core.stalePrice(line, job)) {
       if (seconds === job.direct.seconds) job.lines = { options: [{ line, how: TONES[tone]?.label ?? '', tone, problems: [] }], chosen: 0, by: 'you', done: true };
       else job.opening = line;
@@ -924,6 +946,8 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   // Words that passed the claim check alone, with the shop's text they were read against. They are not judged a second time inside the script.
   const cleared = new Set();
   const lineKey = (job, line) => JSON.stringify([shopText(job), core.isCare(job), line]);
+  /** Using the product the normal way is not a claim about it: the reader of a whole script is told what the use is. Never the reader of a line alone. */
+  const seenUse = (job) => { const u = job.product.usage; return u && (u.act || u.items.length) ? `\nNormal use, seen in the photo. Showing it is not a claim: ${[AREAS[u.area], u.act, ...u.items.map((i) => i.split(':')[0])].filter(Boolean).join('; ')}.` : ''; };
   /** The script with a line that already passed taken out: everything else in it is still read. */
   const unread = (job, prompt) => { const line = core.spokenIn(prompt); return !line ? prompt : cleared.has(lineKey(job, line)) ? prompt.replace(`"${line}"`, () => '(the approved words)').replace(/ Says: "[^"]*"/g, ' Says: (the approved words)')
     // The shots cut the sentence in pieces, so it is also given whole: a claim must not hide across a cut.
@@ -931,7 +955,9 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
 
   async function check(job, prompt, typed = false) {
     // Demo scripts and those of older jobs are short on purpose; a real one leaves nothing for the video model to guess.
-    const hard = [...core.lint(job, prompt), ...(agents.wantsDetail && job.direct?.pattern ? core.unreal(job, prompt) : [])];
+    const hard = [...core.lint(job, prompt), ...(agents.wantsDetail && (job.direct?.pattern || job.direct?.way !== undefined) ? core.unreal(job, prompt) : [])];
+    // The last look at where the product goes, also for a script typed by hand.
+    if (job.product.usage) hard.push(...wrongShots(job, [prompt]).map((p) => p.replace(' in shot 1', '')));
     const word = core.riskyWords(prompt, core.ownWords(job), core.isCare(job));
     if (job.direct?.photoUnusable) hard.push('The photo does not show the product. Start again with a clear photo of it.');
     if (word) hard.push(`"${word}" is a promise you need proof for.`);
@@ -941,7 +967,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       if (core.wordCount(core.spokenIn(prompt)) > core.spokenLimit(job.seconds, job.pace)) hard.push(`The sentence is too long to say in ${job.seconds} seconds: at most ${core.spokenLimit(job.seconds, job.pace)} words.`);
       if (showsChild(prompt, job.product.name)) hard.push('Only adults may be in the video: take the child out of the script.');
     }
-    const { found, by, silent = false } = await claims(job, shopText(job), unread(job, prompt));
+    const { found, by, silent = false } = await claims(job, shopText(job) + seenUse(job), unread(job, prompt));
     const fault = found.length && by === 'Jev' && job.say ? await atFault(job) : '';
     return { violations: [...hard, ...found, ...(fault ? [fault] : [])], by, silent };
   }
@@ -999,27 +1025,46 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   }
 
   const planning = new Map();
-  /** Shots changed for the shop by an agent, made once. The presets are used wherever it leaves a field empty. */
+  /** The shots of this video, written once from the skeleton and the usage card, and again when the shop asks for a change. */
   function scenesFor(job, note = '') {
+    // The shots of an approved brief are the professional's: only their own note changes them.
     if (!agents.scenes || (job.scenes?.changed && !note)) return Promise.resolve();
     const key = workKey(job);
     if (!planning.has(key)) planning.set(key, planScenes(job, note).finally(() => planning.delete(key)));
     return planning.get(key);
   }
-  // A planned word that the gate would refuse is dropped here, because code cannot reword it later.
-  const badPlan = (job, words) => core.FILM.test(words) || Boolean(core.riskyWords(words, core.ownWords(job), core.isCare(job)));
+  /** Why a planned field cannot be filmed, or ''. Code cannot reword it later, so the planner does. */
+  const badPlan = (job, words) => (ON_SCREEN.test(words) ? 'it asks for words on the picture' : core.FILM.test(words) ? 'it asks for a film look' : core.riskyWords(words, core.ownWords(job), core.isCare(job)) ? 'it makes a promise' : core.inventedIn(job, words) ? `it says "${core.inventedIn(job, words)}", which is not in the description` : '');
   async function planScenes(job, note) {
-    const ask = (problems) => agents.scenes({ job, lessons: lessonsFor(job), note, problems });
-    let plan = await ask([]);
-    if (plan?.shots?.length && plan.about_pictures !== false) {
-      const faults = await review('scenes', job, `${ideaOf(job)}\nThe shop asked for: ${note || job.direction}`, plan.shots);
-      if (faults.length) plan = await ask(faults).catch(() => plan);
-    }
+    const images = job.photos.product.map((f, i) => image(job, f, `@Image${i + 1} (product)`));
+    const ask = (problems) => agents.scenes({ job, images, lessons: lessonsFor(job), note, problems, avoid: job.direct?.avoid ?? [] });
+    const cut = (plan) => plan.shots.slice(0, core.shotsFor(job)).map((s) => ({ framing: core.fit(text(s?.framing, 900), 320), action: core.fit(text(s?.action, 900), 320), sfx: core.fit(text(s?.sfx, 400), 120) }));
+    const kept = Boolean(job.scenes?.changed);
+    let plan = await ask([]), shots = null, wrong = [];
     // A note about the words goes to the line writer, not to the pictures.
-    if (note && plan?.about_words) { delete job.lines; await linesFor(job, note); }
-    if (!plan?.shots?.length || (note && plan.about_pictures === false)) return;
-    const safe = (v) => { const t = text(v, 220); return badPlan(job, t) ? '' : t; };
-    job.scenes = { changed: true, ambient: safe(plan.ambient), shots: plan.shots.slice(0, core.shotsFor(job)).map((s) => ({ framing: safe(s?.framing), action: safe(s?.action), sfx: safe(s?.sfx) })) };
+    const words = note && plan?.about_words, pictures = !(note && kept && plan?.about_pictures === false);
+    for (let attempt = 0; pictures && plan?.shots?.length; attempt++) {
+      const now = cut(plan), idea = [ideaOf(job), note || job.direction ? `The shop asked for: ${note || job.direction}` : ''].filter(Boolean).join('\n');
+      const unfit = now.flatMap((s, i) => Object.values(s).map((v) => badPlan(job, v)).filter(Boolean).map((why) => `Shot ${i + 1} cannot be filmed: ${why}.`));
+      const [bad, faults] = await Promise.all([misuse(job, now), attempt < 2 ? review('scenes', job, idea, now) : []]);
+      const problems = [...new Set([...bad, ...unfit, ...shotNotes(now), ...faults])];
+      // Advice alone never loses a plan that is free of wrong use.
+      if (!shots || bad.length <= wrong.length) { shots = now; wrong = bad; }
+      if (!problems.length || attempt === 2 || (attempt === 1 && !bad.length && !unfit.length)) break;
+      plan = await ask(problems).catch(() => null);
+    }
+    if (words) { delete job.lines; await linesFor(job, note); }
+    if (!shots) return;
+    // Used in the wrong place three times: the plain skeleton, which follows the card, is filmed instead.
+    if (wrong.length) {
+      trace('wrong_use', job, { shots: wrong.length });
+      learn(wrong, job.owner);
+      if (job.direct) job.direct.unresolved = [...new Set(['The shots put the product where it does not go, so the plain ones are used. Check "Where it goes" in what we understood.', ...(job.direct.unresolved ?? [])])];
+      if (!kept) { save(job); return; }
+      throw new Error('That change would use the product in the wrong way, so the shots stay as they were.');
+    }
+    const safe = (v) => (badPlan(job, v) ? '' : v);
+    job.scenes = { changed: true, ambient: safe(core.fit(text(plan?.ambient, 400), 160)), shots: shots.map((s) => ({ framing: safe(s.framing), action: safe(s.action), sfx: safe(s.sfx) })) };
     save(job);
   }
 
@@ -1101,9 +1146,9 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
         const spoken = TYPES[job.type].spoken && !job.say;
         job.filming = core.cameraMode(job.camera, job.type);
         if (note) await scenesFor(job, note);
-        // A wish to see something no preset shows is planned here: with angles nothing planned it before.
-        else if (job.angles && job.direct?.wishChangesShots) await scenesFor(job).catch((e) => console.error('scenes', e.message));
         await linesFor(job);
+        // Written after the words, so that each shot shows what is said over it. Without an answer the plain skeleton is filmed.
+        if (!note) await scenesFor(job).catch((e) => console.error('scenes', e.message));
         job.line = spoken ? job.lines?.options[job.lines.chosen] ?? null : null;
         const asked = note ? [`The shop read the draft and asks for this change: ${note}`] : [];
         const images = core.references(job).map((r, i) => image(job, r.file, `@Image${i + 1} (${r.role})`))
@@ -1178,20 +1223,14 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     return writeScript(jobId);
   }
 
-  /** Another filming style from the bank, then a new script. Text only: no picture or video is paid for. */
+  /** The same idea and words with other shots, then a new script. Text only: no picture or video is paid for. */
   function restyle(jobId) {
     const job = get(jobId);
     if (job.pro) throw fail(409, 'Change the brief instead.');
     if (job.direct?.status !== 'ready') throw fail(409, 'Write the script first.');
-    const all = presetsFor(job), tried = job.direct.tried ?? [];
-    let left = all.filter((e) => !tried.includes(e.id));
-    const fresh = !left.length; // every style was seen: go round again, without the current one
-    if (fresh) left = all.filter((e) => e.id !== job.direct.pattern);
-    if (!left.length) throw fail(409, 'There is no other style for this kind of video.');
-    // The idea, its words and its place stay: only the way it is filmed changes.
     return rewriteWith(job, async () => {
-      const pattern = left[0].id;
-      Object.assign(job.direct, { pattern, patternBy: 'order', tried: [...(fresh ? [] : tried), pattern] });
+      const seen = (job.scenes?.shots ?? []).map((s) => s.action).filter(Boolean);
+      Object.assign(job.direct, { way: (job.direct.way ?? 0) + 1, avoid: [...(job.direct.avoid ?? []), ...seen].slice(-10) });
       delete job.scenes;
     }, { words: false });
   }
@@ -1230,12 +1269,12 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     const job = get(jobId), concept = Number.isInteger(index) ? job.direct?.concepts?.[index] : null;
     if (!concept) throw fail(400, 'That idea cannot be used.');
     return rewriteWith(job, async () => {
-      // An idea comes with its own line and preset. A line that was checked is used as it is; a refused one is written again.
+      // An idea comes with its own line. A line that was checked is used as it is; a refused one is written again.
       const own = job.lines?.options?.findIndex((o) => concept.line && o.line === spokenAs(job, concept.line)) ?? -1;
       if (own >= 0 && !job.lines.options[own].problems.length) { Object.assign(job.lines, { chosen: own, by: 'you' }); delete job.scenes; }
       else await dropLines(job);
       const { line: _, ...rest } = concept;
-      Object.assign(job.direct, rest, { ideaBy: 'you', patternBy: 'the director', tried: [...new Set([...(job.direct.tried ?? []), concept.pattern].filter(Boolean))] });
+      Object.assign(job.direct, rest, { ideaBy: 'you', ...FRESH });
     });
   }
 
@@ -1249,6 +1288,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     if (facts.language === '') throw fail(400, 'Say which language is spoken.');
     const apply = (j) => {
       Object.assign(j.product, facts);
+      takeUsage(j, input?.usage);
       j.confirmed = true;
       if (j.direct?.unresolved) j.direct.unresolved = [...missing(j.product), ...j.direct.unresolved.filter((g) => g !== NO_PRICE && g !== NO_SIZE)];
     };

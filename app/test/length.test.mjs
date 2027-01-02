@@ -6,8 +6,9 @@ import * as core from '../lib/core.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
-import { sameFraming, craftNotes, cleanBrief, writeBrief, briefProblems } from '../lib/pro.mjs';
-import { presetPlan, isSelfie } from '../lib/presets.mjs';
+import { craftNotes, cleanBrief, writeBrief, briefProblems } from '../lib/pro.mjs';
+import { sameFraming } from '../lib/skeleton.mjs';
+import { filmPlan, isSelfie } from '../lib/filming.mjs';
 import { tempDir } from './support/tmp.mjs';
 
 const png = `data:image/png;base64,${Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64')}`;
@@ -68,8 +69,8 @@ test('two voices need nine seconds; with a friend filming, both hands are free',
   for (const [seconds, voice] of [[6, 'none'], [10, 'off'], [20, 'off']]) assert.equal(cleanBrief(brief('off'), pro({ seconds })).cast.companion.voice, voice);
   const alone = pro({ filming: 'handheld' }), friend = pro({ filming: 'handheld', pro: { story: { voice: 'off', shots: [] } } });
   assert.ok(isSelfie(alone) && !isSelfie(friend));
-  assert.match(presetPlan(alone).camera, /held in the left hand/);
-  assert.match(presetPlan(friend).camera, /held by a friend/);
+  assert.match(filmPlan(alone).camera, /held in the left hand/);
+  assert.match(filmPlan(friend).camera, /held by a friend/);
 });
 
 test('the planner of the shots hears of shots that look alike, Arabic directions and a hand that is not free, and nothing is held back for it', async () => {

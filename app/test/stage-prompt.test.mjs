@@ -6,7 +6,8 @@ import * as fc from 'fast-check';
 import { rmSync } from 'node:fs';
 import * as core from '../lib/core.mjs';
 import { TYPES } from '../lib/types.mjs';
-import { presetPlan } from '../lib/presets.mjs';
+import { filmPlan } from '../lib/filming.mjs';
+import { plain } from '../lib/skeleton.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { createAgents, demoAgents } from '../lib/agents.mjs';
 import { demoMedia } from '../lib/media.mjs';
@@ -173,7 +174,7 @@ test('a rewrite asked only for more detail never replaces a clean draft with a b
   let calls = 0;
   const script = await scripted(async ({ job: j }) => {
     // Complete for the video model; only the room is described thinly.
-    const draft = { ...presetPlan(j), layout: 'A table.', spoken_line: 'Look at this one, it is right here, I wear it daily.' };
+    const draft = { ...filmPlan(j), layout: 'A table.', spoken_line: 'Look at this one, it is right here, I wear it daily.' };
     return calls++ ? { ...draft, beats: ['The gold chain swings.', 'The chin lifts.'] } : draft;
   });
   assert.ok(calls > 1, 'a rewrite was asked for');
@@ -223,13 +224,13 @@ test('for a try-on the writer is not told the clothes come from the character sh
 
 test('every type, length and shape assembles a script that passes its own gate', () => {
   const fill = (k) => Array.from({ length: 40 }, (_, i) => `${k} detail ${i} sits 4 cm from the left.`).join(' ');
-  for (const [type, t] of Object.entries(TYPES)) {
+  for (const type of Object.keys(TYPES)) {
     for (const seconds of [4, 8, 9, 10]) {
       for (const aspect of core.ASPECTS) {
         const j = job({ type, seconds, aspect }, { name: 'argan oil', description: 'argan oil', size: '50 ml' });
         const prompt = core.assemblePrompt({ job: j, plan: plan({
           scene: fill('scene'), layout: fill('layout'), camera: fill('frame'),
-          beats: t.shots({ ...t.defaults, line: 'Argan oil.', language: 'English' }).map((s, i) => `${s[2]} ${fill(`beat${i}`)}`).slice(0, seconds >= 6 ? 3 : 2),
+          beats: plain(j, seconds >= 6 ? 3 : 2).map(([a], i) => `${a} ${fill(`beat${i}`)}`),
           behaviour: fill('pose'), expression: fill('face'), movement: fill('move'), spoken_line: 'Argan oil.',
         }) });
         assert.ok(prompt.length <= core.MAX_PROMPT, `${type} ${seconds} ${aspect}: ${prompt.length}`);

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
 import * as core from '../lib/core.mjs';
 import { TYPES } from '../lib/types.mjs';
-import { TONES, presetsFor, presetPlan } from '../lib/presets.mjs';
+import { TONES, filmPlan } from '../lib/filming.mjs';
 import { PLACES, newPlace, usualPlace } from '../lib/places.mjs';
 import { createStudio } from '../lib/studio.mjs';
 import { demoAgents } from '../lib/agents.mjs';
@@ -38,9 +38,8 @@ function build({ type, seconds, id, tone, place, camera, pick, line, ambience, b
     product: { name: 'clay cup', description: 'A clay cup.', language: 'English', size: '8 cm' },
     sheets: { ...(TYPES[type].who === 'none' ? {} : { character: { status: 'ready', file: 'c.png' } }), environment: { status: 'ready', file: 'e.png', ...room } },
   };
-  const ways = presetsFor(job);
-  job.direct = { pattern: ways[pick % ways.length].id, tone, ambience };
-  const plan = { ...presetPlan(job), spoken_line: line };
+  job.direct = { way: pick % 7, tone, ambience };
+  const plan = { ...filmPlan(job), spoken_line: line };
   if (bare) delete plan.ambient; // a plan written without any background must still not be filmed silent
   return { job, prompt: core.assemblePrompt({ job, plan }) };
 }
@@ -116,7 +115,7 @@ test("the director is asked what this video's background sounds like, and it rea
     const studio = createStudio({
       dir: tempDir('sound-'), media: demoMedia,
       // The real writer is code, so the test runs that one: what the director says must get through it.
-      agents: { ...demoAgents, async direct() { return { options: [{ idea: 'by the sink', line: LINE, tone: 'confiding', preset: '' }], place: 'bathroom', ambience, unresolved: [] }; }, async write({ job }) { return { ...presetPlan(job), spoken_line: job.line?.line ?? LINE }; } },
+      agents: { ...demoAgents, async direct() { return { options: [{ idea: 'by the sink', line: LINE, tone: 'confiding' }], place: 'bathroom', ambience, unresolved: [] }; }, async write({ job }) { return { ...filmPlan(job), spoken_line: job.line?.line ?? LINE }; } },
     });
     const job = studio.create({ type: 'talking_creator', seconds: 10, description: 'A serum that cuts oil.', product: { name: 'serum' }, photos: { product: [png] } });
     await studio.run(job.id);

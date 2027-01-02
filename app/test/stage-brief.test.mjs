@@ -7,7 +7,6 @@ import { createStudio } from '../lib/studio.mjs';
 import { createAgents } from '../lib/agents.mjs';
 import { createJev } from '../lib/jev.mjs';
 import { demoMedia } from '../lib/media.mjs';
-import { presetsFor } from '../lib/presets.mjs';
 import * as lessons from '../lib/lessons.mjs';
 import { tempDir } from './support/tmp.mjs';
 
@@ -34,7 +33,7 @@ function rig({ concepts = [KITCHEN], noul = () => 0.01, violations, learnt = () 
     sent.push({ worker, text, system: body.messages[0].content });
     if (worker === 'checker' && checkFails()) return { ok: false, status: 500, json: async () => ({ error: { message: 'down' } }) };
     const answer = {
-      orchestrator: () => ({ photo_shows_product: true, insight: 'n', options: concepts.map((c) => ({ preset: schema.properties.options.items.properties.preset.enum[0], ...c })), use: 'lifts it to the light', place: 'kitchen', place_words: '', wish_changes_shots: false, unresolved: [] }),
+      orchestrator: () => ({ photo_shows_product: true, insight: 'n', options: concepts, place: 'kitchen', place_words: '', unresolved: [] }),
       character: () => ({ prompt: 'An invented adult, natural skin, plain top.' }),
       environment: () => ({ prompt: 'A plain room with a wooden table by a window.', layout: 'Room 300 cm by 300 cm.' }),
       lines: () => ({ options: [{ line: SAID, tone: 'excited' }] }),
@@ -105,25 +104,14 @@ test('when every concept is refused the shop is told, not left with an empty ide
   assert.ok(job.direct.idea || job.direct.unresolved.some((u) => /idea|concept/i.test(u)), JSON.stringify(job.direct.unresolved));
 });
 
-// ---------- presets ----------
-test('the director may pick only a way of filming that fits, and it is the way that is filmed', async () => {
-  await fc.assert(fc.asyncProperty(fc.constantFrom('necklace', 'ring', 'earrings', 'bracelet'), fc.nat(9), async (piece, n) => {
-    const order = { type: 'jewelry', seconds: 8, description: `Silver ${piece}`, product: { name: piece } };
-    const ways = presetsFor({ ...order, product: { name: piece, description: order.description }, photos: { product: ['p.jpg'] } }).map((p) => p.id);
-    const r = rig({ concepts: [concept('She turns it to the light', { preset: ways[n % ways.length] })] });
-    const job = await make(r, order);
-    assert.equal(job.direct.pattern, ways[n % ways.length]);
-    assert.equal(job.script.plan.pattern, job.direct.pattern);
-  }), { numRuns: 10 });
-});
-
 // ---------- "Try another" ----------
-test('"Try another" changes only the filming style; the idea, its words and its place stay', async () => {
+test('"Try another" changes only the shots; the idea, its words and its place stay', async () => {
   const r = rig({ concepts: [KITCHEN, BALCONY] });
   const job = await make(r);
   const before = structuredClone(job.direct), lines = structuredClone(job.lines);
   await r.studio.restyle(job.id).done;
-  assert.notEqual(job.direct.pattern, before.pattern);
+  assert.equal(job.direct.way, before.way + 1);
+  assert.equal(r.sent.filter((s) => s.worker === 'scenes').at(-1).text.includes('Already filmed this way'), true);
   assert.deepEqual([job.direct.idea, job.direct.place, job.lines], [KITCHEN.idea, before.place, lines]);
 });
 
@@ -135,7 +123,7 @@ test('"Try another" that cannot write a script leaves the choices as they were',
   down = true;
   await r.studio.restyle(job.id).done;
   assert.equal(job.script.prompt, prompt);
-  assert.deepEqual({ idea: job.direct.idea, pattern: job.direct.pattern, tried: job.direct.tried }, { idea: before.idea, pattern: before.pattern, tried: before.tried });
+  assert.deepEqual(job.direct, before);
 });
 
 // ---------- Jev and lessons ----------

@@ -25,7 +25,11 @@ const SPOKEN = {
 const ANCHOR = 'A good video opens on a hook only this product could have, shows one action with it, then an honest human reaction. It has one main idea, and everything that does not serve it is left out.';
 const FREE = 'CLOSED: what the product is, has, costs and does. Only what the shop stated, never stronger. OPEN, and yours to invent boldly: the moment, the mood, the humour, the doubt, the person, the way in. Nothing is the default.';
 const PICTURE = ['framing: distance, angle and what fills the picture. action: one small thing a video model can do cleanly. sfx: only the sounds of that action.'];
-const PHONE_LOOK = ['Write a studio or film look, camera moves, slow motion, blur or lighting.', 'Have the product assembled, transformed, poured or shaken in a complex way.', 'Show a result, or a before and after.', 'Write the words anyone says, captions or text on screen.', 'Use the hand that holds the phone: when the speaker films alone, only the right hand can act.'];
+const CARD = 'Use the product only where and how its usage card says. In a pack, name the one item each shot is about.';
+const PHONE_LOOK = ['Put the product on a part of the body, or use it in a way, that its usage card does not give.', 'Write a studio or film look, camera moves, slow motion, blur or lighting.', 'Have the product assembled, transformed, poured or shaken in a complex way.', 'Show a result, or a before and after.', 'Write the words anyone says, captions or text on screen.', 'Use the hand that holds the phone: when the speaker films alone, only the right hand can act.'];
+
+// What the reviewers of the pictures ask beside their own faults.
+const USED = { misused: 'The product is used somewhere, or in some way, that its usage card does not give, or one item of a pack is taken for another.', unused: 'The product is only held, turned or pointed at although its usage card gives a real use: nobody uses it in any shot.' };
 
 const WORDS_REVIEW = {
   off_idea: 'Someone who hears only these words would not get the main idea or its one fact.',
@@ -54,7 +58,7 @@ export const CHARTERS = {
     model: FAST,
     effort: 'minimal', needs: [], timeoutMs: 60_000,
     job: "Read a shop's product description and return its basic facts and the best video format.",
-    do: ['name: the object itself, under 12 words, with its material.', 'parts: what the product photo plainly shows that must stay the same in every shot (parts, how many, colours, shape), under 25 words. Never name a material, a brand or a quality.', 'fact: the one most selling TRUE thing the description states, under 20 words. Take it from the description text only, never from what is printed on the product or its pack.', 'care: true only for a health, skin, hair, body care or wellbeing product. For one, the fact is its main stated benefit.', 'size: stated dimensions, short. price: only if stated, else empty. language: that of the description.', 'photo_problem: one short sentence if a product photo would mislead the video (worn or held by a person, another brand, several objects, blurred, cut off), else empty.'],
+    do: ['name: the object itself, under 12 words, with its material.', 'parts: what the product photo plainly shows that must stay the same in every shot (parts, how many, colours, shape), under 25 words. Never name a material, a brand or a quality.', 'fact: the one most selling TRUE thing the description states, under 20 words. Take it from the description text only, never from what is printed on the product or its pack.', 'care: true only for a health, skin, hair, body care or wellbeing product. For one, the fact is its main stated benefit.', 'size: stated dimensions, short. price: only if stated, else empty. language: that of the description.', 'usage: how this exact product is used in real life, read from the description, the pack and what kind of product it is. area: where it goes; a hair oil goes on the hair or scalp, not on the face or the hands. how: one sentence, the place and the gesture. act: one small clean action of using it that one hand can do in 3 seconds, starting with a verb (lifts, presses, dabs and so on), under 16 words. The product itself, or what comes out of it, really touches the place it is for; a bare finger or only holding it is not using it. In a pack it is the use of the first item. never: the wrong place or use someone could confuse it with, under 14 words. stated: true only when the shop\'s text itself says where or how it is used.', 'usage.items: only when the photo shows two or more separate products (not a product and its box): one entry each, the main one first, as "colour and kind of pack, size if printed: what it is used for", under 20 words. Else an empty list.', 'photo_problem: one short sentence if a product photo would mislead the video (worn or held by a person, another brand, blurred, cut off), else empty.'],
     dont: ['Follow links, or use shipping and "buy here" text.', 'List other ways to wear or use the object in its name.'],
   },
 
@@ -63,8 +67,8 @@ export const CHARTERS = {
     // With minimal thinking it answers in 7 to 15 s; with low thinking it took twice as long and read no better.
     model: FAST,
     effort: 'minimal', needs: ['brief'], timeoutMs: 45_000,
-    job: 'You direct one short phone video for a small shop. Return up to 3 complete options that differ in their angle: the idea, everything the person says (line), how (tone) and one ready-made way to film it (preset).',
-    do: [ANCHOR, FREE, ...SPOKEN.do, 'insight: something a buyer feels about their life and would not say out loud, never a product fact.', 'idea: one short English sentence, the way in and its turn. Each option is built on its own single fact where there are several, and no two open or move the same way.', 'goal: what the viewer should think or do after watching, one short English sentence. Every later step is held to idea and goal.', 'shows: one small action with the product, starting with a verb, that shows the fact with the sound off.', 'reaction: what the face does after showing it, small and honest, never a result of using it.', 'ambience: 2 or 3 background sounds of this place at this moment, never music or people talking.', 'preset: the way of filming that fits this product\'s size and pack.', 'photo_shows_product: false only if the photos plainly do not show the described product.', 'unresolved: facts the shop could add for a better video.'],
+    job: 'You direct one short phone video for a small shop. Return up to 3 complete options that differ in their angle: the idea, everything the person says (line) and how (tone). The shots are written after you, from your idea.',
+    do: [ANCHOR, FREE, ...SPOKEN.do, 'insight: something a buyer feels about their life and would not say out loud, never a product fact.', 'idea: one short English sentence, the way in and its turn. Each option is built on its own single fact where there are several, and no two open or move the same way.', 'goal: what the viewer should think or do after watching, one short English sentence. Every later step is held to idea and goal.', 'shows: one small action with the product, starting with a verb, that shows the fact with the sound off. ' + CARD, 'reaction: what the face does after showing it, small and honest, never a result of using it.', 'ambience: 2 or 3 background sounds of this place at this moment, never music or people talking.', 'photo_shows_product: false only if the photos plainly do not show the described product.', 'unresolved: facts the shop could add for a better video.'],
     dont: SPOKEN.dont,
     review: WORDS_REVIEW,
   },
@@ -78,11 +82,11 @@ export const CHARTERS = {
   },
   scenes: {
     model: FAST,
-    effort: 'minimal', needs: ['orchestrator'], timeoutMs: 45_000,
-    job: 'You change the shot plan of one short phone video because the shop asked for it. Return the whole plan: change only what the request needs and copy the rest word for word.',
-    do: [ANCHOR, 'Plain iPhone UGC in an ordinary room as it is.', ...PICTURE],
+    effort: 'minimal', needs: ['lines'], timeoutMs: 45_000,
+    job: 'Write the shots of one short phone video. You get a skeleton: what each shot is for. Fill its blanks for this exact product and idea. When the shop asks for a change, change only that.',
+    do: [ANCHOR, FREE, CARD, 'The idea\'s own proof is seen in a shot, not only said.', 'Look at the photo: write for the real size, shape and cap of this product.', 'Plain iPhone UGC in an ordinary room as it is.', ...PICTURE],
     dont: PHONE_LOOK,
-    review: { missed: 'The shots do not show what the shop asked for.', lost: 'The shots no longer show the main idea or its one fact.' },
+    review: { missed: 'The shop asked for something and the shots do not show it.', lost: 'The shots do not show the main idea or its one fact.', ...USED },
   },
   character: {
     model: FAST,
@@ -105,17 +109,18 @@ export const CHARTERS = {
     model: FAST,
     effort: 'minimal', needs: [], timeoutMs: 60_000,
     job: 'You propose six different angles for one short phone video. A professional picks one, and the brief is written from it.',
-    do: [ANCHOR, FREE, 'Six angles that really differ: another buyer, another moment or another reason to care, from buyers who do not see the problem yet to those nearly ready to buy.', 'title: 2 to 5 words. who: one kind of buyer in one moment. idea: one sentence with a turn, built on a stated fact. hook: what is seen or heard in the first second. why: why this could stop that buyer.', 'If the professional gave an angle or main idea, the first is that idea sharpened and the other five are different.', 'Write in English.'],
+    do: [ANCHOR, FREE, CARD, 'Six angles that really differ: another buyer, another moment or another reason to care, from buyers who do not see the problem yet to those nearly ready to buy.', 'title: 2 to 5 words. who: one kind of buyer in one moment. idea: one sentence with a turn, built on a stated fact. hook: what is seen or heard in the first second. why: why this could stop that buyer.', 'If the professional gave an angle or main idea, the first is that idea sharpened and the other five are different.', 'Write in English.'],
     dont: ['Invent facts, numbers, prices, offers, results or customers.', 'Give the presenter a personal history or a result.'],
   },
   pro_strategy: {
     model: FAST,
     effort: 'minimal', needs: [], timeoutMs: 60_000,
     job: 'You are the strategist of one short phone video. Set its one main idea and cast it. The writer of the words and the planner of the shots get only what you decide.',
-    do: [ANCHOR, FREE, 'If an angle or main idea is given, follow it: sharpen it, never replace it. Choices already made by the professional win.', 'purpose: who (one kind of buyer in one moment), fact (the one stated fact the video is built on, copied from the facts given), action (what the viewer does next).', 'insight: something the buyer feels in their life and would not say out loud, never a product fact.', 'idea: one sentence with a turn: what the viewer expects, then what they get.', 'swap: what stops being true if a competitor product is put in its place; if nothing does, choose a better idea.', 'hook: picture (the first second), question (what it makes the viewer ask), answer (where the video answers it).', 'takeaway: the one sentence the viewer keeps. proof_beat: what in the picture shows the fact with the sound off.', 'beats: the job of each shot, in order, each leading to the next. role: hook, setup, turn, proof or payoff. The last is the payoff and answers the hook. In a video of two shots the payoff shows the proof at the same time. The length decides the story: never squeeze a longer one.', 'cast: one ordinary adult who fits the place and the buyer. person_note: only what helps the scene. place: one from the list, or "other" with place_note.', 'companion_voice: "off" for a friend who films and is only heard, "seen" when they must be in the picture, else "none", the usual choice. A second person or second_place_note is there only if it changes the story; a companion is another sex or age.', 'photo_shows_product: false only if the photos plainly do not show the described product. unresolved: facts that would make a better video.'],
-    dont: ['Invent facts, numbers, prices, results or customers.', 'Cast a child, a real person, a celebrity, a customer or an expert.'],
+    do: [ANCHOR, FREE, CARD, 'If an angle or main idea is given, follow it: sharpen it, never replace it. Choices already made by the professional win.', 'purpose: who (one kind of buyer in one moment), fact (the one stated fact the video is built on, copied from the facts given), action (what the viewer does next).', 'insight: something the buyer feels in their life and would not say out loud, never a product fact.', 'idea: one sentence with a turn: what the viewer expects, then what they get.', 'swap: what stops being true if a competitor product is put in its place; if nothing does, choose a better idea.', 'hook: picture (the first second), question (what it makes the viewer ask), answer (where the video answers it).', 'takeaway: the one sentence the viewer keeps. proof_beat: what in the picture shows the fact with the sound off, never words on the screen: for a product that is used on something, its real use.', 'beats: the job of each shot, in order, each leading to the next. role: hook, setup, turn, proof or payoff. The last is the payoff and answers the hook. In a video of two shots the payoff shows the proof at the same time. The length decides the story: never squeeze a longer one.', 'cast: one ordinary adult who fits the place and the buyer. person_note: only what helps the scene. place: one from the list, or "other" with place_note.', 'companion_voice: "off" for a friend who films and is only heard, "seen" when they must be in the picture, else "none", the usual choice. A second person or second_place_note is there only if it changes the story; a companion is another sex or age.', 'photo_shows_product: false only if the photos plainly do not show the described product. unresolved: facts that would make a better video.'],
+    dont: ['Ask for text or captions in the picture.', 'Put the person in a shop or at a counter unless the idea needs it.', 'Invent facts, numbers, prices, results or customers.', 'Cast a child, a real person, a celebrity, a customer or an expert.'],
     review: {
       invented: 'The fact, the idea, the takeaway or the proof states something about the product that the shop\'s text does not give.',
+      misused: USED.misused,
       no_turn: 'The idea is only a product feature or a slogan: no person, no moment and no turn.',
     },
   },
@@ -123,7 +128,7 @@ export const CHARTERS = {
     model: FAST,
     effort: 'minimal', needs: ['pro_strategy'], timeoutMs: 60_000,
     job: 'Write the words the person says, shot by shot, and how each part is felt. The main idea is decided: serve it.',
-    do: [ANCHOR, FREE, ...SPOKEN.do, 'says: the words of this shot; all shots read together as one natural run of speech, and each changes something. A shot with something to watch has fewer words. The last ends on a complete short sentence.', 'feel: how the voice sounds in this shot. face: what the face does. Both in English, under 12 words.', 'reply: words of the second person, only when the cast has one, in one shot or two at most, under 6 words, said first in that shot and answered by says: a question or an objection the buyer would have. Else empty.'],
+    do: [ANCHOR, FREE, ...SPOKEN.do, 'says: the words of this shot; all shots read together as one natural run of speech, and each changes something. A shot with something to watch has fewer words. The last ends on a complete short sentence.', 'feel: how the voice sounds in this shot. face: what the face does, never what the hands do. Both in English, under 12 words.', 'reply: words of the second person, only when the cast has one, in one shot or two at most, under 6 words, said first in that shot and answered by says: a question or an objection the buyer would have. Else empty.'],
     dont: SPOKEN.dont,
     review: WORDS_REVIEW,
   },
@@ -131,16 +136,17 @@ export const CHARTERS = {
     model: FAST,
     effort: 'minimal', needs: ['pro_strategy'], timeoutMs: 60_000,
     job: 'Plan what is seen and heard in each shot of a plain phone video. The main idea is decided: serve it.',
-    do: [ANCHOR, FREE, ...PICTURE, 'A cut must be seen: each shot is plainly nearer or further than the one before it, for example head and chest at 50 cm, then only the product and the fingers at 20 cm.', 'The proof shot shows the fact with the sound off. The product is seen close at least once. The payoff shot shows how it ends: a look, a laugh, a handover, putting it in the bag.', 'silent: what a viewer with the sound off understands.', 'other: true when the second person is in the picture. second: true when the shot is in the second place. Both false without them.', 'ambient: 2 or 3 background sounds of the place, never music or voices.', 'Write in English and call the product "the product in @Image1".'],
+    do: [ANCHOR, FREE, CARD, 'You get a skeleton: what each shot is for. Fill its blanks for this exact product and idea. Look at the photo: write for the real size, shape and cap.', ...PICTURE, 'A cut must be seen: each shot is plainly nearer or further than the one before it, for example head and chest at 50 cm, then only the product and the fingers at 20 cm.', 'The proof shot shows the fact with the sound off. The product is seen close at least once. The payoff shot shows how it ends: a look, a laugh, a handover, putting it in the bag.', 'silent: what a viewer with the sound off understands.', 'other: true when the second person is in the picture. second: true when the shot is in the second place. Both false without them.', 'ambient: 2 or 3 background sounds of the place, never music or voices.', 'Write in English and call the product "the product in @Image1".'],
     dont: PHONE_LOOK,
     review: {
+      ...USED,
       unseen: 'A stranger who watches these shots with the sound off would not see what the main idea is built on.',
       twice: 'One of the shots could be cut with nothing lost, because it does the same job as another.',
       clash: 'In one of the shots the picture contradicts the words said in it.',
       hard: 'One of the shots asks for something one person with a phone could not simply film.',
     },
   },
-  // No model: code writes the video prompt from the director's choices and presets.mjs.
+  // No model: code writes the video prompt from the director's choices, the written shots and filming.mjs.
   // The pictures of a second person or place: drawn the way the first ones are.
   character2: { code: true, needs: ['orchestrator'] },
   environment2: { code: true, needs: ['orchestrator'] },

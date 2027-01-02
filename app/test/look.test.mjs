@@ -12,6 +12,7 @@ import { newPerson } from '../lib/persona.mjs';
 import { tempDir } from './support/tmp.mjs';
 
 const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]).toString('base64')}`;
+import { plain } from '../lib/skeleton.mjs';
 const types = Object.keys(TYPES);
 const anyType = fc.constantFrom(...types), anyLength = fc.integer({ min: core.SECONDS.min, max: core.SECONDS.max });
 const jobOf = (type, over = {}) => ({
@@ -20,7 +21,7 @@ const jobOf = (type, over = {}) => ({
 });
 const planOf = (type, over = {}) => {
   const t = TYPES[type];
-  return { scene: 'A small room with a wooden table.', camera: 'The phone is 60 cm away', beats: t.shots({ ...t.defaults, line: 'Argan oil.', language: 'English' }).map((s) => s[2]).slice(0, 3), spoken_line: t.spoken ? 'Argan oil.' : '', sound: 'cloth', ...over };
+  return { scene: 'A small room with a wooden table.', camera: 'The phone is 60 cm away', beats: plain(jobOf(type), 3).map(([a]) => a), spoken_line: t.spoken ? 'Argan oil.' : '', sound: 'cloth', ...over };
 };
 /** Without a choice, formats that need both hands or the whole body put the phone on a stand. */
 const usual = (type) => (['talking_creator', 'hands_only', 'home_demo', 'food_taste'].includes(type) ? 'handheld' : 'tripod');

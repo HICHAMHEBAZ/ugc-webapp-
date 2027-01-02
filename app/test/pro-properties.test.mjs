@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStudio } from '../lib/studio.mjs';
 import { demoAgents, createAgents } from '../lib/agents.mjs';
-import { presetsFor } from '../lib/presets.mjs';
+import { AREAS } from '../lib/usage.mjs';
 import { demoMedia } from '../lib/media.mjs';
 import { briefProblems, cleanBrief, writeBrief } from '../lib/pro.mjs';
 import { CHARTERS } from '../lib/charters.mjs';
@@ -164,16 +164,16 @@ test('every type says what its Pro brief has to keep showing', () => {
   for (const [id, t] of Object.entries(TYPES)) assert.ok(t.stays?.length > 20, id);
 });
 
-test('every Pro writer gets the chosen type, the anchor order, and the shot writers its bank of moves', async () => {
+test('every Pro writer gets the chosen type, the anchor order, the usage card, and the shot writers the skeleton', async () => {
   for (const type of SPOKEN) for (const step of ['strategy', 'script', 'shots']) {
     let sent = '';
     const fake = async (url, o) => { sent = JSON.parse(o.body).messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.map((c) => c.text ?? '').join('\n'))).join('\n'); return new Response(JSON.stringify({ choices: [{ message: { content: '{}' } }] })); };
-    const job = { type, seconds: 10, product: { name: 'clay cup', language: 'English', description: 'A clay cup.' }, photos: { product: [] }, choices: {}, pro: {} };
+    const job = { type, seconds: 10, product: { name: 'clay cup', language: 'English', description: 'A clay cup.', usage: { area: 'hair', how: 'A drop on the roots.', act: '', never: 'the hands', items: [], stated: false } }, photos: { product: [] }, choices: {}, pro: {} };
     await createAgents('k', fake).pro({ step, job, n: 3, images: [], data: {} }).catch(() => {});
     const at = `${type} ${step}`;
     assert.ok(sent.includes(`"${TYPES[type].label}"`) && sent.includes(TYPES[type].stays), at);
     assert.match(sent, /opens on a hook only this product could have/, at);
-    assert.equal(sent.includes('The bank of ways'), step === 'shots', at);
-    if (step === 'shots') for (const p of presetsFor(job)) assert.ok(sent.includes(p.title), `${at}: ${p.id}`);
+    assert.ok(sent.includes(AREAS.hair) && sent.includes('A drop on the roots.') && sent.includes('the hands'), at);
+    assert.equal(/SKELETON/i.test(sent.split('USAGE CARD')[1]), step === 'shots', at);
   }
 });

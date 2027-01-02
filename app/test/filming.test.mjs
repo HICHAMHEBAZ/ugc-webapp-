@@ -1,9 +1,9 @@
-// The ready-made plans: every one of them, for every length and way of filming, must pass the gate that guards the money.
+// The plain skeleton, filmed when nobody wrote the shots: for every length and way of filming, must pass the gate that guards the money.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as core from '../lib/core.mjs';
 import { TYPES } from '../lib/types.mjs';
-import { PRESETS, TONES, presetsFor, presetPlan } from '../lib/presets.mjs';
+import { TONES, filmPlan } from '../lib/filming.mjs';
 import { PLACES, newPlace, usualPlace } from '../lib/places.mjs';
 
 const NAMES = { jewelry: ['silver necklace', 'hoop earrings', 'silver ring', 'silver bracelet'] };
@@ -16,25 +16,24 @@ function* jobs() {
       product: { name, description: `A ${name}.`, language: 'English', size: '8 cm' },
       sheets: { ...(TYPES[type].who === 'none' ? {} : { character: { status: 'ready', file: 'c.png' } }), environment: { status: 'ready', file: 'e.png', ...place } },
     };
-    for (const p of presetsFor(job)) yield [{ ...job, direct: { pattern: p.id, tone: 'teasing', use: 'presses it once onto the board' } }, p];
+    for (const way of [0, 1]) yield [{ ...job, product: { ...job.product, usage: { area: 'home', how: '', act: way ? '' : 'presses it once onto the board', never: '', items: [], stated: false } }, direct: { way, tone: 'teasing' } }, { id: `${type} ${way}` }];
   }
 }
 const build = (job) => {
-  const plan = { ...presetPlan(job), spoken_line: 'Look at this one right here.' };
+  const plan = { ...filmPlan(job), spoken_line: 'Look at this one right here.' };
   return { plan, prompt: core.assemblePrompt({ job: { ...job, scenes: { ambient: '', shots: plan.shots } }, plan }) };
 };
 
-test('every preset, length and way of filming passes the gate with full detail', () => {
+test('every type, length and way of filming passes the gate with full detail', () => {
   let n = 0;
   for (const [job, p] of jobs()) {
     const { plan, prompt } = build(job), at = `${p.id} ${job.filming} ${job.seconds}s`;
     assert.deepEqual(core.lint(job, prompt), [], `${at}\n${prompt}`);
     assert.deepEqual(core.thin(plan, TYPES[job.type].who), [], at);
-    assert.equal(plan.pattern, p.id);
     assert.doesNotMatch(prompt, /\{[PU]\}/);
     n++;
   }
-  assert.ok(n > 500, String(n));
+  assert.ok(n > 400, String(n));
 });
 
 test('from 9 seconds the second shot is a close-up of the product, never a talking face; 6 seconds are two shots that answer each other', () => {
@@ -52,17 +51,12 @@ test('from 9 seconds the second shot is a close-up of the product, never a talki
 test('a phone held by the person leaves one free hand', () => {
   for (const [job, p] of jobs()) {
     if (job.filming !== 'handheld' || job.type === 'clothing_tryon' || job.type === 'bags_shoes') continue;
-    assert.doesNotMatch(presetPlan(job).shots.map((s) => s.action).join(' '), /both hands|left hand/i, p.id);
+    assert.doesNotMatch(filmPlan(job).shots.map((s) => s.action).join(' '), /both hands|left hand/i, p.id);
   }
 });
 
-test('every type has at least two presets, for each piece of jewellery too', () => {
-  for (const [job] of jobs()) assert.ok(presetsFor(job).length >= 2, `${job.type} ${job.product.name} ${job.filming}`);
-  assert.equal(new Set(PRESETS.map((p) => p.id)).size, PRESETS.length);
-});
-
-test('the back of a garment is shown only with a cut and a second photo', () => {
-  for (const [job] of jobs()) if (job.type === 'clothing_tryon') assert.equal(presetsFor(job).some((p) => p.back), core.shotCount(job.seconds) > 2 && job.photos.product.length > 1);
+test('asking for another way always opens the video differently', () => {
+  for (const [job] of jobs()) assert.notEqual(filmPlan(job).shots[0].action, filmPlan({ ...job, direct: { ...job.direct, way: job.direct.way + 1 } }).shots[0].action, `${job.type} ${job.seconds}`);
 });
 
 test('a ring-light stand and a phone in the hand look different, and both look like a phone', () => {
@@ -73,18 +67,19 @@ test('a ring-light stand and a phone in the hand look different, and both look l
   }
 });
 
-test('a shot the shop asked to change wins, and an empty or refused field falls back to the preset', () => {
+test('a shot the shop asked to change wins, and an empty or refused field falls back to the skeleton', () => {
   for (const [job] of jobs()) {
-    const base = presetPlan(job).shots, plan = presetPlan(job, { changed: [{ framing: '', action: 'The right hand waves the product once', sfx: '' }] });
+    const base = filmPlan(job).shots, plan = filmPlan(job, { shots: [{ framing: '', action: 'The right hand waves the product once', sfx: '' }] });
     assert.equal(plan.shots[0].framing, base[0].framing);
     assert.match(plan.beats[0], /waves the product once/);
   }
 });
 
 test('an act that promises or asks for a film effect is replaced by a plain one', () => {
-  const [job] = [...jobs()].find(([j, p]) => p.id === 'hand-bring-in' && j.seconds === 10);
-  for (const use of ['cures the pain at once', 'presses it in slow motion', '']) assert.match(presetPlan({ ...job, direct: { ...job.direct, use } }).shots[1].action, /lifts the product in @Image1 10 cm/);
-  assert.match(presetPlan(job).shots[1].action, /presses it once onto the board/);
+  const [job] = [...jobs()].find(([j]) => j.type === 'hands_only' && j.seconds === 10);
+  const with_ = (act) => filmPlan({ ...job, product: { ...job.product, usage: { ...job.product.usage, act } } }).shots[1].action;
+  for (const act of ['cures the pain at once', 'presses it in slow motion', '']) assert.match(with_(act), /turns it by a few degrees/);
+  assert.match(with_('presses it once onto the board'), /presses it once onto the board/);
 });
 
 test('every tone passes the gate', () => {

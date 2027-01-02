@@ -682,7 +682,7 @@ const edited = (i) => (i.type === 'checkbox' ? i.checked !== i.defaultChecked : 
 function keepEdits() {
   const area = $('#prompt');
   const changed = mode === 'job' && ((area && job?.script.prompt && area.value !== job.script.prompt) || [...typed.values()].some((t) => !t.sent)
-    || [...document.querySelectorAll('.facts input, .brief-screen [data-field]')].some(edited));
+    || [...document.querySelectorAll('.facts input, .facts [data-field], .brief-screen [data-field]')].some(edited));
   if (changed && !confirm('Your unsaved changes will be lost. Carry on?')) return false;
   typed.clear();
   return true;
@@ -935,7 +935,8 @@ function decisions() {
     // With angles, the other ideas are on the angle screen.
     if (s.status === 'ready' && !job.angles) (d.concepts ?? []).forEach((c, i) => { if (c.idea !== d.idea) rows.push(row('Other idea', c.idea, null, use('idea', i))); });
     if (s.status === 'ready' && job.filming) rows.push(row('Camera', job.filming === 'tripod' ? 'On a tripod' : 'Handheld', by(['tripod', 'handheld'].includes(job.camera) ? 'you' : null)));
-    rows.push(row('What happens', config.styles[d.pattern] ?? 'The usual steps for this kind', d.pattern ? by(d.patternBy) : null,
+    const shots = (job.scenes?.shots ?? []).map((x) => plainNames(x.action ?? '')).filter(Boolean);
+    rows.push(row('What happens', shots.length ? shots.map((x, i) => `${i + 1}. ${x.replace(/[\s.]*$/, '.')}`).join(' ') : 'The plain steps for this product', job.scenes?.changed ? 'Written for this product' : null,
       job.pro ? null : waits(el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Try another', title: `Writes ${job.cuts ? 'all three scripts' : 'the script'} again. No picture or video is paid for.`, onclick: () => { if (keepEdits()) act('style', {}); } }))));
   }
   const L = job.lines;
@@ -955,22 +956,46 @@ function decisions() {
   return el('details', { className: 'panel' }, el('summary', {}, 'Decisions'), el('div', { className: 'decisions' }, el('ul', {}, ...rows)));
 }
 
+/** Where and how the product is used, as the AI read it and as every shot has to follow it. A wrong guess is corrected here. */
+function usageFields(disabled = false) {
+  const u = job.product.usage ?? { area: 'none', items: [] }, inputs = {};
+  const field = (key, label, input, hint) => {
+    inputs[key] = input;
+    input.disabled = disabled;
+    input.dataset.field = '';
+    return el('label', { className: 'field' }, label, hint ? el('small', {}, hint) : null, input);
+  };
+  const line = (key, label, max, hint) => field(key, label, el('input', { defaultValue: u[key] ?? '', maxLength: max, dir: 'auto' }), hint);
+  const area = el('select', {}, ...Object.entries(config.areas).map(([value, textContent]) => el('option', { value, textContent, selected: value === u.area })));
+  area.defaultValue = u.area; // a dropdown has none of its own, so it always looked edited
+  const node = el('div', { className: 'usage' },
+    u.stated ? null : el('p', { className: 'hint' }, 'AI guessed how this product is used. Every shot follows it, so correct it if it is wrong.'),
+    field('area', 'Where it goes', area), line('how', 'How it is used', 240), line('act', 'What the hand does in the video', 120), line('never', 'Never show', 160),
+    field('items', 'Items in the pack', el('textarea', { rows: 3, defaultValue: (u.items ?? []).join('\n'), dir: 'auto' }), 'One on each line, the main one first. Empty for one product.'));
+  return {
+    node,
+    value: () => ({ ...Object.fromEntries(['area', 'how', 'act', 'never'].map((k) => [k, inputs[k].value.trim()])), items: inputs.items.value.split('\n').map((x) => x.trim()).filter(Boolean) }),
+    sent: () => { for (const i of Object.values(inputs)) i.defaultValue = i.value; },
+  };
+}
+const usagePanel = (usage, open = false) => el('details', { className: 'panel', open }, el('summary', {}, 'How the product is used'), usage.node);
+
 // What was read from the shop's text. A wrong price or fact is corrected here, before anything is paid.
 function understood() {
   const d = job.direct, s = job.script, p = job.product;
   const busy = filming(job) || !['ready', 'failed'].includes(s.status);
   const field = (key, label, max, hint) => el('label', { className: 'field' }, label, hint ? el('small', {}, hint) : null, el('input', { name: key, defaultValue: p[key] ?? '', maxLength: max, disabled: busy, dir: 'auto' }));
-  const error = el('p', { className: 'error', role: 'alert' });
+  const error = el('p', { className: 'error', role: 'alert' }), usage = usageFields(busy);
   const box = el('details', { className: 'panel facts', open: s.status === 'failed' || s.violations?.length > 0 }, el('summary', {}, 'What we understood'),
     field('name', 'Product', 160), field('fact', 'Main fact', 300),
     el('div', { className: 'row' }, field('size', 'Size', 300), field('price', 'Price', 80, 'Said only if you give one.')),
-    field('language', 'Spoken language', 60), error,
+    field('language', 'Spoken language', 60), usage.node, error,
     waits(el('button', { type: 'button', disabled: busy, textContent: 'Save and rewrite', onclick: () => {
-      const facts = Object.fromEntries([...box.querySelectorAll('input')].map((i) => [i.name, i.value.trim()]));
+      const facts = Object.fromEntries([...box.querySelectorAll('input[name]')].map((i) => [i.name, i.value.trim()]));
       error.textContent = !facts.name ? 'Give the product a name.' : !facts.language ? 'Say which language is spoken.' : '';
       const area = $('#prompt');
       if (error.textContent || (area && area.value !== s.prompt && !confirm('Your unsaved changes to the script will be lost. Carry on?'))) return;
-      act('facts', facts);
+      act('facts', { ...facts, usage: usage.value() });
     } })), el('p', { className: 'hint' }, `Writes ${job.cuts ? 'all three scripts' : 'the script'} again. No picture or video is paid for.`));
   return box;
 }
@@ -1093,11 +1118,13 @@ function angleScreen() {
   }), el('span', {}, el('strong', {}, a.title), el('span', { className: 'idea', dir: 'auto' }, a.idea), el('small', { dir: 'auto' }, `Opens on: ${a.hook}`), el('small', { dir: 'auto' }, `For: ${a.who}`), el('small', { dir: 'auto' }, a.why))));
   const fields = [['idea', 'Idea', 2], ['hook', 'First second', 1], ['who', 'Buyer', 1]].map(field);
   put();
+  const usage = usageFields();
   const write = el('button', { type: 'button', className: 'primary', textContent: 'Write the brief for this angle · free', onclick: async () => {
     if (b && !confirm('A new brief replaces the one you have, and that one is not kept. Carry on?')) return;
     for (const x of Object.values(inputs)) x.defaultValue = x.value;
+    usage.sent();
     choosing = null;
-    if (!await act('plan', { angle: at, edit }, write)) choosing = b ? job.id : null;
+    if (!await act('plan', { angle: at, edit, usage: usage.value() }, write)) choosing = b ? job.id : null;
   } });
   const more = el('button', { type: 'button', textContent: 'Six other angles · free', onclick: async () => {
     if (!keepEdits()) return;
@@ -1107,7 +1134,7 @@ function angleScreen() {
   return [el('div', { className: 'brief-screen' },
     d?.error ? el('p', { className: 'alert' }, d.error) : null,
     el('p', { className: 'hint' }, 'AI proposed these from your description and photos, with no research. Check each claim.'),
-    el('fieldset', { className: 'angles' }, el('legend', { className: 'hint' }, `${options.length} angles`), ...cards), ...fields,
+    el('fieldset', { className: 'angles' }, el('legend', { className: 'hint' }, `${options.length} angles`), ...cards), ...fields, usagePanel(usage, !job.product.usage?.stated),
     el('div', { className: 'actions' }, more, b ? el('button', { type: 'button', textContent: 'Back to the brief', onclick: () => { if (!keepEdits()) return; choosing = null; drawn_(); } }) : null),
     el('div', { className: 'approve' }, el('span', { className: 'hint' }, 'Next you read the brief. Nothing is drawn until you approve it.'), write)), removeRow()];
 }
@@ -1119,7 +1146,8 @@ function proScreen() {
   if (job.pro.options && (!b || choosing === job.id)) return angleScreen();
   if (!b) return [el('p', { className: 'alert' }, `The brief was not written.${d?.error ? ` ${d.error}` : ''}`), el('button', { type: 'button', className: 'primary', textContent: 'Build the brief again', onclick: () => act('plan', {}) }), removeRow()];
 
-  const edit = structuredClone(b), inputs = [];
+  const edit = structuredClone(b), inputs = [], usage = usageFields();
+  inputs.push(...usage.node.querySelectorAll('[data-field]'));
   const field = (label, value, set, rows = 1) => {
     const input = el(rows > 1 ? 'textarea' : 'input', { dir: 'auto', ...(rows > 1 ? { rows } : {}) });
     input.value = input.defaultValue = value ?? '';
@@ -1189,7 +1217,7 @@ function proScreen() {
       for (const i of inputs) i.defaultValue = i.value;
       approve.disabled = true;
       approve.textContent = 'Checking the words…';
-      const sent = await act('brief', { brief: edit }, approve);
+      const sent = await act('brief', { brief: edit, usage: usage.value() }, approve);
       approve.disabled = false;
       approve.textContent = label;
       if (!sent) inputs.forEach((i, at) => { i.defaultValue = before[at]; });
@@ -1197,7 +1225,7 @@ function proScreen() {
     } });
   approve.dataset.key = 'approve';
   const change = el('input', { maxLength: 500, dir: 'auto', placeholder: 'For example: start with the price' });
-  const again = el('button', { type: 'button', textContent: 'Write another brief', onclick: () => { if (confirm('A new brief replaces this one, and this one is not kept. Carry on?')) act('plan', { note: change.value }); } });
+  const again = el('button', { type: 'button', textContent: 'Write another brief', onclick: () => { if (confirm('A new brief replaces this one, and this one is not kept. Carry on?')) act('plan', { note: change.value, usage: usage.value() }); } });
 
   const angles = el('button', { type: 'button', textContent: job.pro.options ? 'Choose another angle' : 'Get six angles · free', onclick: async () => {
     if (!keepEdits()) return;
@@ -1211,6 +1239,7 @@ function proScreen() {
     job.pro.review ? el('div', { className: 'panel' }, el('strong', {}, job.pro.review.reaches && !job.pro.review.notes.length ? 'Reviewer: the goal comes across' : 'Reviewer notes, your call'),
       job.pro.review.silent ? el('p', { className: 'hint', dir: 'auto' }, `A viewer with the sound off saw: ${job.pro.review.silent}`) : null,
       job.pro.review.notes.length ? el('ul', {}, ...job.pro.review.notes.map((x) => el('li', { dir: 'auto' }, x))) : null) : null,
+    usagePanel(usage, d.problems?.some((x) => x.startsWith('Wrong use'))),
     field('Idea', b.idea, (v) => { edit.idea = v; }, 2), el('details', {}, el('summary', {}, 'Why this video'), why), ...beats, counter, others,
     cast ? el('p', { className: 'hint', dir: 'auto' }, `Person: ${cast}. ${b.cast.why}`) : null,
     b.unresolved.length ? el('details', { className: 'panel' }, el('summary', {}, `Would make it better (${b.unresolved.length})`), el('ul', {}, ...b.unresolved.map((x) => el('li', {}, x)))) : null,
