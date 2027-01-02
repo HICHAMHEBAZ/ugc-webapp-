@@ -1,6 +1,6 @@
 # UGC studio (local)
 
-A shop drops what it has about a product: a link, a photo or screenshot, a few words, a voice note, reviews, or a video it likes. It checks one card, chooses one of three angles (or films all three), approves the price and gets the vertical video. Captions, the price and a call to action are added afterwards, in the browser.
+A shop drops what it has about a product: a link, a photo or screenshot, a few words, a voice note, reviews, or a video it likes. It checks one card, chooses an angle (each is Short, Medium or Long; or films the three of one length), approves the price and gets the vertical video. Captions, the price and a call to action are added afterwards, in the browser.
 
 ## Run it
 
@@ -35,9 +35,9 @@ Every video gets a new invented adult (`lib/persona.mjs`), drawn as one sheet: f
 
     link, photo, words, voice, reviews or video
       -> intake agent (Gemini) fills one card; the shop corrects it
-      -> director (DeepSeek) proposes three angles, each with its line   \  at the same time,
+      -> director (DeepSeek), once per length: three angles each        \  at the same time,
       -> presenter and place pictures (Seedream 5.5)                     /  one set per job
-      -> you choose one angle, or all three as a pack
+      -> you choose one angle, or the three of one length as a pack
       -> prompt writer (DeepSeek), claim guard (Jev)
       -> you read, edit, approve the price of each video
       -> Muse Video 2 (720p, its only resolution), product photos + pictures as references
@@ -47,7 +47,9 @@ A pack is three jobs that share the same pictures; each has its own script and i
 
 Captions are drawn on a canvas (`public/finish.js`) and saved by the browser, so the file is MP4 or WebM depending on the browser, and saving takes as long as the video plays.
 
-The studio page asks for one length and sends `angles: true`. A request without it still works the older way: every job is written in three lengths at the same time (`LENGTHS` in `lib/core.mjs`): 6 seconds are 2 shots (one question and the one fact that answers it), 10 seconds are 3 with hard cuts (the hook, the proof up close, a choice or a verdict), 20 seconds is 5 (a moment of the day and a second angle more, ending on a question back). The voice always stops 0.9 s before the end (`TAIL`), and how fast it talks is the shop's choice (`PACES`). Each is one Muse request at the same price per second. The chosen script is on the job itself and the others wait in `job.cuts`; choosing another is free. A request to `/api/jobs` that names `seconds` (4 to 20) gets that one length only.
+There are three lengths, each with its own purpose and its own angles (`LENGTHS` in `lib/core.mjs`, `ANGLES` and `ANGLE_WRITERS` in `lib/charters.mjs`): Short (6 seconds, 2 shots) settles one thing, Medium (10 seconds, 3 shots) shows the proof, Long (20 seconds, 5 shots) lets the buyer see it in their day. Picking an angle picks its length, and its goal is set by code. The voice always stops 0.9 s before the end (`TAIL`), and how fast it talks is the shop's choice (`PACES`). Each video is one Muse request at the same price per second.
+
+A Medium or Long video offers a demo: its hook and its proof shot, up to 6 seconds (`DEMO_SECONDS`; the proof alone when the two do not fit), filmed as its own request with its own check, approval and price. It is a new generation, not a cut of the full video.
 
 The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they cannot spend or touch files.
 
@@ -98,7 +100,7 @@ The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they
 
 - The main idea is set once (`mainIdea` in `lib/story.mjs`) and handed unchanged to every worker and every reviewer.
 - Each option names the question its first sentence opens (`asks`) and the one stated fact that answers it (`answer`). That fact leads the video while the shop's text states it word for word (`factOf`), else the main fact.
-- The line writer (`lines`) gets everything found about the product and writes for one length. Its line is reviewed on every path and written once more when a fault is seen. What the reviewer looks for depends on the length and the shop's wish (`reviewOf` in `lib/charters.mjs`).
+- The line writer (`lines`) gets everything found about the product and writes for one length. Its line is reviewed on every path and written once more when a fault is seen (with angles, only the line you pick is reviewed and proofread, after you pick it, so its words can differ a little from the card; a line the code refuses is rewritten at once). What the reviewer looks for depends on the length and the shop's wish (`reviewOf` in `lib/charters.mjs`).
 - Product facts are closed: only what the shop wrote or the photo shows. The moment, the mood and the story are open.
 - `lib/charters.mjs`: one charter per worker (job, do, don't, `review`, model, time limit). Edit behaviour there.
 - `review` is the reviewer's list: each entry is one fault, asked of Jev as a typed question (about 0.3 s). Only the worker at fault does its part again, once, with that fault named. A reviewer never writes and never blocks. The checks in code (`core.lint`) still refuse what must not be paid for.

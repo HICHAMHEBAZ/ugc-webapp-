@@ -36,14 +36,16 @@ test('every type, length and way of filming passes the gate with full detail', (
   assert.ok(n > 400, String(n));
 });
 
-test('from 9 seconds the second shot is a close-up of the product, never a talking face; 6 seconds are two shots that answer each other', () => {
+test('from 9 seconds the proof shot or the one before it is a close-up of the product, never a talking face; 6 seconds are two shots that answer each other', () => {
   for (const [job, p] of jobs()) {
     const { plan } = build(job);
     assert.equal(plan.shots.length, core.shotCount(job.seconds));
     assert.equal(new Set(plan.shots.map((s) => s.framing)).size, plan.shots.length);
     if (plan.shots.length > 2) {
-      assert.match(plan.shots[1].framing, /Close-up from|only the product/, p.id);
-      assert.doesNotMatch(plan.shots[1].framing + plan.shots[1].action, /\b(face|mouth|eyes)\b/, p.id);
+      // In a long video the close view is the fourth shot, where the proof is; in a ten second one it is the second.
+      const close = plan.shots[plan.shots.length >= 5 ? 3 : 1];
+      assert.match(close.framing, /Close-up from|only the product/, p.id);
+      assert.doesNotMatch(close.framing + close.action, /\b(face|mouth|eyes)\b/, p.id);
     }
   }
 });

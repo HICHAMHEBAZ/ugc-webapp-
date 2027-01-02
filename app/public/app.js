@@ -68,7 +68,7 @@ function oops(text, near = used) {
     at.focus();
   } else if (bar) bar.prepend(note);
   else if (at.closest('.decisions li')) at.closest('li').append(note);
-  else (at.closest('.actions, .back-angle, .remove, .sheet, .cuts, .finish-head, .nothing') ?? at).after(note);
+  else (at.closest('.actions, .back-angle, .remove, .sheet, .demo, .finish-head, .nothing') ?? at).after(note);
   // Filled once it is on the page, so it is read out.
   note.textContent = text;
   note.scrollIntoView({ block: 'nearest' });
@@ -203,7 +203,6 @@ let attached = []; // { kind: 'photo' | 'screenshot' | 'voice' | 'video', data, 
 let reading = null, recording = null, recordTick = null;
 const dropFail = (text) => { $('#drop-error').textContent = text; };
 const images = () => attached.filter((a) => a.kind === 'photo' || a.kind === 'screenshot');
-const linkNow = () => linkField.value.trim() || splitLink(words_.value).url;
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const KINDS = { photo: 'Photo', screenshot: 'Screenshot', voice: 'Voice note', video: 'Video you like' };
 
@@ -496,7 +495,7 @@ function keepDraft() {
 function saveDraft() {
   clearTimeout(keepTimer);
   if (mode === 'job') return;
-  const fields = mode === 'confirm' ? { ...Object.fromEntries(['name', 'price', 'fact', 'size', 'description', 'direction', 'angle', 'seconds'].map((k) => [k, form.elements[k].value])), language: language() } : null;
+  const fields = mode === 'confirm' ? { ...Object.fromEntries(['name', 'price', 'fact', 'size', 'description', 'direction', 'angle'].map((k) => [k, form.elements[k].value])), language: language() } : null;
   const state = { account, proMode, mode, words: words_.value, link: linkField.value, reviews: reviewsField.value, attached: attached.filter((a) => a.kind !== 'video'), card, fields, photos: photos.product };
   try { sessionStorage.setItem(DRAFT, JSON.stringify(state)); }
   catch { try { sessionStorage.setItem(DRAFT, JSON.stringify({ ...state, attached: [], photos: [] })); } catch { /* storage is off */ } }
@@ -519,7 +518,6 @@ function restoreDraft() {
   proMode = Boolean(d.proMode && config.pro);
   toConfirm({ ...d.fields, ...d.card });
   form.elements.angle.value = d.fields.angle ?? '';
-  form.elements.seconds.value = d.fields.seconds || String(config.lengths[0].seconds);
   return true;
 }
 
@@ -527,11 +525,12 @@ function restoreDraft() {
 const SHAPES = { '9:16': 'Reels, TikTok', '3:4': 'Feed', '1:1': 'Square', '16:9': 'Wide' };
 const shapeClass = (a) => `ar-${(a ?? '9:16').replace(':', 'x')}`;
 const lengthOf = (seconds, pace) => { const l = config.lengths.find((x) => x.seconds === seconds); return l && { ...l, ...l.words?.[pace] }; };
-/** A length is chosen for what it holds, not for its number. */
-const lengthName = (seconds) => `${lengthOf(seconds).label} · ${seconds} s · ${filmPrice(seconds)}`;
-const lengthHolds = (seconds) => { const l = lengthOf(seconds); return `${l.label}: ${l.brief[0].toLowerCase()}${l.brief.slice(1)}. ${l.shots} shots.`; };
 const paceNow = () => form.querySelector('input[name="pace"]:checked')?.value;
 const filmPrice = (seconds) => (config.demo === 'none' ? usd(config.prices.video[seconds]) : 'free in demo');
+/** "Medium · 10 s": the name says what the length is for, the number what is bought. */
+const lengthTag = (seconds) => [lengthOf(seconds)?.label, `${seconds} s`].filter(Boolean).join(' · ');
+/** Longer videos can be tried first, as a short clip of their opening. */
+const hasDemo = (seconds) => seconds > config.lengths[0].seconds + 2;
 
 // ---------- who and where ----------
 const NAMES = { sex: 'Who', age: 'Age', place: 'Place', skin: 'Skin', head: 'Head', outfit: 'Outfit', nails: 'Nails' };
@@ -594,7 +593,7 @@ function price() {
   if (proMode) { $('#start').textContent = 'Build the brief · free'; return; }
   const noPerson = config.preset || $('#f-reuse').checked || config.types.find((x) => x.id === typeId)?.who === 'none';
   const sheets = config.demo === 'none' ? (noPerson ? 0 : config.prices.sheet[0]) + config.prices.sheet[photos.environment.length] : 0;
-  $('#start').textContent = `Show me 3 angles · ${sheets ? `${usd(sheets)} for pictures` : 'no image cost'}`;
+  $('#start').textContent = `Show me the angles · ${sheets ? `${usd(sheets)} for pictures` : 'no image cost'}`;
 }
 
 let sending = false;
@@ -629,7 +628,7 @@ form.addEventListener('submit', async (e) => {
   $('#start').setAttribute('aria-disabled', 'true');
   try {
     const made = (await api('/api/jobs', {
-      ...(proMode ? { pro: true, angle: get('angle').trim(), seconds: Number(get('seconds')) } : { angles: true, confirmed: true }),
+      ...(proMode ? { pro: true, angle: get('angle').trim() } : { angles: true, confirmed: true }),
       type: typeId, aspect: get('aspect'), camera: get('camera'), pace: get('pace'), description: get('description').trim(), direction: get('direction'),
       product: { name: get('name').trim(), price: get('price').trim(), fact: get('fact').trim(), size: get('size').trim(), language: language() },
       voices: card.voices, reference: card.reference,
@@ -672,9 +671,13 @@ function show(next, together = []) {
   draw();
   follow();
   arrive();
-  if (job.pack && !pack.length) refresh();
+  if ((job.pack && !pack.length) || job.demoId) refresh();
 }
+// The demo of the job in hand, when it has one. It is a small job of its own.
+let demo = null;
+const demoNow = () => (demo && demo.clipOf === job?.id ? demo : null);
 function takeAnswer(answer) {
+  if ('demo' in answer) demo = answer.demo;
   if (answer.pack?.length > 1) pack = answer.pack;
   else if (answer.job && !answer.job.pack) pack = [];
   if (answer.job) {
@@ -749,9 +752,6 @@ $('#new').addEventListener('click', newVideo);
 $('.skip').addEventListener('click', (e) => { e.preventDefault(); $('#main').focus(); });
 
 // ---------- follow a job ----------
-/** The scripts of an older job, shortest first: the chosen one is on the job itself, the others wait in job.cuts. */
-const cutsOf = (j) => (j.cuts ?? []).map((c) => (c.seconds === j.seconds ? { seconds: c.seconds, script: j.script } : c));
-const cutsBusy = (j) => cutsOf(j).some((c) => c.seconds !== j.seconds && c.script.status === 'working');
 const sheetsOf = (j) => Object.values(j.sheets);
 const scriptDue = (j) => j.script.status === 'none' && j.brief.status === 'ready' && sheetsOf(j).every((s) => s.status === 'ready') && (!j.angles || (Boolean(j.picked) && j.direct?.status === 'ready'));
 const planning = (j) => ['none', 'working'].includes(j.brief.status) || (j.brief.status === 'ready' && ['none', 'working'].includes(j.direct?.status));
@@ -762,7 +762,7 @@ const awaitsShared = (j) => {
 };
 // Just approved: the answer can arrive a moment before the first picture is marked as being drawn.
 const justApproved = (j) => Boolean(j.pro?.approved) && j.script.status === 'none' && sheetsOf(j).some((s) => s.status === 'none');
-const working = (j) => j && (justApproved(j) || awaitsShared(j) || cutsBusy(j) || planning(j) || sheetsOf(j).some((s) => s.status === 'working') || j.script.status === 'working' || scriptDue(j) || filming(j) || j.post?.status === 'working');
+const working = (j) => j && (justApproved(j) || awaitsShared(j) || planning(j) || sheetsOf(j).some((s) => s.status === 'working') || j.script.status === 'working' || scriptDue(j) || filming(j) || j.post?.status === 'working');
 let acting = false;
 async function act(action, body, near) {
   if (acting) return false; // one request at a time: a second click does nothing
@@ -780,7 +780,7 @@ async function act(action, body, near) {
 function follow() {
   clearTimeout(timer);
   if (mode !== 'job') return;
-  if (!group().some(working) && !working(job)) { listVideos(); return; }
+  if (!group().some(working) && !working(job) && !(demoNow() && filming(demoNow()))) { listVideos(); return; }
   const id = job.id;
   timer = setTimeout(async () => {
     try { if (!(await refresh())) return; }
@@ -799,8 +799,8 @@ function statusLine() {
   if (job.pro && screen === 'angles' && job.direct?.status !== 'working' && (job.direct?.status === 'angles' || choosing === job.id)) return 'Pick an angle and change what you want in it. Text only, nothing is paid.';
   if (job.pro && screen === 'angles') return job.direct?.status === 'working' ? (job.pro.picked || job.pro.brief ? 'Working on the brief…' : 'Finding six angles…') : job.pro.approved ? 'This brief is approved. Change what you want, then approve the changes.' : job.direct?.status === 'review' || job.direct?.status === 'ready' ? 'Read the brief and change what you want. Nothing is drawn until you approve it.' : 'The brief was not written.';
   if (screen === 'finish') return 'Your video is ready. Add the words, then save it.';
-  if (job.direct?.status === 'working') return 'Planning three angles…';
-  if (screen === 'angles') return open('angles') ? 'Pick the one that sounds like your shop.' : planning(job) ? 'Planning three angles…' : 'The angles were not written.';
+  if (job.direct?.status === 'working') return 'Planning your angles…';
+  if (screen === 'angles') return open('angles') ? 'Pick the one that sounds like your shop.' : planning(job) ? 'Planning your angles…' : 'The angles were not written.';
   if (group().some((j) => j.script.status === 'working')) return 'Writing and checking the script…';
   if (sheetsOf(job).some((s) => s.status === 'working')) return 'Drawing the pictures…';
   if (group().length > 1) {
@@ -810,7 +810,8 @@ function statusLine() {
     return 'Three openings of one product. Read them, then approve.';
   }
   if (job.video.status === 'done') return 'Your video is ready.';
-  if (job.script.status === 'ready') return !job.cuts ? 'Read the words, then approve the video.' : cutsBusy(job) ? 'This script is ready. The other lengths are still being written…' : 'Three scripts for the same product. Choose a length, read it, then approve the video.';
+  if (demoNow() && filming(demoNow())) return 'Making your demo. This can take a few minutes; you can leave this open.';
+  if (job.script.status === 'ready') return hasDemo(job.seconds) ? 'Read the script. You can try a short demo before you pay for the whole video.' : 'Read the words, then approve the video.';
   return working(job) ? 'Getting the script ready…' : 'This video needs your attention.';
 }
 
@@ -826,11 +827,11 @@ function sheetCard(kind, s) {
     el('figcaption', {}, el('span', {}, title),
       s.preset || s.status !== 'ready' || kind !== 'character' ? null : el('button', { type: 'button', disabled: Boolean(s.saved), textContent: s.saved ? 'Saved for your next videos' : 'Use this person again', onclick: async () => { if (keepEdits() && await act('keep', {})) loadKept(); } }),
       s.shared ? el('small', {}, 'Made with the first video') : null,
-      s.preset || s.shared ? null : waits(el('button', { type: 'button', disabled: busy || filming(job) || job.script.status === 'working', textContent: `${s.file ? 'Redraw' : 'Try'} ${what}${s.file ? '' : ' again'}${cost}`, onclick: () => { if (keepEdits()) act('sheet', { kind }); } }))),
+      s.preset || s.shared ? null : el('button', { type: 'button', disabled: busy || filming(job) || job.script.status === 'working', textContent: `${s.file ? 'Redraw' : 'Try'} ${what}${s.file ? '' : ' again'}${cost}`, onclick: () => { if (keepEdits()) act('sheet', { kind }); } })),
     !s.shared && s.setting && !busy && job.direct?.setting && s.setting !== job.direct.setting ? el('p', { className: 'hint' }, 'The place picture was made for another idea.') : null,
     s.file && s.error ? el('p', { className: 'hint' }, `No new picture was made, so this one is kept: ${s.error}`) : null,
     s.error && s.charge ? el('p', { className: 'hint' }, chargeText(s.charge)) : null,
-    s.preset || s.shared || job.script.status === 'none' ? null : el('p', { className: 'hint' }, job.cuts ? 'The scripts are written again for the new picture.' : 'The script is written again for the new picture.'));
+    s.preset || s.shared || job.script.status === 'none' ? null : el('p', { className: 'hint' }, 'The script is written again for the new picture.'));
 }
 
 /** What each @Image number stands for, in the order the files are sent: product photos, presenter, place. */
@@ -865,8 +866,7 @@ function shotsOf(prompt) {
 function storyboard(prompt) {
   const shots = shotsOf(prompt);
   if (!shots.length) return null;
-  const l = job.cuts && lengthOf(job.seconds);
-  return el('section', { className: 'beats', ariaLabel: 'What the video shows' }, el('h3', {}, `${l ? `${l.label} video` : 'Your video'}, shot by shot`),
+  return el('section', { className: 'beats', ariaLabel: 'What the video shows' }, el('h3', {}, 'Your video, shot by shot'),
     el('p', { className: 'hint' }, `${shots.length === 1 ? 'One shot with no cut' : `${shots.length} shots joined by cuts`}, ${job.seconds} seconds in all. A cut may fall a word earlier or later than shown.`),
     el('ol', {}, ...shots.map((s, i) => el('li', {},
       el('p', { className: 'when' }, el('strong', {}, `Shot ${i + 1}`), el('span', {}, `${s.from}–${s.to} s`)),
@@ -875,35 +875,6 @@ function storyboard(prompt) {
         s.sound ? el('div', {}, el('dt', {}, 'Sound'), el('dd', { dir: 'auto' }, s.sound)) : null)))));
 }
 
-// An older job holds three scripts side by side. They are redrawn alone while written, so the one in hand can be read and edited.
-const picker = el('section', { className: 'cuts', ariaLabel: 'Choose a length' });
-let pickerDrawn = '';
-function drawPicker() {
-  const off = filming(job) || job.script.status === 'working', cuts = cutsOf(job);
-  picker.hidden = !cuts.some((c) => c.script.status === 'ready');
-  const now = JSON.stringify([job.id, job.seconds, off, cuts.map(({ script: s }) => [s.status, s.prompt, s.violations?.length, s.error])]);
-  if (now === pickerDrawn) return;
-  pickerDrawn = now;
-  const focused = picker.contains(document.activeElement) ? document.activeElement.dataset.seconds : null;
-  picker.replaceChildren(...cuts.map(({ seconds, script: s }) => {
-    const l = lengthOf(seconds), line = spokenIn(s.prompt), mine = seconds === job.seconds;
-    const state = s.status === 'working' ? 'Writing…' : s.status === 'failed' ? 'Not written. Choose it to try again.' : s.status !== 'ready' ? 'Choose it to have it written.' : s.violations.length ? `${s.violations.length} to fix before filming` : '';
-    const b = el('button', { type: 'button', className: `cut ${s.status}`, disabled: off || (s.status === 'working' && !mine), ariaPressed: String(mine), ariaLabel: `${l.label}, ${seconds} seconds, ${filmPrice(seconds)}`,
-      onclick: async () => { if (mine || !keepEdits()) return; await act('cut', { seconds }); } },
-      el('span', { className: 'cut-head' }, el('strong', {}, l.label), el('span', {}, `${seconds} s · ${filmPrice(seconds)}`)),
-      el('span', { className: 'cut-brief' }, l.brief),
-      s.status === 'ready' && line ? el('q', { dir: 'auto' }, line) : null,
-      s.status === 'ready' ? el('span', { className: 'cut-foot' }, [`${shotsOf(s.prompt).length} shots`, line ? `${words(line)} words` : ''].filter(Boolean).join(' · ')) : null,
-      state ? el('span', { className: `cut-state ${s.violations?.length || s.status === 'failed' ? 'bad' : ''}` }, state) : null);
-    b.dataset.seconds = seconds;
-    return b;
-  }));
-  if (focused) picker.querySelector(`[data-seconds="${focused}"]`)?.focus();
-}
-/** Changes to all three scripts wait until the last one is written. */
-const waits = (button) => { if (!button.disabled) button.dataset.waits = ''; return button; };
-function holdButtons() { for (const b of $('#result').querySelectorAll('[data-waits]')) b.disabled = cutsBusy(job); }
-
 // The waiting screen. One node is kept while the job waits, so its animation never restarts.
 let waiting = null;
 const started = new Map();
@@ -911,10 +882,10 @@ function waitSteps(j) {
   if (filming(j)) return ['video', ['Sending your script', 'Filming your video', 'Ready to check'], j.video.status === 'submitting' ? 0 : 1];
   const drawing = sheetsOf(j).some((s) => s.status === 'working');
   if (j.pro && !j.pro.approved) return ['angles', ['Reading your product', j.pro.picked || j.pro.brief ? 'Writing the brief' : 'Finding six angles'], j.brief.status === 'ready' ? 1 : 0];
-  if (j.angles && !j.picked) return ['angles', ['Reading your product', 'Planning three angles'], j.brief.status === 'ready' ? 1 : 0];
+  if (j.angles && !j.picked) return ['angles', ['Reading your product', 'Planning your angles'], j.brief.status === 'ready' ? 1 : 0];
   if (j.angles) return ['script', ['Drawing the pictures', 'Writing and checking the script'], drawing ? 0 : 1];
   const at = j.brief.status !== 'ready' ? 0 : j.script.status === 'working' ? 3 : drawing ? 2 : 1;
-  return ['script', ['Reading your description', 'Planning the video', 'Drawing the pictures', `Writing and checking ${j.cuts ? 'three scripts' : 'the script'}`], at];
+  return ['script', ['Reading your description', 'Planning the video', 'Drawing the pictures', 'Writing and checking the script'], at];
 }
 const since = (key) => {
   if (!started.has(key)) started.set(key, Date.now());
@@ -938,7 +909,7 @@ function waitingScreen(j) {
   $('.clock', waiting).textContent = clock(since(key));
   // Each idea is shown as it comes: first what it is, then its words once they are checked.
   const early = kind === 'angles' && !j.pro ? j.direct?.early ?? [] : [];
-  $('.early', waiting).replaceChildren(...early.map((c) => el('li', { className: c.ready ? 'ready' : '' }, el('strong', {}, c.title), c.line ? el('q', { dir: 'auto' }, c.line) : el('span', { dir: 'auto' }, c.idea),
+  $('.early', waiting).replaceChildren(...early.map((c) => el('li', { className: c.ready ? 'ready' : '' }, el('strong', {}, c.seconds ? `${lengthTag(c.seconds)} · ${c.title}` : c.title), c.line ? el('q', { dir: 'auto' }, c.line) : el('span', { dir: 'auto' }, c.idea),
     c.ready ? null : el('small', {}, 'Checking the words…'))));
   return waiting;
 }
@@ -952,7 +923,7 @@ function decisions() {
   const d = job.direct, s = job.script;
   const busy = filming(job) || s.status === 'working';
   const row = (what, value, note, extra) => el('li', {}, el('span', {}, what), el('strong', { dir: 'auto' }, value), note ? el('em', {}, note) : null, extra ?? null);
-  const use = (action, index) => (action === 'line' ? (b) => b : waits)(el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Use this', title: 'Writes the script again. No picture or video is paid for.', onclick: () => { if (keepEdits()) act(action, { index }); } }));
+  const use = (action, index) => el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Use this', title: 'Writes the script again. No picture or video is paid for.', onclick: () => { if (keepEdits()) act(action, { index }); } });
   const rows = [row('Kind of video', currentType()?.label ?? '', by(job.brief.pickedBy ?? 'you'))];
   if (d?.status === 'ready') {
     if (d.idea) rows.push(row('Idea', d.idea, by(d.ideaBy)));
@@ -961,7 +932,7 @@ function decisions() {
     if (s.status === 'ready' && job.filming) rows.push(row('Camera', job.filming === 'tripod' ? 'On a tripod' : 'Handheld', by(['tripod', 'handheld'].includes(job.camera) ? 'you' : null)));
     const shots = (job.scenes?.shots ?? []).map((x) => plainNames(x.action ?? '')).filter(Boolean);
     rows.push(row('What happens', shots.length ? shots.map((x, i) => `${i + 1}. ${x.replace(/[\s.]*$/, '.')}`).join(' ') : 'The plain steps for this product', job.scenes?.changed ? 'Written for this product' : null,
-      job.pro ? null : waits(el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Try another', title: `Writes ${job.cuts ? 'all three scripts' : 'the script'} again. No picture or video is paid for.`, onclick: () => { if (keepEdits()) act('style', {}); } }))));
+      job.pro ? null : el('button', { type: 'button', className: 'another', disabled: busy, textContent: 'Try another', title: 'Writes the script again. No picture or video is paid for.', onclick: () => { if (keepEdits()) act('style', {}); } })));
   }
   const L = job.lines;
   const spoken = s.status === 'ready' ? spokenIn(s.prompt) : null;
@@ -1014,13 +985,13 @@ function understood() {
     field('name', 'Product', 160), field('fact', 'Main fact', 300),
     el('div', { className: 'row' }, field('size', 'Size', 300), field('price', 'Price', 80, 'Said only if you give one.')),
     field('language', 'Spoken language', 60), usage.node, error,
-    waits(el('button', { type: 'button', disabled: busy, textContent: 'Save and rewrite', onclick: () => {
+    el('button', { type: 'button', disabled: busy, textContent: 'Save and rewrite', onclick: () => {
       const facts = Object.fromEntries([...box.querySelectorAll('input[name]')].map((i) => [i.name, i.value.trim()]));
       error.textContent = !facts.name ? 'Give the product a name.' : !facts.language ? 'Say which language is spoken.' : '';
       const area = $('#prompt');
       if (error.textContent || (area && area.value !== s.prompt && !confirm('Your unsaved changes to the script will be lost. Carry on?'))) return;
       act('facts', { ...facts, usage: usage.value() });
-    } })), el('p', { className: 'hint' }, `Writes ${job.cuts ? 'all three scripts' : 'the script'} again. No picture or video is paid for.`));
+    } }), el('p', { className: 'hint' }, 'Writes the script again. No picture or video is paid for.'));
   return box;
 }
 
@@ -1139,7 +1110,7 @@ function angleScreen() {
     const dirty = Object.values(inputs).some((x) => x.value !== x.defaultValue);
     if (dirty && !confirm('What you changed in this angle will be lost. Carry on?')) { cards[at].querySelector('input').checked = true; return; }
     at = i; angleAt.set(job.id, i); put();
-  }), el('span', {}, el('strong', {}, a.title), el('span', { className: 'idea', dir: 'auto' }, a.idea), el('small', { dir: 'auto' }, `Opens on: ${a.hook}`), el('small', { dir: 'auto' }, `For: ${a.who}`), el('small', { dir: 'auto' }, a.why))));
+  }), el('span', {}, a.seconds ? el('small', { className: 'tag' }, `${lengthTag(a.seconds)} · ${filmPrice(a.seconds)}`) : null, el('strong', {}, a.title), el('span', { className: 'idea', dir: 'auto' }, a.idea), el('small', { dir: 'auto' }, `Opens on: ${a.hook}`), el('small', { dir: 'auto' }, `For: ${a.who}`), el('small', { dir: 'auto' }, a.why))));
   const fields = [['idea', 'Idea', 2], ['hook', 'First second', 1], ['who', 'Buyer', 1]].map(field);
   put();
   const usage = usageFields();
@@ -1282,43 +1253,43 @@ function anglesScreen() {
   const concepts = d?.concepts ?? [];
   if (d?.status !== 'ready' || !concepts.length) return [el('p', { className: 'alert' }, `The angles were not written.${d?.error ? ` ${d.error}` : ''}`), el('button', { type: 'button', className: 'primary', textContent: 'Try again', onclick: () => act('script', {}) }), strip, removeRow()];
 
-  const most = (s) => lengthOf(s, job.pace).most, own = job.sayFirst ?? job.say, said = own ? words(own) : 0;
-  const lengths = config.lengths.map((l) => l.seconds).filter((s) => said <= most(s));
-  const together = concepts.length >= 3;
-  const sel = chosenAngle.get(job.id) ?? { at: job.picked?.angles.length > 1 && together ? 'all' : String(job.picked?.angles[0] ?? 0), seconds: job.picked?.seconds ?? job.seconds ?? 6 };
-  if (!lengths.includes(sel.seconds)) sel.seconds = lengths[0] ?? config.lengths.at(-1).seconds;
-  if (sel.at !== 'all' && !concepts[sel.at]) sel.at = '0';
+  const own = job.sayFirst ?? job.say;
+  const secondsOf = (c) => c.seconds ?? job.seconds;
+  const groups = config.lengths.map((l) => ({ ...l, at: concepts.flatMap((c, i) => (secondsOf(c) === l.seconds ? [i] : [])) })).filter((g) => g.at.length);
+  const mine = job.picked?.angles;
+  const sel = chosenAngle.get(job.id) ?? { at: mine?.length > 1 ? `all-${secondsOf(concepts[mine[0]] ?? concepts[0])}` : String(mine?.[0] ?? groups[0].at[0]) };
+  if (sel.at.startsWith('all-') ? !groups.some((g) => `all-${g.seconds}` === sel.at && g.at.length >= 3) : !concepts[sel.at]) sel.at = String(groups[0].at[0]);
   chosenAngle.set(job.id, sel);
   const busy = filming(job) || job.script.status === 'working';
 
-  const packPrice = el('span', {}), button = el('button', { type: 'button', className: 'primary', disabled: busy, onclick: pickAngles });
+  const button = el('button', { type: 'button', className: 'primary', disabled: busy, onclick: pickAngles });
   button.dataset.key = 'pick';
-  const holds = el('p', { className: 'hint', ariaLive: 'polite' });
-  const sync = () => {
-    const s = sel.seconds, total = config.packPrice?.[s] ?? config.prices.video[s] * 3;
-    packPrice.textContent = `3 videos of ${s} s · ${config.demo === 'none' ? usd(total) : 'free in demo'}`;
-    button.textContent = sel.at === 'all' ? 'Write all three' : 'Write this video';
-    holds.textContent = `${lengthHolds(s)}${s === job.suggested ? ' Suggested for what you gave.' : ''}`;
+  const sync = () => { button.textContent = sel.at.startsWith('all-') ? 'Write all three' : 'Write this video'; };
+  const choose = (value) => () => { sel.at = value; sync(); };
+  const card = (i) => {
+    const c = concepts[i];
+    return el('label', { className: 'angle' }, radio('angle', String(i), sel.at === String(i), busy, choose(String(i))),
+      el('span', {}, el('strong', {}, c.title ?? config.angles?.[c.angle] ?? `Angle ${i + 1}`),
+        // No checked line yet, the shop's own words, or a video without speech: the idea stands in for the quote.
+        c.line ? el('q', { dir: 'auto' }, c.line) : el('span', { className: 'idea', dir: 'auto' }, c.idea),
+        c.goal ? el('small', {}, `Goal: ${c.goal.split(':')[0]}`) : null,
+        c.tone ? el('small', {}, TONE_WORDS[c.tone] ?? c.tone) : null,
+        c.problems?.length ? el('small', c.line ? { className: 'bad' } : {}, c.line ? 'This opening will be written again' : 'The opening is written after you pick it') : null));
   };
-  const seconds = el('div', { className: 'seg', role: 'radiogroup', ariaLabel: 'Length' }, ...lengths.map((s) =>
-    el('label', { className: 'pick' }, radio('len', s, s === sel.seconds, busy, () => { sel.seconds = s; sync(); }), el('span', {}, lengthName(s)))));
-  const choose = (value) => () => {
-    sel.at = value;
-    // Three openings are compared best short; another length can still be chosen.
-    if (value === 'all' && lengths.includes(6)) { sel.seconds = 6; $('input[name="len"][value="6"]').checked = true; }
-    sync();
+  const group_ = (g) => {
+    const value = `all-${g.seconds}`, total = config.packPrice?.[g.seconds] ?? config.prices.video[g.seconds] * 3;
+    const cards = g.at.map(card);
+    if (g.at.length >= 3) cards.push(el('label', { className: 'angle all' }, radio('angle', value, sel.at === value, busy, choose(value)),
+      el('span', {}, el('strong', {}, `All three ${g.label} openings`),
+        el('span', {}, `3 videos of ${g.seconds} s · ${config.demo === 'none' ? usd(total) : 'free in demo'}`), el('small', {}, 'Post all three and keep the one that sells.'))));
+    return el('section', { className: 'length-group', ariaLabel: `${g.label} angles` },
+      el('h3', {}, `${lengthTag(g.seconds)} · ${filmPrice(g.seconds)}`),
+      el('p', { className: 'hint' }, `${g.purpose}.${hasDemo(g.seconds) ? ' Read the whole script and try a short demo before you pay for it.' : ''}`),
+      el('div', { className: 'angles' }, ...cards));
   };
-  const cards = concepts.map((c, i) => el('label', { className: 'angle' }, radio('angle', String(i), sel.at === String(i), busy, choose(String(i))),
-    el('span', {}, el('strong', {}, c.title ?? config.angles?.[c.angle] ?? `Angle ${i + 1}`),
-      // No checked line yet, the shop's own words, or a video without speech: the idea stands in for the quote.
-      c.line ? el('q', { dir: 'auto' }, c.line) : el('span', { className: 'idea', dir: 'auto' }, c.idea), c.tone ? el('small', {}, TONE_WORDS[c.tone] ?? c.tone) : null,
-      c.problems?.length ? el('small', c.line ? { className: 'bad' } : {}, c.line ? 'This opening will be written again' : 'The opening is written after you pick it') : null)));
-  if (together) cards.push(el('label', { className: 'angle all' }, radio('angle', 'all', sel.at === 'all', busy, choose('all')),
-    el('span', {}, el('strong', {}, 'All three openings'), packPrice, el('small', {}, 'Post all three and keep the one that sells.'))));
   sync();
   return [strip,
-    el('fieldset', { className: 'angles' }, el('legend', { className: 'vh' }, 'Angle'), ...cards),
-    el('div', { className: 'set length' }, el('span', {}, 'Length'), seconds), holds,
+    el('fieldset', { className: 'angle-groups' }, el('legend', { className: 'vh' }, 'Angle and length'), ...groups.map(group_)),
     own ? el('p', { className: 'hint' }, 'Your own words are said, whichever angle you choose.') : null,
     el('div', { className: 'approve' }, el('span', { className: 'hint' }, 'Writing is free. You approve the price of the video next.'), button),
     removeRow()];
@@ -1326,11 +1297,63 @@ function anglesScreen() {
 async function pickAngles() {
   if (acting) return;
   const sel = chosenAngle.get(job.id);
-  const angles = sel.at === 'all' ? [0, 1, 2] : [Number(sel.at)];
+  const seconds = Number(sel.at.slice(4));
+  const angles = sel.at.startsWith('all-') ? job.direct.concepts.flatMap((c, i) => ((c.seconds ?? job.seconds) === seconds ? [i] : [])).slice(0, 3) : [Number(sel.at)];
   solo = false; packNote = '';
   view = null;
   // A finished video stays finished while its new script is written, so the script screen is asked for.
-  if (await act('pick', { angles, seconds: sel.seconds })) go('video');
+  if (await act('pick', { angles })) go('video');
+}
+
+// ---------- the demo ----------
+/** Pays for or settles the demo, which is a job of its own, then reads the whole job again. */
+async function actDemo(id, action, body, near) {
+  if (acting) return;
+  acting = true;
+  calm();
+  try {
+    await api(`/api/jobs/${id}/${action}`, body);
+    drawn = '';
+    await refresh();
+    follow();
+  }
+  catch (err) { oops(why(err), near); }
+  finally { acting = false; }
+}
+/** The demo of a Medium or Long video: what it says, its price, and the clip once it is made. */
+function demoPanel() {
+  const d = demoNow(), s = d?.script, v = d?.video;
+  const box = el('section', { className: 'demo', ariaLabel: 'Demo' }, el('h3', {}, d && s.status === 'ready' ? `Try it first: a ${d.seconds} s demo` : 'Try it first'));
+  if (!d || s.status !== 'ready') {
+    box.append(el('p', { className: 'hint' }, s?.status === 'failed' ? `The demo was not written: ${s.error}` : 'This script has no demo. Write a new script to get one.'));
+    return { box, button: null };
+  }
+  box.append(el('p', { className: 'hint' }, `A short piece of your ${lengthOf(job.seconds)?.label ?? ''} video, built on its proof shot and made as its own clip. It is filmed again for the whole video, so the two will not match frame for frame, and the demo is paid on top.`));
+  if (s.say) box.append(el('p', {}, 'It says: ', el('q', { dir: 'auto' }, plainSaid(s.say))));
+  if (s.violations.length) box.append(el('ul', { className: 'problems' }, ...s.violations.map((x) => el('li', {}, x))));
+  if (v.status === 'done') {
+    const src = `/media/${d.id}/${v.file}`, ext = v.file.split('.').pop();
+    if (v.of && v.of !== job.script.prompt) box.append(el('p', { className: 'hint' }, 'This clip is from an earlier script.'));
+    box.append(ext === 'svg' ? el('img', { className: 'phone', src, alt: 'Your demo' }) : el('video', { className: `phone ${shapeClass(job.aspect)}`, src, controls: true, preload: 'metadata', playsInline: true }),
+      el('p', {}, el('a', { href: src, download: `${job.type}-demo.${ext}` }, 'Download the demo')));
+  }
+  if (filming(d)) box.append(el('p', { role: 'status' }, 'Filming the demo… this can take a few minutes. ', el('span', { className: 'clock' }, clock(since(`${d.id}/video`)))));
+  if (v.status === 'failed') box.append(el('p', { className: 'alert' }, `The demo failed: ${v.error} ${chargeText(v.charge)}`));
+  if (v.status === 'unknown') {
+    box.append(el('div', { className: 'alert' }, el('p', {}, v.error), el('p', {}, chargeText(v.charge)),
+      el('div', { className: 'actions' },
+        v.pollingUrl ? el('button', { type: 'button', textContent: 'Check again (free)', onclick: () => actDemo(d.id, 'resolve', { action: 'resume' }) }) : null,
+        el('button', { type: 'button', textContent: 'I checked, let me try again', onclick: () => actDemo(d.id, 'resolve', { action: 'acknowledge' }) }))));
+    return { box, button: null };
+  }
+  if (filming(d)) return { box, button: null };
+  const button = el('button', { type: 'button', className: v.status === 'done' ? '' : 'primary',
+    textContent: `${v.status === 'done' ? 'Make another demo' : v.status === 'failed' ? 'Try the demo again' : 'Make the demo'} · ${s.price ? usd(s.price) : 'free in demo'}`,
+    onclick: () => actDemo(d.id, 'video', { key: s.key }, button) });
+  button.dataset.key = 'demo';
+  button.disabled = s.violations.length > 0 || job.script.violations.length > 0 || s.of !== job.script.prompt;
+  box.append(el('div', { className: 'actions' }, button));
+  return { box, button };
 }
 
 // ---------- script and price ----------
@@ -1340,14 +1363,13 @@ function scriptScreen() {
       ? [el('button', { type: 'button', textContent: 'Try again', onclick: () => act('script', {}) }), removeRow()]
       : [waitingScreen(job)];
   }
-  if (job.cuts) drawPicker();
   const d = job.direct, s = job.script, v = job.video;
   const unknown = d?.photoUnusable && d.unresolved?.length ? el('details', { className: 'note' }, el('summary', {}, `Not said in your text (${d.unresolved.length})`), el('ul', {}, ...d.unresolved.map((x) => el('li', {}, x)))) : null;
   if (d?.photoUnusable) return [el('p', { className: 'alert' }, 'The photo does not show the product. Add a clear photo of it and make the script again. No image was paid for.'), unknown, removeRow()];
-  const picked = el('p', { className: 'chips' }, job.direct?.title ? el('span', {}, job.direct.title) : null, el('span', {}, `${job.seconds} s · ${job.aspect ?? '9:16'} · ${config.resolution}`), el('span', {}, job.product.language));
+  const picked = el('p', { className: 'chips' }, job.direct?.title ? el('span', {}, job.direct.title) : null, el('span', {}, `${lengthTag(job.seconds)} · ${job.aspect ?? '9:16'} · ${config.resolution}`), el('span', {}, job.product.language));
   const inFlight = filming(job), done = v.status === 'done', failed = v.status === 'failed';
   const other = job.pro?.brief && !inFlight ? el('p', { className: 'back-angle' }, el('button', { type: 'button', textContent: 'Back to the brief', disabled: s.status === 'working', onclick: () => { if (keepEdits()) go('angles'); } }))
-    : job.angles && !inFlight ? el('p', { className: 'back-angle' }, el('button', { type: 'button', textContent: 'Other angle or length', disabled: !open('angles') || s.status === 'working', onclick: () => { if (keepEdits()) go('angles'); } }),
+    : job.angles && !inFlight ? el('p', { className: 'back-angle' }, el('button', { type: 'button', textContent: 'Other angle', disabled: !open('angles') || s.status === 'working', onclick: () => { if (keepEdits()) go('angles'); } }),
     pack.length > 1 && solo ? el('button', { type: 'button', textContent: 'Back to the pack of three', onclick: () => { if (!keepEdits()) return; solo = false; go('video'); } }) : null) : null;
   const alerts = [], script = [];
   let approveBar = null;
@@ -1363,7 +1385,9 @@ function scriptScreen() {
   if (s.status === 'none' && !working(job)) alerts.push(el('p', { className: 'alert' }, sheetsOf(job).some((x) => x.shared) ? 'The script is waiting for the pictures of the first video. Redo them there.' : 'The script is waiting for a picture. Draw it again below.'));
   if (s.status === 'ready') {
     const area = el('textarea', { rows: 12, value: s.prompt, readOnly: inFlight, id: 'prompt', spellcheck: false, dir: 'auto' });
-    const approve = el('button', { type: 'button', className: done ? '' : 'primary', disabled: inFlight || s.violations.length > 0 || v.status === 'unknown',
+    // Until the demo is made, its button is the first one to press.
+    const trial = hasDemo(job.seconds) && !inFlight && !done ? demoPanel() : null;
+    const approve = el('button', { type: 'button', className: done || (trial?.button && demoNow().video.status !== 'done') ? '' : 'primary', disabled: inFlight || s.violations.length > 0 || v.status === 'unknown',
       textContent: `${done ? 'Make another take' : failed ? 'Try again' : 'Make the video'} · ${s.price ? usd(s.price) : 'free in demo'}`,
       onclick: async () => { if (await act('video', { key: job.script.key })) { view = null; drawn = ''; draw(); } } });
     approve.dataset.key = 'approve';
@@ -1375,6 +1399,7 @@ function scriptScreen() {
       const changed = area.value !== s.prompt, newWords = typed.has(job.id);
       save.hidden = !changed;
       approve.disabled = inFlight || changed || newWords || s.violations.length > 0 || v.status === 'unknown';
+      if (trial?.button) trial.button.disabled = changed || newWords || s.violations.length > 0 || demoNow()?.script.of !== s.prompt;
       note.textContent = changed ? 'Save your changes first.' : newWords ? 'Use your new words first.' : whyNot();
     };
     area.addEventListener('input', gate);
@@ -1385,7 +1410,7 @@ function scriptScreen() {
     script.push(line ? el('blockquote', { className: 'words' }, el('p', { dir: 'auto' }, line)) : null, editor, storyboard(s.prompt));
     if (!inFlight && facts) script.push(gapsNote(facts));
     if (!inFlight) approveBar = el('div', { className: done ? 'actions retake' : 'approve' }, note, approve);
-    script.push(approveBar, el('details', { className: 'panel', open: s.violations.length > 0 }, el('summary', {}, 'Advanced: the full instructions'),
+    script.push(trial?.box ?? null, approveBar, el('details', { className: 'panel', open: s.violations.length > 0 }, el('summary', {}, 'Advanced: the full instructions'),
       el('label', { htmlFor: 'prompt', className: 'hint' }, 'You can edit it. Changes are checked again before you can pay.'), area,
       el('div', { className: 'actions' }, save, el('button', { type: 'button', className: 'link', disabled: inFlight, textContent: 'Write a new script', onclick: () => { if (keepEdits()) act('script', {}); } }))));
   }
@@ -1397,15 +1422,14 @@ function scriptScreen() {
         v.pollingUrl ? el('button', { type: 'button', textContent: 'Check again (free)', onclick: () => act('resolve', { action: 'resume' }) }) : null,
         el('button', { type: 'button', textContent: 'I checked, let me try again', onclick: () => act('resolve', { action: 'acknowledge' }) }))));
   }
-  const pick = job.cuts ? picker : null;
   if (s.status === 'failed' && !inFlight && facts) alerts.push(gapsNote(facts));
   if (s.status === 'ready' && !inFlight) script.splice(script.indexOf(approveBar), 0, ratingRow());
   alerts.push(earlierVideo());
   const panels = [facts, decisions(), pictures()];
   let out;
   if (inFlight) out = [waitingScreen(job), takes(), el('details', { className: 'panel' }, el('summary', {}, 'Script and pictures'), ...[picked, ...script, ...panels].filter(Boolean))];
-  else if (working(job) && s.status !== 'ready') out = [other, ...alerts, pick, waitingScreen(job), takes()];
-  else out = [other, ...alerts, pick, picked, ...script, ...panels, takes()];
+  else if (working(job) && s.status !== 'ready') out = [other, ...alerts, waitingScreen(job), takes()];
+  else out = [other, ...alerts, picked, ...script, ...panels, takes()];
   if (!inFlight && !working(job)) out.push(removeRow());
   return out;
 }
@@ -1423,7 +1447,7 @@ function stateOf(j) {
   if (s.status !== 'ready') return [working(j) ? 'Writing…' : 'Waiting for a picture', ''];
   return s.violations.length ? [`${s.violations.length} to fix. Open it.`, 'bad'] : ['Ready to film', ''];
 }
-const openAlone = (j) => { if (!keepEdits()) return; job = j; solo = true; drawn = ''; setHash(j.id); go('video'); };
+const openAlone = (j) => { if (!keepEdits()) return; job = j; solo = true; drawn = ''; setHash(j.id); go('video'); refresh().then(follow).catch(() => {}); };
 function packScreen() {
   const all = pack, busy = all.some(filming);
   const todo = all.filter((j) => j.script.status === 'ready' && ['idle', 'failed'].includes(j.video.status));
@@ -1453,8 +1477,9 @@ function packScreen() {
   // Why the last try stopped, said above the button that was pressed.
   const refused = packNote ? el('p', { className: 'error oops', role: 'alert' }, packNote) : null;
   return [
-    el('p', { className: 'back-angle' }, el('button', { type: 'button', textContent: 'Other angle or length', disabled: busy || !open('angles') || all.some((j) => j.script.status === 'working'), onclick: () => go('angles') })),
+    el('p', { className: 'back-angle' }, el('button', { type: 'button', textContent: 'Other angle', disabled: busy || !open('angles') || all.some((j) => j.script.status === 'working'), onclick: () => go('angles') })),
     cols,
+    !busy && todo.length && hasDemo(todo[0].seconds) ? el('p', { className: 'hint' }, 'Open one alone to try its demo before you pay for all of them.') : null,
     !busy && open('finish') ? el('p', { className: 'back-angle' }, el('button', { type: 'button', textContent: 'Finish the ones that are ready', onclick: () => go('finish') })) : null,
     busy ? el('p', { className: 'hint' }, 'This can take a few minutes. You can leave this page open and come back.') : null,
     todo.length && !busy ? el('div', { className: 'approve' }, refused, el('span', { className: 'hint' }, blocked ? 'Every script must be ready and clean first.' : each), approve) : refused,
@@ -1700,7 +1725,7 @@ function afterRows() {
       el('p', { className: 'hint' }, 'Turn on the AI-generated label when you post it.')),
     el('div', { className: 'actions' }, more, wrong),
     open_ ? el('div', { className: 'wrong-note' }, el('label', { className: 'field' }, 'What is wrong?', note), redo) : null,
-    el('div', { className: 'actions quiet' }, take, job.cuts ? el('button', { type: 'button', textContent: 'Film another length', onclick: () => go('video') }) : null),
+    el('div', { className: 'actions quiet' }, take),
     takes(), removeRow()];
 }
 function finishScreen() {
@@ -1753,10 +1778,8 @@ function draw(force = false) {
   markList();
   say(statusLine());
   // Redraw only on real change, so typing in the script and playing the video are never interrupted.
-  // The other lengths of an older job have their own place on the page.
-  if (screen === 'video' && job.cuts && job.brief.status === 'ready') drawPicker();
-  const stamp = JSON.stringify([screen, solo, job.id, packNote, group().map((j) => ({ ...j, cuts: null, finish: null }))]);
-  if (stamp === drawn && !force) { holdButtons(); return; }
+  const stamp = JSON.stringify([screen, solo, job.id, packNote, group().map((j) => ({ ...j, finish: null })), demoNow()]);
+  if (stamp === drawn && !force) return;
   drawn = stamp;
   const box = $('#result');
   for (const d of box.querySelectorAll('details')) opened.set(d.firstElementChild.textContent, d.open);
@@ -1770,7 +1793,6 @@ function draw(force = false) {
   // The finishing screen is kept as it is: moving it would stop the preview.
   if (!(out.length === 1 && box.firstChild === out[0] && box.childNodes.length === 1)) box.replaceChildren(...out);
   for (const d of box.querySelectorAll('details')) if (opened.has(d.firstElementChild.textContent) && !job.script.violations?.length) d.open = opened.get(d.firstElementChild.textContent);
-  holdButtons();
   if (held && document.activeElement !== active) {
     const again = held.key ? box.querySelector(`[data-key="${CSS.escape(held.key)}"]`) : [...box.querySelectorAll('button, summary')].find((b) => b.textContent === held.text);
     again?.focus({ preventScroll: true });
@@ -1849,7 +1871,7 @@ catch (err) {
 }
 showMoney(config.money);
 $('#limits').textContent = [
-  `Videos are ${config.lengths.map((l) => l.seconds).join(', ').replace(/, (?=\d+$)/, ' or ')} seconds.`,
+  `Videos are ${config.lengths.map((l) => `${l.label} (${l.seconds} s)`).join(', ').replace(/, (?=[^,]+$)/, ' or ')}.`,
   `You can add up to ${MAX_IMAGES} pictures, a voice note of up to ${MAX_VOICE_SECONDS / 60 === 1 ? '1 minute' : `${MAX_VOICE_SECONDS} seconds`} and a video under 18 MB.`,
   config.codeVideos != null ? `Your code makes ${config.codeVideos} video${config.codeVideos === 1 ? '' : 's'}, with up to ${config.codeVideos * config.tries.draws} pictures and ${config.codeVideos * config.tries.writes} scripts.` : '',
   config.demo === 'none' ? `The studio stops spending at ${usd(config.money.cap)} in all.` : '',
@@ -1872,12 +1894,6 @@ $('#place-picks').replaceChildren(picks('place'));
 $('#more-picks').replaceChildren(...['skin', 'head', 'outfit', 'nails'].map(picks));
 if (config.preset) $('#person-picks').hidden = true;
 $('#modes').hidden = !config.pro;
-$('#pro-seconds').replaceChildren(...config.lengths.map((l, i) => el('label', { className: 'pick' },
-  el('input', { type: 'radio', name: 'seconds', value: String(l.seconds), defaultChecked: i === 0 }), el('span', {}, lengthName(l.seconds)))));
-const sayLength = () => { const s = Number(form.elements.seconds.value); $('#len-hint').textContent = `${lengthHolds(s)}${s < 9 ? ' One person speaks: a second voice needs 10 seconds or more.' : ''}`; };
-$('#pro-seconds').addEventListener('change', sayLength);
-form.addEventListener('reset', () => setTimeout(sayLength));
-sayLength();
 $('#paces').replaceChildren(...config.paces.map((p, i) => el('label', { className: 'pick' },
   el('input', { type: 'radio', name: 'pace', value: p.id, defaultChecked: i === 0 }), el('span', {}, p.label))));
 await loadKept();

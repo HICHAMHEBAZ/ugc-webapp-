@@ -201,7 +201,7 @@ test('P14 a right key always gets in, however many wrong ones came before', asyn
 test('P15 every retry of the writer is given the draft it must repair', async () => {
   await fc.assert(fc.asyncProperty(fc.constantFrom('cures acne', 'clinically proven'), async (promise) => {
     const seen = [];
-    const studio = studioWith({ agents: { write: async (x) => { seen.push(x); const p = await demoAgents.write(x); return { ...p, scene: `${p.scene ?? ''} It ${promise}.` }; } } });
+    const studio = studioWith({ agents: { write: async (x) => { if (!x.job.clipOf) seen.push(x); const p = await demoAgents.write(x); return { ...p, scene: `${p.scene ?? ''} It ${promise}.` }; } } });
     const job = studio.create(order());
     await studio.run(job.id);
     for (const x of seen.slice(1)) { assert.ok(x.previous); assert.ok(x.problems.length); }

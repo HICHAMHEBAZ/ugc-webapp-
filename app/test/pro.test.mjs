@@ -25,7 +25,8 @@ async function made(opts, input) {
   const s = setup(opts);
   const job = s.studio.create(order(input));
   await s.studio.run(job.id);
-  await s.studio.replan(job.id, { angle: 0 }).done;
+  // The angle carries the length: one of the length the test asks for is picked.
+  await s.studio.replan(job.id, { angle: job.pro.options.findIndex((a) => a.seconds === (input?.seconds ?? 6)) }).done;
   return { ...s, job };
 }
 

@@ -36,15 +36,15 @@ async function made(t, opts, input) {
 const ledger = (dir) => JSON.parse(readFileSync(join(dir, 'spend.json'), 'utf8'));
 const written = (jobs) => until(() => jobs.every((j) => j.script.status === 'ready'));
 
-test('an angles job draws its pictures and rests: three angles with their lines, no script', async (t) => {
+test('an angles job draws its pictures and rests: three angles for each length with their lines, no script', async (t) => {
   for (const language of ['English', 'Moroccan Darija']) {
     const { job } = await made(t, {}, { product: { name: 'clay cup', language } });
     assert.equal(job.seconds, 6);
     assert.equal(job.cuts, undefined);
     assert.equal(job.script.status, 'none');
     assert.equal(job.sheets.environment.status, 'ready');
-    assert.deepEqual(job.direct.concepts.map((c) => [c.angle, c.title, c.problems]), [['problem', 'The problem it solves', []], ['moment', 'The everyday moment', []], ['question', 'The question buyers ask', []]]);
-    assert.ok(job.direct.concepts.every((c) => c.line && core.wordCount(c.line) <= core.spokenLimit(6)));
+    assert.deepEqual(job.direct.concepts.map((c) => [c.seconds, c.angle, c.problems]), [[6, 'question', []], [6, 'detail', []], [6, 'choice', []], [10, 'problem', []], [10, 'honest', []], [10, 'use', []], [20, 'moment', []], [20, 'gift', []], [20, 'doubt', []]]);
+    assert.ok(job.direct.concepts.every((c) => c.goal && c.line && core.wordCount(c.line) <= core.spokenLimit(c.seconds)));
   }
 });
 
@@ -73,7 +73,7 @@ test('three angles make a pack with their own scripts and approvals, and no pict
   assert.deepEqual(out.pack.map((j) => j.pack), [1, 2, 3].map((at) => ({ id: job.id, at, of: 3 })));
   assert.deepEqual(studio.pack(job).map((j) => j.id), out.pack.map((j) => j.id));
   assert.equal(new Set(out.pack.map((j) => j.script.key)).size, 3);
-  assert.deepEqual(out.pack.map((j) => core.spokenIn(j.script.prompt)), job.direct.concepts.map((c) => c.line));
+  assert.deepEqual(out.pack.map((j) => core.spokenIn(j.script.prompt)), job.direct.concepts.slice(0, 3).map((c) => c.line));
   assert.equal(ledger(dir).length, spent);
   assert.equal(drawn.length, pictures);
   assert.equal(studio.used(null).draws, used);
@@ -125,31 +125,26 @@ test('two quick picks write once', async (t) => {
   assert.equal(job.writes, 1);
 });
 
-test('another length writes the line again, keeping the picked opening, and needs a new approval', async (t) => {
-  const asked = [];
-  const words = (n) => `Look ${Array.from({ length: n - 1 }, (_, i) => `w${'abcdefghij'[i % 10]}${'abcdefghij'[Math.floor(i / 10)]}`).join(' ')}.`;
-  const lines = async ({ job }) => { asked.push([job.seconds, job.opening]); return { options: [{ line: words(core.spokenMin(job.seconds)), tone: 'excited' }] }; };
-  const { studio, job } = await made(t, { agents: { lines } });
-  await studio.pick(job.id, { angles: [0], seconds: 6 }).done;
-  const short = job.script.key, opening = job.direct.concepts[0].line;
-  assert.deepEqual(asked, []);
-  await studio.pick(job.id, { angles: [0], seconds: 20 }).done;
+test('picking an angle of another length films its own words at that length, and needs a new approval', async (t) => {
+  const { studio, job } = await made(t);
+  await studio.pick(job.id, { angles: [0] }).done;
+  const short = job.script.key;
+  await studio.pick(job.id, { angles: [6] }).done;
   assert.equal(job.seconds, 20);
-  assert.deepEqual(asked, [[20, opening]]);
-  assert.equal(core.spokenIn(job.script.prompt), words(core.spokenMin(20)));
+  assert.equal(core.spokenIn(job.script.prompt), job.direct.concepts[6].line);
   assert.notEqual(job.script.key, short);
   assert.throws(() => studio.generate(job.id, short), { status: 409 });
 });
 
-test('bad picks are refused', async (t) => {
+test('bad picks are refused, and a pack never mixes lengths', async (t) => {
   const { studio, job } = await made(t);
-  for (const bad of [{}, { angles: [], seconds: 6 }, { angles: [3], seconds: 6 }, { angles: [0, 0], seconds: 6 }, { angles: ['0'], seconds: 6 }, { angles: [0], seconds: 8 }, { angles: [0, 1, 2, 3], seconds: 6 }]) assert.throws(() => studio.pick(job.id, bad), { status: 400 });
+  for (const bad of [{}, { angles: [] }, { angles: [9] }, { angles: [0, 0] }, { angles: ['0'] }, { angles: [0, 3] }, { angles: [0, 1, 2, 3] }]) assert.throws(() => studio.pick(job.id, bad), { status: 400 });
   const old = studio.create({ description: 'A clay cup.', photos: { product: [png] } });
-  assert.throws(() => studio.pick(old.id, { angles: [0], seconds: 6 }), { status: 400 });
+  assert.throws(() => studio.pick(old.id, { angles: [0] }), { status: 400 });
 });
 
 test('a line that fails gets one try from the line writer, else it says why', async (t) => {
-  const direct = async (x) => { const out = await demoAgents.direct(x); out.options[0].line = 'This cures everything.'; out.options[1].line = 'Too short.'; return out; };
+  const direct = async (x) => { const out = await demoAgents.direct(x); if (x.job.seconds !== 6) return out; out.options[0].line = 'This cures everything.'; out.options[1].line = 'Too short.'; return out; };
   const good = (await demoAgents.direct({ job: { angles: true, seconds: 6, type: 'talking_creator', product: { language: 'English' }, sheets: {} } })).options[2].line;
   let tries = 0;
   const { job } = await made(t, { agents: { direct, lines: async () => ({ options: [{ line: tries++ ? 'No.' : good, tone: 'excited' }] }) } });
@@ -161,7 +156,7 @@ test('a line that fails gets one try from the line writer, else it says why', as
 
 test('a director that fails still leaves angles to pick', async (t) => {
   const { studio, job } = await made(t, { agents: { direct: async () => { throw new Error('down'); } } });
-  assert.equal(job.direct.concepts.length, 3);
+  assert.equal(job.direct.concepts.length, 9);
   await studio.pick(job.id, { angles: [0], seconds: 6 }).done;
   assert.equal(job.script.status, 'ready', job.script.error);
 });
@@ -206,14 +201,14 @@ test('more like this makes a new job with the same pictures and fresh openings',
   const asked = [];
   const { studio, job } = await made(t, { agents: { direct: async (x) => { asked.push(x.job.like); return demoAgents.direct(x); } } });
   assert.throws(() => studio.more(job.id), { status: 409 });
-  await studio.pick(job.id, { angles: [1], seconds: 10 }).done;
+  await studio.pick(job.id, { angles: [4] }).done;
   await studio.generate(job.id, job.script.key).done;
   const out = studio.more(job.id);
   await out.done;
   assert.equal(job.feedback.verdict, 'good');
   assert.notEqual(out.job.id, job.id);
-  assert.deepEqual(asked[1], { title: 'The everyday moment', idea: job.direct.idea, line: job.video.said });
-  assert.deepEqual([out.job.angles, out.job.seconds, out.job.script.status, out.job.direct.concepts.length, out.job.pack], [true, 6, 'none', 3, undefined]);
+  assert.deepEqual(asked[3], { title: job.direct.title, idea: job.direct.idea, line: job.video.said });
+  assert.deepEqual([out.job.angles, out.job.seconds, out.job.script.status, out.job.direct.concepts.length, out.job.pack], [true, 6, 'none', 9, undefined]);
   assert.equal(out.job.sheets.environment.file, job.sheets.environment.file);
 });
 

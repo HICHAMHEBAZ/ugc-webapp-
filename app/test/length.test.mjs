@@ -39,16 +39,6 @@ test('a shot lasts as long as its words, the shots touch and none is too short t
   }));
 });
 
-test('the suggested length is the shortest the typed words fit, and never the longest by itself', () => {
-  for (const n of [1, 13, 14, 25, 26, 53]) {
-    const seconds = core.suggestedLength({ say: words(n) });
-    assert.ok(n <= core.spokenLimit(seconds));
-    assert.ok(core.LENGTHS.every((l) => l.seconds >= seconds || core.spokenLimit(l.seconds) < n));
-  }
-  assert.equal(core.suggestedLength({ description: 'A clay cup.' }), 6);
-  assert.equal(core.suggestedLength({ description: words(200), voices: ['a'], direction: words(40), fact: words(30) }), 10);
-});
-
 test('words the shop typed count as its own statement, and a refusal names the words at fault', async () => {
   const facts = [];
   const jev = { pickType: async () => null, pickLine: async () => null, guard: async (text, prompt) => { facts.push(text); return prompt.includes('clears your skin') ? ['The script promises a health result.'] : []; } };

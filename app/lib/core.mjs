@@ -9,13 +9,14 @@ export const VIDEO_MODEL = 'meta/muse-video-2';
 export const IMAGE_MODEL = 'bytedance-seed/seedream-5-5';
 export const SECONDS = { min: 4, max: 20 }; // Muse Video 2 makes 4 to 30 seconds in one take
 /**
- * Every video is written in these three lengths and the shop films the one it likes. `brief` is what the script holds,
- * as the shop reads it; `arc` is the same for whoever writes the words.
+ * The three lengths a video can have. Each has its own angles, so the length comes with the angle and is never asked on
+ * its own. `purpose` is what the length is for, `brief` what the script holds, as the shop reads it; `arc` is the same
+ * for whoever writes the words.
  */
 export const LENGTHS = [
-  { id: 'short', label: 'One line', seconds: 6, brief: 'One question or moment, and the one fact that answers it', arc: 'One question or moment and the ONE fact that answers exactly it, in two short sentences. First: a doubt, a choice or a moment the viewer knows. Second: that fact, with its number when the shop gave one, as the speaker\'s own short verdict. No second benefit, ingredient or feature.' },
-  { id: 'medium', label: 'Small scene', seconds: 10, brief: 'A hook, the proof up close, a choice or a verdict', arc: 'Three beats on one fact. 1. A hook: a real choice, a blunt question or a moment that goes wrong. 2. The fact that answers exactly that hook, while the viewer sees the proof. 3. A choice put to the viewer or a short verdict, as a full sentence. Spare words go to the moment, never to a second benefit.' },
-  { id: 'long', label: 'Story', seconds: 20, brief: 'A hook, a moment of the day, the proof, a second angle, a question back', arc: 'Five beats of about the same length, one for each shot: 1. a hook; 2. the moment of the viewer\'s day where it matters; 3. the product comes in with the fact that answers the hook; 4. the proof up close, from a second angle: how or when it is used, the doubt it settles, or one more stated fact; 5. a short verdict and a real question back to the viewer. Each beat says something new. With few facts, tell more of the viewer\'s day.' },
+  { id: 'short', label: 'Short', purpose: 'Settle one thing', seconds: 6, brief: 'One question or moment, and the one fact that answers it', arc: 'One question or moment and the ONE fact that answers exactly it, in two short sentences. First: a doubt, a choice or a moment the viewer knows. Second: that fact, with its number when the shop gave one, as the speaker\'s own short verdict. No second benefit, ingredient or feature.' },
+  { id: 'medium', label: 'Medium', purpose: 'Show the proof', seconds: 10, brief: 'A hook, the proof up close, a choice or a verdict', arc: 'Three beats on one fact. 1. A hook: a real choice, a blunt question or a moment that goes wrong. 2. The fact that answers exactly that hook, while the viewer sees the proof. 3. A choice put to the viewer or a short verdict, as a full sentence. Spare words go to the moment, never to a second benefit.' },
+  { id: 'long', label: 'Long', purpose: 'Make them see it in their day', seconds: 20, brief: 'A hook, a moment of the day, the proof, a second angle, a question back', arc: 'Five beats of about the same length, one for each shot: 1. a hook; 2. the moment of the viewer\'s day where it matters; 3. the product comes in with the fact that answers the hook; 4. the proof up close, from a second angle: how or when it is used, the doubt it settles, or one more stated fact; 5. a short verdict and a real question back to the viewer. Each beat says something new. With few facts, tell more of the viewer\'s day.' },
 ];
 /** How the words of this length are built. */
 export const arcOf = (seconds) => LENGTHS.findLast((l) => seconds >= l.seconds)?.arc ?? LENGTHS[0].arc;
@@ -87,14 +88,28 @@ export const wordCount = (s) => String(s ?? '').replace(MARKS, '').split(/\s+|(?
 export const clampSeconds = (s) => Math.min(SECONDS.max, Math.max(SECONDS.min, Math.round(Number(s)) || SECONDS.min));
 /** The length whose script says the shop's own sentence word for word: the shortest it fits. Null when it is too long for all. */
 export const lengthFor = (say, pace) => LENGTHS.find((l) => wordCount(say) <= spokenLimit(l.seconds, pace)) ?? null;
+/** A demo of a Medium or Long video: at most this long, filmed before the whole video is paid for. */
+export const DEMO_SECONDS = 6;
+export const hasDemo = (seconds) => seconds > LENGTHS[0].seconds + 2;
 /**
- * The length that suits what the shop gave: the shortest its own words fit, else one line for one thing to say and a
- * small scene when there is more to tell. Never the longest by itself: it costs the most.
+ * What the demo of a longer script films: the hook and the proof, never only the opening. `parts` is what is said in each
+ * shot. When both do not fit, the proof alone is filmed, and a proof too long is cut to its first words.
  */
-export function suggestedLength({ say = '', pace, description = '', fact = '', voices = [], direction = '' }) {
-  if (wordCount(say)) return (lengthFor(say, pace) ?? LENGTHS.at(-1)).seconds;
-  return wordCount(description) >= 35 || voices.length > 0 || wordCount(fact) > 14 || wordCount(direction) > 12 ? LENGTHS[1].seconds : LENGTHS[0].seconds;
+export function demoPlan(parts, pace) {
+  const most = spokenLimit(DEMO_SECONDS, pace);
+  const proof = parts.length >= 5 ? 3 : Math.min(1, parts.length - 1);
+  const tidy = (x) => String(x ?? '').replace(/[\s,،;؛:]+$/, '');
+  for (const shots of [[0, proof], [proof]]) {
+    const said = shots.map((i) => tidy(parts[i]));
+    if (wordCount(said.join(' ')) <= most) return { shots, said, say: said.join(' ').trim(), seconds: DEMO_SECONDS };
+  }
+  const say = tidy(String(parts[proof]).split(/\s+/).slice(0, most).join(' '));
+  return { shots: [proof], said: [say], say, seconds: DEMO_SECONDS };
 }
+/** What is said in each shot of a video: the cut the video prompt makes, so that writer, reviewer and demo see the same one. */
+export const shotWords = (line, seconds) => splitSaid(line, beatTimes(shotCount(seconds), seconds));
+export const saidByShot = (line, seconds) => (line && shotCount(seconds) > 1
+  ? shotWords(line, seconds).map((words, i) => `Shot ${i + 1} is seen while this is said: "${words}"`).join('\n') : '');
 export const videoPrice = (seconds) => cents(0.08 * clampSeconds(seconds));
 // Standard output tier $0.02 plus $0.008 per reference photo (OpenRouter's Seedream 5.5 endpoint list).
 export const sheetPrice = (refCount) => cents(0.02 + 0.008 * refCount);
@@ -316,13 +331,14 @@ export function conflicts(prompt) {
   const refused = camera.match(REFUSED), allowed = camera.replace(REFUSED, ' ');
   if (MOVES.test(allowed) && (STILL.test(allowed) || refused?.some((r) => !/cut|change/i.test(r)))) out.push('The camera is told both to move and to stay still.');
   if (new Set([...text.matchAll(WALL)].map((m) => m.slice(1).find(Boolean).toLowerCase())).size > 1) out.push('The window is placed on two different walls.');
-  // With cuts the close-up is shot 2 only, so only that shot's line can contradict it.
-  const shot2 = /^FRAMING: Shot 2 only\./m.test(text) ? text.split('\n').filter((l) => /^[\d.]+s to [\d.]+s: SHOT 2\./.test(l)).join(' ') : null;
-  const closeUp = /^FRAMING: (?:Shot 2 only\. )?Close-up/m.test(text);
+  // With cuts the close-up belongs to one shot, so only that shot's line can contradict it.
+  const only = /^FRAMING: Shot (\d) only\./m.exec(text)?.[1];
+  const shot2 = only ? text.split('\n').filter((l) => new RegExp(`^[\\d.]+s to [\\d.]+s: SHOT ${only}\\.`).test(l)).join(' ') : null;
+  const closeUp = /^FRAMING: (?:Shot \d only\. )?Close-up/m.test(text);
   if (closeUp && /\b(above (the top of )?(her|his|their|the) head|mid-chest|full[- ]body|head[- ]to[- ]toe)\b/i.test(shot2 ?? text)) out.push('The shot is a close-up but also asks for the whole head or body.');
   const moving = (shot2 ?? text.split('\n').filter((l) => /^(BEHAVIOUR|FACE AND EXPRESSION|[\d.]+s to )/.test(l)).join(' '))
     .replace(/\beye[- ]level\b|\beyes?\b[^.]{0,20}?\bout of (?:the )?(?:frame|shot)\b|\bhook[- ]and[- ]eye\b/gi, '');
-  if (/^FRAMING: (?:Shot 2 only\. )?Close-up from the chin/m.test(text) && /\b(eyes?|brows?|blinks?|gaze|glances?|forehead)\b/i.test(moving)) out.push('The shot starts at the chin but describes what is above it.');
+  if (/^FRAMING: (?:Shot \d only\. )?Close-up from the chin/m.test(text) && /\b(eyes?|brows?|blinks?|gaze|glances?|forehead)\b/i.test(moving)) out.push('The shot starts at the chin but describes what is above it.');
   return out;
 }
 
@@ -379,7 +395,7 @@ function build(job, plan, share) {
   const voices = job.pro?.cues?.some((c) => c.includes('First the second voice'));
   // The words of both voices, shot by shot: they share the seconds.
   const replies = beats.map((_, i) => wordCount(/ Says: "([^"]*)"/.exec(job.pro?.cues?.[i] ?? '')?.[1]));
-  const written = line ? byShot(line, job.pro?.split, beats.length) : null;
+  const written = line ? byShot(line, job.split ?? job.pro?.split, beats.length) : null;
   const times = beatTimes(beats.length, seconds, written?.map((w, i) => wordCount(w) + replies[i]));
   const product = refs.flatMap((r, i) => (r.role === 'product' ? [tag(i)] : [])).join(' and ');
   // A part that is left out of the video is left out of the size line too, or the model draws it.
@@ -422,7 +438,7 @@ function build(job, plan, share) {
       type.who === 'person' && /\b(hands?|fingers?|fingertips?|thumbs?)\b/i.test(`${plan.scene} ${beats.join(' ')}`) ? (other ? 'Each person has at most two hands in the picture, five fingers each.' : 'At most two hands are in the picture, five fingers each.') : ''].filter(Boolean).join(' '),
     `PRODUCT (highest priority): the exact object in ${product}. It MUST look like ${product} in every frame: shape, colour, material, motifs, engraving and lettering come ONLY from ${product}. NEVER redesign it or add to it.${parts ? ` Parts that stay as they are: ${parts}.` : ''}${items.length ? ` ${product} shows ${items.length} separate things sold together, never one object: ${items.join('; ')}. Each keeps its own shape, size and label. A hand holds only the one its shot names; the others stand behind it.` : ''}${size ? ` ${items.length ? 'Size written by the shop, for the single things and not for the whole set' : 'Real size'}: ${sentence(size, 200)}` : ''}`,
     // One close-up for every shot would contradict the cuts, so with several shots it belongs to the closest one.
-    ...(framing(job) && !job.pro?.story ? [`FRAMING: ${multi ? 'Shot 2 only. ' : ''}${framing(job)}`] : []),
+    ...(framing(job) && !job.pro?.story ? [`FRAMING: ${multi ? `Shot ${beats.length >= 5 ? 4 : 2} only. ` : ''}${framing(job)}`] : []),
     ...(hands ? [`HANDS: ${hands}`] : []),
     'SETTING AND LIGHT:',
     `SCENE: ${sentence(plan.scene, 850 * share)}`,

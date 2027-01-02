@@ -150,22 +150,6 @@ button[aria-pressed=true]::before { content: "\2713"; }
 .beats dd { margin: 0; max-width: 68ch; }
 .beats .said { font-weight: 600; }
 
-/* the three scripts of one video */
-.cuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 20px; }
-.cuts-title { margin: 28px 0 12px; }
-.cut { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px; padding: 16px; text-align: start; font-weight: 400; border-width: 2px; }
-.cut:disabled { opacity: 1; }
-.cut[aria-pressed=true]::before { content: none; }
-.cut-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 8px; }
-.cut-head strong { font-size: 17px; }
-.cut[aria-pressed=true] strong::after { content: " \2713"; }
-.cut-head span { font-variant-numeric: tabular-nums; }
-.cut-brief, .cut-foot { font-size: 13px; color: var(--muted); }
-.cut q { quotes: none; }
-.cut-foot { margin-top: auto; }
-.cut-state { font-size: 13px; font-weight: 600; }
-.cut-state.bad { color: var(--bad); }
-.cut.working .cut-state { animation: pulse 1.4s ease-in-out infinite; }
 .sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 16px 0; }
 .sheet { margin: 0; }
 .sheet img, .skeleton { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-s); object-fit: contain; background: var(--paper-2); display: block; }
@@ -254,7 +238,15 @@ button[aria-pressed=true]::before { content: "\2713"; }
 .angle small { font-size: 13px; color: var(--muted); }
 .angle small.bad { color: var(--bad); font-weight: 600; }
 .angle.all span span { font-variant-numeric: tabular-nums; }
-.length { margin-bottom: 8px; }
+.angle small.tag { font-weight: 600; font-variant-numeric: tabular-nums; }
+.angle-groups { border: 0; margin: 0; padding: 0; min-width: 0; }
+.length-group { margin: 0 0 24px; }
+.length-group h3 { margin: 0; font-variant-numeric: tabular-nums; }
+.length-group .hint { margin: 4px 0 12px; }
+
+/* the short clip tried before the whole video */
+.demo { border-top: 1px solid var(--line); padding: 16px 0; }
+.demo h3 { margin: 0 0 4px; }
 
 /* script: the words said, large */
 .back-angle { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
@@ -363,7 +355,7 @@ dialog .primary { width: 100%; margin-top: 8px; }
   .save { position: fixed; left: 0; right: 0; padding: 6px 16px; border-top: 1px solid var(--line); }
   .finish-after { padding-bottom: 96px; }
   .row, .take { grid-template-columns: minmax(0, 1fr); }
-  .set, .cuts { grid-template-columns: minmax(0, 1fr); }
+  .set { grid-template-columns: minmax(0, 1fr); }
   .beats { padding: 16px; }
   .beats li { grid-template-columns: minmax(0, 1fr); }
   .beats .when { display: flex; gap: 8px; align-items: baseline; }

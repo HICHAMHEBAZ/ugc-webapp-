@@ -62,7 +62,7 @@ test('each worker keeps its own lessons and its own limit', () => {
 
 test('words that passed the claim check are not judged twice, words that did not are read in the script', async () => {
   const read = [];
-  const jev = { async guard(_, prompt) { read.push(prompt); return []; }, async pickLine() { return 0; } };
+  const jev = { async guard(_, prompt) { if (!/\b[4-6] seconds\b/.test(prompt)) read.push(prompt); return []; }, async pickLine() { return 0; } };
   const { studio, job } = await make({ jev });
   const said = job.lines.options[job.lines.chosen].line;
   assert.ok(read.slice(0, -1).some((p) => p.includes(said)), 'the line was read alone');

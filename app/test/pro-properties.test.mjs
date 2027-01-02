@@ -23,7 +23,7 @@ async function briefFor(type, seconds, opts = {}) {
   const studio = createStudio({ dir: tempDir('prop-'), agents: demoAgents, media, ...opts });
   const job = studio.create(order(type, seconds));
   await studio.run(job.id);
-  await studio.replan(job.id, { angle: 0 }).done;
+  await studio.replan(job.id, { angle: job.pro.options.findIndex((a) => a.seconds === seconds) }).done;
   return { studio, job };
 }
 

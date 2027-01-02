@@ -1,7 +1,7 @@
 // The Pro brief: a strategist sets one main idea, then the words and the shots are written side by side from it, and each
 // is read by its own reviewer. Only a part with a fault is written again, by the worker that wrote it.
 // Code here only orders the workers and cleans what they say; nothing in this file can spend money.
-import { fit, inventedIn, shotCount, shotsFor, riskyWords, ownWords, isCare, spokenLimit, wordCount, FILM, ABSENT_IN_SHOT } from './core.mjs';
+import { LENGTHS, fit, inventedIn, shotCount, shotsFor, riskyWords, ownWords, isCare, spokenLimit, wordCount, FILM, ABSENT_IN_SHOT } from './core.mjs';
 import { CHOICES, cleanChoices, refuseNote, showsChild } from './persona.mjs';
 import { PLACES } from './places.mjs';
 import { TONES, isSelfie, framings } from './filming.mjs';
@@ -63,21 +63,23 @@ export function angleProblem(job, angle) {
   return '';
 }
 
-/** Six angles to choose from. Refused ones are asked for once more. */
+/** Six angles to choose from, two for each length. Refused ones are asked for once more. */
 export async function writeAngles({ agents, job, images, avoid = [] }) {
   const kept = [], problems = [];
   for (let attempt = 0; attempt < 2 && kept.length < 6; attempt++) {
     const got = await agents.pro({ step: 'angles', job, n: shotCount(job.seconds), images, problems, avoid: [...avoid, ...kept.map((a) => a.idea)] })
       .catch((e) => { if (kept.length) return null; throw e; });
     for (const option of Array.isArray(got?.options) ? got.options : []) {
-      const angle = fields(option, OPTION);
+      const length = LENGTHS.find((l) => l.id === option?.length);
+      const angle = { ...fields(option, OPTION), ...(length ? { seconds: length.seconds } : {}) };
       const problem = angleProblem(job, angle);
       if (problem) problems.push(problem);
       else if (angle.idea && kept.length < 6 && !kept.some((a) => a.idea === angle.idea)) kept.push({ ...angle, title: angle.title || angle.idea.slice(0, 40) });
     }
   }
   if (!kept.length) throw new Error(problems[0] ?? 'No angle came back.');
-  return kept;
+  // Shortest first, so the shop reads them as Short, Medium and Long.
+  return kept.sort((a, b) => (a.seconds ?? 0) - (b.seconds ?? 0));
 }
 
 export const lineOf = (brief) => brief.beats.map((b) => b.says).filter(Boolean).join(' ');

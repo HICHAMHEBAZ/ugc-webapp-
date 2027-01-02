@@ -9,7 +9,7 @@ import { usageOf, usageCard, onBody, thing, AREAS } from './usage.mjs';
 export const JOBS = {
   hook: 'Something is already happening and the product is in the picture from the first frame. It makes the viewer ask the question of the main idea.',
   setup: 'The moment in the buyer\'s day that the idea is about, seen in the picture.',
-  turn: 'The product comes in and changes what happens next.',
+  turn: 'The product changes what happens next.',
   proof: 'The fact is understood with the sound off. Where the product is used on something, this is the shot where it is really used.',
   payoff: 'The ending that answers shot 1: a reaction, a choice or what happens next.',
 };
@@ -30,7 +30,6 @@ export function skeleton(job, count, views, written = []) {
     `The format: ${type.stays} ${SEEN[type.who]}`,
   ].filter(Boolean).join('\n\n');
 }
-export const goalOf = (seconds) => shapeOf(seconds).goal;
 
 // ---------- when no planner answers ----------
 // One plain, safe filling per format, so that a silent model never stops a video. {P} is the product, {U} its real use
@@ -106,7 +105,7 @@ export function plain(job, count, way = 0, act = '') {
   const look = use ?? set.look, hook = set.hooks[way % set.hooks.length];
   // Two shots: the second answers the first. Where there is a real use it is that use, else the format's own ending.
   const answer = use ?? (who === 'person' && job.type !== 'jewelry' || job.type === 'unboxing' ? set.end : set.look);
-  const list = count === 5 ? [hook, look, set.talk, set.place, set.end] : count === 3 ? [hook, look, set.end] : count === 2 ? [hook, answer] : [hook];
+  const list = count === 5 ? [hook, set.place, set.talk, look, set.end] : count === 3 ? [hook, look, set.end] : count === 2 ? [hook, answer] : [hook];
   return list.map(([action, sfx]) => [action.replaceAll(P, thing(job)).replaceAll(U, act).replace(/^./, (c) => c.toUpperCase()), sfx]);
 }
 

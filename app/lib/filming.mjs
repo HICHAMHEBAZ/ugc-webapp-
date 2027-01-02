@@ -89,7 +89,7 @@ export function framings(job, count = shotsFor(job)) {
   const [hook, near, end] = views(job).shots, u = usageOf(job), person = TYPES[job.type].who === 'person';
   const close = person && !worn(job) && !FULL.has(job.type) && u.act && onBody(u.area) ? 'Close-up from 20 cm: the right hand at work where the product is used, the product right beside it.' : near;
   const answer = person && !worn(job) ? end : job.type === 'unboxing' ? end : near;
-  return count >= 5 ? [hook, close, `The same view as shot 1. ${hook}`, CLOSER[job.type] ?? CLOSER.other, end] : count >= 3 ? [hook, close, end] : count === 2 ? [hook, answer] : [hook];
+  return count >= 5 ? [hook, CLOSER[job.type] ?? CLOSER.other, `The same view as shot 1. ${hook}`, close, end] : count >= 3 ? [hook, close, end] : count === 2 ? [hook, answer] : [hook];
 }
 const CLOSER = {
   other: 'Close view from 30 cm: the product in its place and a little of the room around it.', clothing_tryon: 'Close view from 60 cm: the front of the garment from the collar to the waist.',

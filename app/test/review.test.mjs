@@ -26,22 +26,29 @@ test('words that leave the main idea go back once with the reason, and the angle
     agents: { lines: async (x) => { told.push(x); return { options: [{ line: BETTER, tone: 'excited' }] }; } },
   });
   await studio.run(job.id);
-  assert.equal(told.length, 1);
-  assert.match(told[0].problems.join(' '), /would fit any other product/);
-  assert.equal(told[0].job.direct.goal, option.goal);
+  // The angle screen costs no review: the line the shop picks is read then.
+  assert.equal(told.filter((x) => x.job.seconds === 10).length + read.filter((r) => r.endsWith(LINE)).length, 0);
+  await studio.pick(job.id, { angles: [1] }).done;
+  const mine = told.filter((x) => x.job.seconds === 10);
+  assert.equal(mine.length, 1);
+  assert.match(mine[0].problems.join(' '), /would fit any other product/);
+  const goal = job.direct.concepts[1].goal;
+  assert.equal(mine[0].job.direct.goal, goal);
   assert.match(read[0], /USAGE CARD/);
-  assert.match(read[0], /Idea: Hot tea, cool fingers\nThe viewer should: Pick it up tomorrow/);
-  const [c] = job.direct.concepts;
-  assert.deepEqual([c.line, c.goal, c.shows, c.problems], [BETTER, option.goal, option.shows, []]);
+  assert.ok(read.some((r) => r.includes(`Idea: Hot tea, cool fingers\nThe viewer should: ${goal}`)));
+  const c = job.direct.concepts[1];
+  assert.deepEqual([c.shows, c.problems, job.direct.shows], [option.shows, [], option.shows]);
 });
 
 test('a reviewer never holds a line back: when the second try fails, or it does not answer, the checked line stays', async () => {
   const fails = make({ jev: { review: async () => ['Off.'] }, agents: { lines: async () => { throw new Error('down'); } } });
-  const silent = make({ jev: { review: async () => { throw new Error('down'); } }, agents: { lines: async () => assert.fail('not asked') } });
+  const asked = [];
+  const silent = make({ jev: { review: async () => { throw new Error('down'); } }, agents: { lines: async (x) => { asked.push(x.job.seconds); throw new Error('down'); } } });
   for (const { studio, job } of [fails, silent]) {
     await studio.run(job.id);
-    assert.deepEqual([job.direct.concepts[0].line, job.direct.concepts[0].problems], [LINE, []]);
+    assert.deepEqual([job.direct.concepts[1].line, job.direct.concepts[1].problems], [LINE, []]);
   }
+  assert.ok(!asked.includes(10));
 });
 
 test('the product is read before the first idea, so no idea is built on a guess of how it is used', async () => {
@@ -51,7 +58,7 @@ test('the product is read before the first idea, so no idea is built on a guess 
     direct: async (x) => { order.push(`ideas ${x.job.product.usage.area}`); return { photo_shows_product: true, options: [option] }; },
   } });
   await studio.run(job.id);
-  assert.deepEqual(order, ['read', 'ideas mouth']);
+  assert.deepEqual(order, ['read', 'ideas mouth', 'ideas mouth', 'ideas mouth']);
   assert.deepEqual([job.product.parts, job.product.fact], ['one cup', 'cool fingers']);
   assert.equal(job.product.care, false);
   assert.ok(job.direct.unresolved.includes('Product photo: A hand covers it'));
@@ -66,7 +73,7 @@ test('without a language on the card, or without the quick answer, the product i
     } });
     await studio.run(job.id);
     assert.equal(order[0], 'read');
-    assert.equal(order.length, 2);
+    assert.equal(order.length, 4);
   }
 });
 

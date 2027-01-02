@@ -202,6 +202,6 @@ test('the reviewer of the Quick shots reads the words said over them', async () 
   const studio = studioWith({ agents: { scenes: shotsWith("The fingertips massage a drop into the scalp") }, jev: { review: async (text, ask) => { if (ask.clash) seen = text; return []; } } });
   const job = studio.create(order({ angles: true, direction: "calm evening" }));
   await studio.run(job.id);
-  await studio.pick(job.id, { angles: [0], seconds: 10 }).done;
+  await studio.pick(job.id, { angles: [1] }).done;
   assert.match(seen, /Words said over them, in order: "\S/);
 });

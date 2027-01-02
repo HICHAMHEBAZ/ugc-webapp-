@@ -22,23 +22,22 @@ const SECOND = fill('Glass or clay for the tea you drink slowly', 45);
 function make({ agents = {}, jev = {}, order = {}, studio: options = {} } = {}) {
   const jevs = { pickKind: async () => ({ type: 'talking_creator', care: false }), pickType: async () => null, pickLine: async () => null, guard: async () => [], ...jev };
   const studio = createStudio({ dir: tempDir('ugc-writer-'), jev: jevs, media: demoMedia, pollMs: 1, maxPolls: 3, cap: 100, ...options,
-    agents: { ...demoAgents, direct: async () => ({ photo_shows_product: true, insight: 'x', options: [{ angle: 'moment', idea: 'Hot tea, cool fingers', line: SHORT, tone: 'excited', asks: 'Does it burn?', answer: FACT }], unresolved: [] }), ...agents } });
+    agents: { ...demoAgents, direct: async ({ job }) => ({ photo_shows_product: true, insight: 'x', options: [{ angle: 'moment', idea: 'Hot tea, cool fingers', line: job.seconds === 20 ? '' : SHORT, tone: 'excited', asks: 'Does it burn?', answer: FACT }], unresolved: [] }), ...agents } });
   const job = studio.create({ description: `A clay cup. ${FACT}.`, seconds: 10, angles: true, product: { name: 'clay cup', language: 'English' }, photos: { product: [photo] }, ...order });
   return { studio, job };
 }
 
-/** An angle picked for 20 seconds: its lines are written then. `faults` answers the reviewer of each line. */
-async function picked({ lines, faults = () => [], typed, order }) {
+/** A 20 second angle whose orchestrator sent no words: they are written when it is picked. `faults` answers the reviewer of each line. */
+async function picked({ lines, faults = () => [], order }) {
   let on = false;
   const told = [], states = [];
   const { studio, job } = make({ order,
     jev: { review: async (state) => { if (!on || !state.includes('The work to review')) return []; states.push(state); return faults(state.split('The work to review:\n')[1]); } },
-    agents: { lines: async (x) => { told.push(x); return lines(told.length); } },
+    agents: { lines: async (x) => { if (!on) return { options: [] }; told.push(x); return lines(told.length); } },
   });
   await studio.run(job.id);
   on = true;
-  if (typed) job.typed = typed;
-  await studio.pick(job.id, { angles: [0], seconds: 20 }).done;
+  await studio.pick(job.id, { angles: [2] }).done;
   return { job, told, states };
 }
 const answer = (line) => ({ options: [{ line, tone: 'excited' }] });
@@ -66,20 +65,21 @@ test('a line with a fault is written once more with the reason, and a worse or m
 });
 
 test('words the shop gave itself are not reviewed', async () => {
-  const { told, states } = await picked({ lines: () => answer(LONG), faults: () => ['Filler.'], typed: 'Hot tea, cool fingers.' });
-  assert.equal(told.length, 1);
+  const { told, states } = await picked({ lines: () => answer(LONG), faults: () => ['Filler.'], order: { say: 'Hot tea, cool fingers.' } });
+  assert.equal(told.length, 0);
   assert.equal(states.length, 0);
 });
 
-test('on the angles screen a rewrite with more faults does not replace the first line, an equal one does', async () => {
+test('the picked line is rewritten only for one that is read as better: a tie keeps the words the shop picked', async () => {
   const other = fill('Glass or clay for your slow morning tea', 22);
-  for (const [rewrite, kept] of [[['a', 'b'], SHORT], [['a'], other]]) {
+  for (const [rewrite, kept] of [[['a', 'b'], SHORT], [['a'], SHORT], [[], other]]) {
     const { studio, job } = make({
       jev: { review: async (state) => (!state.includes('The work to review') ? [] : state.endsWith(SHORT) ? ['a'] : rewrite) },
       agents: { lines: async () => answer(other) },
     });
     await studio.run(job.id);
-    assert.equal(job.direct.concepts[0].line, kept);
+    await studio.pick(job.id, { angles: [1] }).done;
+    assert.equal(job.lines.options[job.lines.chosen].line, kept);
   }
 });
 

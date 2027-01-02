@@ -160,7 +160,7 @@ export function createApp({ studio, need = async () => {}, demo, preset = false,
         if (pathname === '/api/config') return send(res, 200, { ...config, money: studio.money(), pro: access ? access.admin(req) : true, codeVideos: access?.limit(who) ?? null, tries: TRIES });
         if (pathname === '/api/jobs') return send(res, 200, { jobs: studio.recent(access ? who : undefined) });
         const one = /^\/api\/jobs\/([a-f0-9]{12})$/.exec(pathname);
-        if (one) { const job = mine(one[1]); return send(res, 200, { job, pack: studio.pack(job), money: studio.money() }); }
+        if (one) { const job = mine(one[1]); return send(res, 200, { job, demo: studio.demo(job), pack: studio.pack(job), money: studio.money() }); }
         return missingPage(req, res, pathname);
       }
 
@@ -202,18 +202,21 @@ export function createApp({ studio, need = async () => {}, demo, preset = false,
         studio.run(job.id).catch((e) => console.error('run', e.message));
         return send(res, 201, { job, money: studio.money() });
       }
-      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|cut|line|style|idea|facts|say|video|resolve|feedback|keep|hide|pick|more|finish|post|rate|brief|plan)$/.exec(pathname);
+      const m = /^\/api\/jobs\/([a-f0-9]{12})\/(sheet|script|line|style|idea|facts|say|video|resolve|feedback|keep|hide|pick|more|finish|post|rate|brief|plan)$/.exec(pathname);
       if (!m) return send(res, 404, { error: 'Not found.' });
       const [, jobId, action] = m;
-      mine(jobId);
+      // A demo is only filmed and checked on; everything else is done on its whole video.
+      const { clipOf } = mine(jobId);
+      if (clipOf && action !== 'video' && action !== 'resolve') return send(res, 404, { error: 'Not found.' });
       if (action === 'brief' || action === 'plan') forAdmin();
       // The action may read the pictures of this video, or of the others in its pack. Before the counting below, which must not wait.
-      await need(...[studio.get(jobId), ...studio.pack(studio.get(jobId))].map((j) => `jobs/${j.id}/`));
+      const shown = studio.get(jobId);
+      await need(...[shown, ...studio.pack(shown), studio.demo(shown), clipOf ? studio.get(clipOf) : null].filter(Boolean).map((j) => `jobs/${j.id}/`));
       const kind = ['character', 'character2', 'environment2'].includes(input.kind) ? input.kind : 'environment';
       // Counted before the request is sent, so two clicks cannot both get through.
       if (action === 'sheet') studio.mayDraw(jobId, kind);
       if (['script', 'style', 'line', 'idea', 'facts', 'say', 'post'].includes(action)) within('writes');
-      const giveBack = action === 'video' ? access?.take(who) : null;
+      const giveBack = action === 'video' && !clipOf ? access?.take(who) : null;
       let out;
       try {
         out = action === 'sheet' ? { job: studio.get(jobId), done: studio.run(jobId, [kind]) }
@@ -224,7 +227,6 @@ export function createApp({ studio, need = async () => {}, demo, preset = false,
         : action === 'more' ? studio.more(jobId)
         : action === 'finish' ? { job: studio.finish(jobId, input) }
         : action === 'post' ? studio.post(jobId)
-        : action === 'cut' ? studio.useCut(jobId, input.seconds)
         : action === 'line' ? studio.useLine(jobId, input.index)
         : action === 'style' ? studio.restyle(jobId)
         : action === 'idea' ? studio.useIdea(jobId, input.index)
@@ -238,7 +240,7 @@ export function createApp({ studio, need = async () => {}, demo, preset = false,
         : { job: studio.feedback(jobId, input.verdict, input.note) };
       } catch (e) { giveBack?.(); throw e; }
       out.done?.catch((e) => console.error(action, e.message));
-      return send(res, 202, { job: out.job, ...(out.pack ? { pack: out.pack } : {}), money: studio.money() });
+      return send(res, 202, { job: out.job, demo: studio.demo(out.job), ...(out.pack ? { pack: out.pack } : {}), money: studio.money() });
     } catch (e) {
       if (!e.status) console.error(e);
       // The address is left out: it is whatever the caller typed.
