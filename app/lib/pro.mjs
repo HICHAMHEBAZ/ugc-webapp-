@@ -141,7 +141,7 @@ export function craftNotes(job, brief) {
 const isUse = (p) => p.startsWith(WRONG);
 /** What each reviewer reads: the part its worker wrote, and for the shots also the words they must agree with. */
 const WORK = {
-  strategy: (b) => ({ purpose: b.purpose, idea: b.idea, takeaway: b.takeaway, proof: b.proof_beat }),
+  strategy: (b) => ({ purpose: b.purpose, question: b.hook?.question, idea: b.idea, takeaway: b.takeaway, proof: b.proof_beat }),
   script: (b) => b.beats.map(({ reply, says }, i) => `Shot ${i + 1}: ${[reply && `(the second voice) ${reply}`, says].filter(Boolean).join(' ')}`).join('\n'),
   shots: (b) => b.beats.map(({ framing, action, face, silent, says }, i) => `Shot ${i + 1}: ${[framing, action, face && `Face: ${face}`].filter(Boolean).join('. ')}. Understood with the sound off: ${silent}. Words said: "${says}"`).join('\n'),
 };

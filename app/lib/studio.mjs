@@ -15,8 +15,9 @@ import { readDraft } from './intake.mjs';
 import { PLACES, newPlace } from './places.mjs';
 import * as learned from './lessons.mjs';
 import { runDag } from './orchestrator.mjs';
-import { CHARTERS } from './charters.mjs';
-import { mainIdea, ideaOf } from './story.mjs';
+import { reviewOf } from './charters.mjs';
+import { marksFor, unvoiced } from './harakat.mjs';
+import { ideaOf } from './story.mjs';
 import { writeBrief, writeAngles, angleProblem, cleanBrief, briefProblems, applyBrief, lineOf, heardIn } from './pro.mjs';
 import { isDarija, checkDarija, careWords, spell, breathe, tidyEnd } from './darija.mjs';
 
@@ -34,7 +35,7 @@ const FALLBACK = [['moment', 'One everyday moment with the product.'], ['detail'
 // Words that send the viewer somewhere. A post says them only when the shop chose them.
 const ORDER = /whats\s?app|واتساب|link in (?:our |the )?bio|البيو|cash on delivery|الدفع عند الاستلام|paiement à la livraison|order now|\bDM\b|commande[zr]|طلب[يو]?(?!\p{L})/iu;
 
-export function createStudio({ dir, agents, media, jev = null, cap = 5, character = null, persona = null, pollMs = 5000, maxPolls = 240, durable = async () => {}, web = {}, log = () => {} }) {
+export function createStudio({ dir, agents, media, jev = null, cap = 5, character = null, persona = null, harakat = process.env.HARAKAT !== '0', pollMs = 5000, maxPolls = 240, durable = async () => {}, web = {}, log = () => {} }) {
   const jobsDir = join(dir, 'jobs');
   mkdirSync(jobsDir, { recursive: true });
   const writeJson = (file, value) => { writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 1)); renameSync(`${file}.tmp`, file); };
@@ -96,7 +97,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
    * job that asked for one length; the others wait in job.cuts. `cutView` is the job as another
    * length sees it: what belongs to a length is read from and kept in its cut, everything else is the job's own.
    */
-  const CUT = ['say', 'line', 'lines', 'scenes', 'script'];
+  const CUT = ['say', 'line', 'lines', 'scenes', 'script', 'harakat'];
   const stow = (cut, from) => { for (const k of CUT) { if (from[k] === undefined) delete cut[k]; else cut[k] = from[k]; } };
   const cutOf = (job, seconds) => job.cuts?.find((c) => c.seconds === seconds) ?? null;
   const cutView = (job, cut) => {
@@ -360,7 +361,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     // A concept that makes a promise is dropped before anyone can choose it.
     const proposed = (Array.isArray(plan.options) ? plan.options : []).slice(0, 3), refused = [];
     const concepts = proposed
-      .map((c) => ({ ...(job.angles ? { angle: c?.angle } : {}), idea: text(c?.idea, 300), ...(c?.goal ? { goal: text(c.goal, 200) } : {}), ...(c?.shows ? { shows: text(c.shows, 160) } : {}), line: text(c?.line, core.maxSpoken(job.seconds)), tone: Object.hasOwn(TONES, c?.tone) ? c.tone : 'excited' }))
+      .map((c) => ({ ...(job.angles ? { angle: c?.angle } : {}), idea: text(c?.idea, 300), ...(c?.asks ? { asks: text(c.asks, 200) } : {}), ...(c?.answer && !core.riskyWords(c.answer, core.ownWords(job), core.isCare(job)) ? { answer: text(c.answer, 300) } : {}), ...(c?.goal ? { goal: text(c.goal, 200) } : {}), ...(c?.shows ? { shows: text(c.shows, 160) } : {}), line: text(c?.line, core.maxSpoken(job.seconds)), tone: Object.hasOwn(TONES, c?.tone) ? c.tone : 'excited' }))
       .filter((c) => c.idea)
       .filter((c) => {
         const word = core.riskyWords(c.idea, core.ownWords(job), core.isCare(job));
@@ -377,7 +378,10 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     let at = 0, by = null;
     if (spoken) {
       job.lines = await judged(job, concepts.map((c) => ({ line: c.line, tone: c.tone })));
-      if (job.lines.chosen !== null) ({ chosen: at, by } = job.lines);
+      if (job.lines.chosen !== null) {
+        ({ chosen: at, by } = job.lines);
+        job.lines.options[at] = await proof(job, job.lines.options[at]);
+      }
     }
     const { line: _, problems: __, ...chosen } = concepts[at] ?? { idea: '', tone: 'excited' };
     job.direct = {
@@ -395,7 +399,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   async function review(worker, job, idea, work) {
     if (!jev?.review || !idea) return [];
     try {
-      const found = await jev.review(`The shop's text:\n${shopText(job)}\n\n${usageCard(job)}\n\nThe main idea of the video:\n${idea}\n\nThe work to review:\n${typeof work === 'string' ? work : JSON.stringify(work)}`, CHARTERS[worker].review);
+      const found = await jev.review(`The shop's text:\n${shopText(job)}\n\n${usageCard(job)}\n\nThe main idea of the video:\n${idea}\n\nThe work to review:\n${typeof work === 'string' ? work : JSON.stringify(work)}`, reviewOf(worker, job));
       if (found.length) trace('sent_back', job, { worker, faults: found.length });
       return found;
     } catch (e) { console.error('review', e.message); return []; }
@@ -564,26 +568,26 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
       show([...early]);
       return done;
     }));
-    async function checked({ angle, idea, goal, shows, line, tone }) {
+    async function checked({ angle, idea, asks, answer, goal, shows, line, tone }) {
       // The goal and what is shown stay with the angle: the later steps are held to them.
-      const out = (fields) => ({ angle, title: ANGLES[angle], idea, ...(goal ? { goal } : {}), ...(shows ? { shows } : {}), line: '', tone, problems: [], ...fields });
+      const out = (fields) => ({ angle, title: ANGLES[angle], idea, ...(asks ? { asks } : {}), ...(answer ? { answer } : {}), ...(goal ? { goal } : {}), ...(shows ? { shows } : {}), line: '', tone, problems: [], ...fields });
       if (!spoken) return out();
-      const main = mainIdea({ idea, goal, shows, fact: job.product.fact }), read = (worker, words) => review(worker, job, main, words);
+      const main = ideaOf({ ...job, direct: { idea, goal, shows, asks, answer } }), read = (worker, words) => review(worker, job, main, words);
       const [first, faults] = line ? await Promise.all([judged(job, [{ line, tone }]).then((j) => j.options[0]), read('orchestrator', line)]) : [null, []];
-      if (first && !first.problems.length && !faults.length) return out({ line: first.line });
+      const proofed = async (option) => out({ line: (await proof(job, option)).line, tone: option.tone ?? tone });
+      if (first && !first.problems.length && !faults.length) return proofed(first);
       if (first?.problems.length) trace('first_line_refused', job, { words: core.wordCount(first.line), problems: first.problems.length });
       if (agents.lines) {
         try {
-          const view = { ...job, lines: undefined, direct: { idea, goal, shows } };
+          const view = { ...job, lines: undefined, direct: { idea, goal, shows, asks, answer } };
           const found = await agents.lines({ job: view, lessons: lessonsFor(job, 'line'), problems: first ? refusals(job, [{ ...first, problems: [...first.problems, ...faults] }]) : [], approved: approvedFor(job) });
           const now = await judged(job, found.options ?? []);
-          // The rewrites are read like the first try: the one with the fewest faults is taken, and between equals the one picked as most natural.
-          const good = now.options.filter((o) => !o.problems.length).sort((a, b) => (b === now.options[now.chosen]) - (a === now.options[now.chosen]));
-          const seen = await Promise.all(good.map((o) => read('lines', o.line)));
-          const best = good[seen.reduce((m, f, i) => (f.length < seen[m].length ? i : m), 0)];
-          if (best) return out({ line: best.line, tone: best.tone ?? tone });
+          // The rewrites are read like the first try: the one with the fewest faults is taken.
+          const top = await bestRead(now, (words) => read('lines', words));
+          if (top && !(first && !first.problems.length && faults.length < top.faults.length)) return proofed(top.option);
         } catch (e) { console.error('lines', e.message); }
       }
+      if (first && !first.problems.length) return proofed(first);
       return out({ line: first?.line ?? '', problems: first?.problems ?? ['No line was written yet.'] });
     }
   }
@@ -698,12 +702,12 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   const FRESH = { way: 0, avoid: undefined, pattern: undefined, patternBy: undefined, tried: undefined };
   /** Makes a job's direction the picked angle. The line is kept when it was checked for this length, else its opening is. */
   function takeAngle(job, index, seconds) {
-    const { line, problems, angle, title, idea, goal, shows, tone } = job.direct.concepts[index];
+    const { line, problems, angle, title, idea, asks, answer, goal, shows, tone } = job.direct.concepts[index];
     job.seconds = job.wantedSeconds = seconds;
     // Words typed for one script stay with that script: a newly picked angle says its own line again.
     if (job.sayFirst !== undefined) { job.say = job.sayFirst; delete job.sayFirst; }
     for (const k of ['lines', 'line', 'scenes', 'opening', 'earlier']) delete job[k];
-    Object.assign(job.direct, { angle, title, idea, goal, shows, tone, ideaBy: 'you', ...FRESH });
+    Object.assign(job.direct, { angle, title, idea, asks, answer, goal, shows, tone, ideaBy: 'you', ...FRESH });
     if (line && !problems.length && !core.stalePrice(line, job)) {
       if (seconds === job.direct.seconds) job.lines = { options: [{ line, how: TONES[tone]?.label ?? '', tone, problems: [] }], chosen: 0, by: 'you', done: true };
       else job.opening = line;
@@ -984,8 +988,8 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
   const lineKey = (job, line) => JSON.stringify([shopText(job), core.isCare(job), line]);
   /** Using the product the normal way is not a claim about it: the reader of a whole script is told what the use is. Never the reader of a line alone. */
   const seenUse = (job) => { const u = job.product.usage; return u && (u.act || u.items.length) ? `\nNormal use, seen in the photo. Showing it is not a claim: ${[AREAS[u.area], u.act, ...u.items.map((i) => i.split(':')[0])].filter(Boolean).join('; ')}.` : ''; };
-  /** The script with a line that already passed taken out: everything else in it is still read. */
-  const unread = (job, prompt) => { const line = core.spokenIn(prompt); return !line ? prompt : cleared.has(lineKey(job, line)) ? prompt.replace(`"${line}"`, () => '(the approved words)').replace(/ Says: "[^"]*"/g, ' Says: (the approved words)')
+  /** The script with a line that already passed taken out: everything else in it is still read. Vowel marks are for the voice only. */
+  const unread = (job, marked) => { const prompt = unvoiced(marked), line = core.spokenIn(prompt); return !line ? prompt : cleared.has(lineKey(job, line)) ? prompt.replace(`"${line}"`, () => '(the approved words)').replace(/ Says: "[^"]*"/g, ' Says: (the approved words)')
     // The shots cut the sentence in pieces, so it is also given whole: a claim must not hide across a cut.
     : `${prompt}\nAll the words said, in order: "${line}"`; };
 
@@ -1104,6 +1108,31 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     save(job);
   }
 
+  /**
+   * One more reading of the line that was chosen, in Darija only and never for words the shop typed itself. The edit
+   * passes the same checks as any line; when it fails them, or nobody answers, the line stays as it was.
+   */
+  async function proof(job, option) {
+    if (!agents.proofread || job.typed || job.say || !option?.line || option.proofed || !isDarija(job.product.language)) return option;
+    try {
+      const found = await agents.proofread({ job, line: option.line });
+      const line = spokenAs(job, found?.line);
+      if (!line || line === option.line) return { ...option, proofed: true };
+      if ((await lineProblems(job, line)).length) return { ...option, proofed: true };
+      trace('proofread', job, { changes: found.changes?.length ?? 0 });
+      return { ...option, line, proofed: true };
+    } catch (e) { console.error('proofread', e.message); return option; }
+  }
+
+  /** Of the lines that passed, the one its reviewer finds the fewest faults in; between equals the one picked as most natural. */
+  async function bestRead(now, read) {
+    const good = now.options.filter((o) => !o.problems.length).sort((a, b) => (b === now.options[now.chosen]) - (a === now.options[now.chosen]));
+    if (!good.length) return null;
+    const seen = await Promise.all(good.map((o) => read(o.line)));
+    const at = seen.reduce((m, f, i) => (f.length < seen[m].length ? i : m), 0);
+    return { option: good[at], faults: seen[at] };
+  }
+
   /** Checks up to 3 lines at the same time and picks one: { options, chosen, by }. */
   async function judged(job, written) {
     const options = await Promise.all(written.slice(0, 3).map(async (o) => {
@@ -1127,16 +1156,27 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     return out.length ? out : ['No line was given. Write 3 options.'];
   }
 
-  /** The line writer is asked when no line of the director passed, or when the facts changed: twice at most. */
+  /**
+   * The line writer is asked when no line of the director passed, or when the facts changed: twice at most. Its line is
+   * read by a reviewer, and one with a fault is written once more.
+   */
   async function writeLines(job, note) {
-    let best = job.lines ?? null;
-    for (let attempt = 0; attempt < 2 && !(best && best.chosen !== null); attempt++) {
+    // A change or words that the shop gave itself are not argued with.
+    const read = (words) => (note || job.typed ? [] : review('lines', job, ideaOf(job), words));
+    let best = job.lines ?? null, faults = [];
+    for (let attempt = 0; attempt < 2 && (!best || best.chosen === null || faults.length); attempt++) {
+      const told = best ? refusals(job, best.options.map((o, i) => (i === best.chosen ? { ...o, problems: faults } : o))) : [];
       let found;
-      try { found = await agents.lines({ job, lessons: lessonsFor(job, 'line'), problems: best ? refusals(job, best.options) : [], approved: approvedFor(job), note }); }
+      try { found = await agents.lines({ job, lessons: lessonsFor(job, 'line'), problems: told, approved: approvedFor(job), note }); }
       catch (e) { console.error('lines', e.message); break; }
-      const now = await judged(job, found.options ?? []);
+      const now = await judged(job, found.options ?? []), top = await bestRead(now, read);
+      // A line that passed is given up only for one that is read as no worse.
+      if (best && best.chosen !== null && !(top && top.faults.length <= faults.length)) break;
+      if (top) now.chosen = now.options.indexOf(top.option);
       if (!best || now.chosen !== null || now.options.length) best = now;
+      faults = top?.faults ?? [];
     }
+    if (best && best.chosen !== null) best.options[best.chosen] = await proof(job, best.options[best.chosen]);
     // Asked for once per idea: a job whose lines were all refused says so instead of asking for ever.
     job.lines = { ...(best ?? { options: [], chosen: null, by: 'order' }), done: true };
     save(job);
@@ -1168,6 +1208,13 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
     return { job, done: compose(job, { prompt, before, note, previous, filmed }) };
   }
 
+  /** The vowel marks for the words this video says, the second voice's too. HARAKAT=0 films the plain words. */
+  async function mark(job, line) {
+    if (!harakat || !TYPES[job.type].spoken || !isDarija(job.product.language)) { delete job.harakat; return; }
+    const replies = (job.pro?.cues ?? []).map((c) => / Says: "([^"]*)"/.exec(c)?.[1] ?? '');
+    job.harakat = await marksFor(agents, [line, ...replies].filter(Boolean).join(' '), job.harakat);
+  }
+
   /** Writes and checks one script: the job's own, or the copy of another length. */
   async function compose(job, { prompt, before, note = '', previous, filmed = job.filming }) {
     try {
@@ -1184,8 +1231,11 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
         if (note) await scenesFor(job, note);
         await linesFor(job);
         // Written after the words, so that each shot shows what is said over it. Without an answer the plain skeleton is filmed.
-        if (!note) await scenesFor(job).catch((e) => console.error('scenes', e.message));
         job.line = spoken ? job.lines?.options[job.lines.chosen] ?? null : null;
+        await Promise.all([
+          note ? null : scenesFor(job).catch((e) => console.error('scenes', e.message)),
+          mark(job, job.say || job.line?.line || ''),
+        ]);
         const asked = note ? [`The shop read the draft and asks for this change: ${note}`] : [];
         const images = core.references(job).map((r, i) => image(job, r.file, `@Image${i + 1} (${r.role})`))
           .filter((im) => im.mime !== 'image/svg+xml');
@@ -1206,6 +1256,7 @@ export function createStudio({ dir, agents, media, jev = null, cap = 5, characte
           if (plan.shots) job.scenes = { changed: job.scenes?.changed === true, ambient: job.scenes?.changed ? job.scenes.ambient : '', shots: plan.shots };
           // Code gives the same plan for the same choices, so asking it again would change nothing.
           if (best && isDeepStrictEqual(plan, best.plan)) break;
+          await mark(job, job.say || plan.spoken_line || '');
           const draft = { plan, prompt: core.assemblePrompt({ job, plan }) };
           Object.assign(draft, await check(job, draft.prompt));
           if (draft.violations.length) learn(draft.violations, job.owner);

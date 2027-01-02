@@ -47,7 +47,7 @@ A pack is three jobs that share the same pictures; each has its own script and i
 
 Captions are drawn on a canvas (`public/finish.js`) and saved by the browser, so the file is MP4 or WebM depending on the browser, and saving takes as long as the video plays.
 
-The studio page asks for one length and sends `angles: true`. A request without it still works the older way: every job is written in three lengths at the same time (`LENGTHS` in `lib/core.mjs`): 6 seconds are 2 shots (a question, its answer), 10 seconds are 3 with hard cuts (the hook, a close view of the product, the close), 20 seconds is 5 (two more between them). The voice always stops 0.9 s before the end (`TAIL`), and how fast it talks is the shop's choice (`PACES`). Each is one Muse request at the same price per second. The chosen script is on the job itself and the others wait in `job.cuts`; choosing another is free. A request to `/api/jobs` that names `seconds` (4 to 20) gets that one length only.
+The studio page asks for one length and sends `angles: true`. A request without it still works the older way: every job is written in three lengths at the same time (`LENGTHS` in `lib/core.mjs`): 6 seconds are 2 shots (one question and the one fact that answers it), 10 seconds are 3 with hard cuts (the hook, the proof up close, a choice or a verdict), 20 seconds is 5 (a moment of the day and a second angle more, ending on a question back). The voice always stops 0.9 s before the end (`TAIL`), and how fast it talks is the shop's choice (`PACES`). Each is one Muse request at the same price per second. The chosen script is on the job itself and the others wait in `job.cuts`; choosing another is free. A request to `/api/jobs` that names `seconds` (4 to 20) gets that one length only.
 
 The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they cannot spend or touch files.
 
@@ -97,6 +97,8 @@ The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they
     Pro:   photo + text -> 6 angles -> you pick -> strategy (and who is in it) -> script + shots together -> you approve -> video
 
 - The main idea is set once (`mainIdea` in `lib/story.mjs`) and handed unchanged to every worker and every reviewer.
+- Each option names the question its first sentence opens (`asks`) and the one stated fact that answers it (`answer`). That fact leads the video while the shop's text states it word for word (`factOf`), else the main fact.
+- The line writer (`lines`) gets everything found about the product and writes for one length. Its line is reviewed on every path and written once more when a fault is seen. What the reviewer looks for depends on the length and the shop's wish (`reviewOf` in `lib/charters.mjs`).
 - Product facts are closed: only what the shop wrote or the photo shows. The moment, the mood and the story are open.
 - `lib/charters.mjs`: one charter per worker (job, do, don't, `review`, model, time limit). Edit behaviour there.
 - `review` is the reviewer's list: each entry is one fault, asked of Jev as a typed question (about 0.3 s). Only the worker at fault does its part again, once, with that fault named. A reviewer never writes and never blocks. The checks in code (`core.lint`) still refuse what must not be paid for.
@@ -108,6 +110,8 @@ The orchestrator is plain code (`lib/studio.mjs`). Agents have no tools, so they
 
 - `lib/loanwords.mjs`: French words Moroccans really say (vanille, sérum) keep their French sound, each with one Arabic spelling. Newsreader words are swapped for Moroccan ones.
 - `lib/darija.mjs`: `spell` fixes the spelling before a line is saved. `sayingLine` adds a short note to the video prompt on how to say the French words and the letters ع ق ج ح in that line.
-- Whether the video model follows those notes has not been checked by ear yet.
+- The chosen line is read once more by a second model (Gemini) for words a Moroccan would not say. The edit passes the same checks as any line, else the line stays. Words the shop typed are left alone, and so are the shot-by-shot lines of a Pro brief.
+- `lib/harakat.mjs`: the words the video model says get vowel marks in the prompt. The lines the shop sees stay plain. Marks come from a small lexicon, then from one model call for the other words, and each marked word is checked to have the same letters. `HARAKAT=0` turns this off.
+- Whether the video model follows those notes or the vowel marks has not been checked by ear yet, and no Moroccan has checked the lexicon.
 
 The idea of narrow workers with their own limits comes from [Raven](https://github.com/EverMind-AI/Raven); none of its code is used.

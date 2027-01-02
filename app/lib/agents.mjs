@@ -54,7 +54,7 @@ const modeOf = (job) => job.filming ?? cameraMode(job.camera, job.type);
 /** What the clip has room for, and what may be said: the same words for whoever writes a line. */
 const PACE_SAID = { calm: 'said calmly, with room to breathe', natural: 'said at the easy speed of a friend talking', fast: 'said fast and chatty' };
 const least = (job) => spokenMin(job.seconds, job.pace), most = (job) => spokenLimit(job.seconds, job.pace), floor = (job) => spokenFloor(job.seconds, job.pace);
-const lineRules = (job, approved) => `Each line is everything the person says in ${job.seconds} seconds: aim for ${least(job)} to ${most(job)} words (count them; never under ${floor(job)}, never over ${most(job)}), ${PACE_SAID[paceOf(job.pace)]}, in the shop's language and dialect, from the shop's facts. How it is built: ${arcOf(job.seconds)} The last sentence is complete and closes the thought: nothing is left hanging when the voice stops.${claimRule(job)}${job.product.price ? ` The price is ${job.product.price}: any other price in the description is old, never say it.` : ''}${voice(job, approved)}`;
+const lineRules = (job, approved) => `Each line is everything the person says in ${job.seconds} seconds: aim for ${least(job)} to ${most(job)} words (count them; never under ${floor(job)}, never over ${most(job)}), ${PACE_SAID[paceOf(job.pace)]}, in the shop's language and dialect, from the shop's facts. How it is built: ${arcOf(job.seconds)} The last sentence is complete: a verdict, a choice or a real question to the viewer, never half a thought.${claimRule(job)}${job.product.price ? ` The price is ${job.product.price}: any other price in the description is old, never say it.` : ''}${voice(job, approved)}`;
 const learnt = (lessons) => (lessons.length ? `Rules learned from earlier mistakes. Follow every one:\n${lessons.map((l) => `- ${l}`).join('\n')}` : '');
 const tones = Object.entries(TONES).map(([id, t]) => `${id}: ${t.label}`).join('\n');
 const pickOne = (ids) => ({ type: 'string', enum: ids });
@@ -63,7 +63,7 @@ const retry = (problems) => (problems?.length ? `Your last answer was refused. F
 
 const URL = 'https://openrouter.ai/api/v1/chat/completions';
 
-const EXTRA = new Set(['parts', 'usage', 'how', 'act', 'never', 'items', 'stated', 'reaction', 'who', 'ambience', 'goal', 'shows', 'cast', 'insight', 'unresolved', 'why', 'second_place_note', 'person_note', 'place_note', 'swap', 'takeaway']);
+const EXTRA = new Set(['parts', 'usage', 'how', 'act', 'never', 'items', 'stated', 'reaction', 'who', 'ambience', 'goal', 'shows', 'cast', 'insight', 'unresolved', 'why', 'second_place_note', 'person_note', 'place_note', 'swap', 'takeaway', 'asks', 'answer']);
 
 /** What is wrong with an answer, or null. Lists that are too long are cut here rather than refused. */
 function misfit(value, schema) {
@@ -255,7 +255,7 @@ export function createAgents(key, doFetch = fetch) {
         images,
         schema: obj({
           photo_shows_product: { type: 'boolean' }, insight: str,
-          options: { type: 'array', items: obj({ ...(job.angles ? { angle: pickOne(angles) } : {}), idea: str, line: str, goal: str, shows: str, tone: TONE }), minItems: 1, maxItems: 3 },
+          options: { type: 'array', items: obj({ ...(job.angles ? { angle: pickOne(angles) } : {}), idea: str, asks: str, answer: str, line: str, goal: str, shows: str, tone: TONE }), minItems: 1, maxItems: 3 },
           ...(type.who === 'person' ? { reaction: { type: 'string', description: 'The one small honest reaction the person has at the end, under 12 words, for example: a brow lifts, then a small pleased smile' } } : {}),
           ambience: { type: 'string', description: 'The background sounds of this exact place and moment, 2 or 3, under 15 words, for example: a kettle heating, a moped passing under the window' },
           ...(free ? { place: pickOne([...Object.keys(PLACES), 'other']), place_words: str } : {}),
@@ -274,6 +274,10 @@ export function createAgents(key, doFetch = fetch) {
           retry(problems),
           `Product: ${job.product.name}. Main fact: ${job.product.fact || 'none given'}. Language: ${job.product.language}.`,
           `Shop description: ${job.product.description || 'none'}`,
+          usageCard(job),
+          `Video: ${TYPES[job.type].label}, ${job.seconds} seconds. ${TYPES[job.type].who === 'person' ? 'The person in the picture talks to the phone.' : 'A voice off camera talks.'}`,
+          job.place ? `Place, chosen by the shop: ${CHOICES.place[job.place]}` : '',
+          job.product.size ? `Size: ${job.product.size}` : '',
           d.insight ? `What the buyer feels and does not say: ${d.insight}` : '',
           d.idea ? `The main idea, which every line serves:\n${ideaOf(job)}` : '',
           job.direction ? `The shop asks: ${job.direction}` : '',
@@ -283,7 +287,7 @@ export function createAgents(key, doFetch = fetch) {
           note ? `The shop read the last line and asks for this change, which wins: ${note}\nThe last line: ${job.line?.line ?? ''}` : '',
           `tone, how the line is said:\n${tones}`,
         ].filter(Boolean).join('\n'),
-        schema: obj({ options: { type: 'array', items: obj({ line: str, tone: TONE }), minItems: 1, maxItems: 3 } }),
+        schema: obj({ options: { type: 'array', items: obj({ asks: str, line: str, tone: TONE }), minItems: 1, maxItems: 3 } }),
       });
     },
 
@@ -339,6 +343,27 @@ export function createAgents(key, doFetch = fetch) {
     /** The plan of the video prompt. Code, not a model: the shots were written before, the camera and the face are in filming.mjs. */
     async write({ job }) {
       return { ...filmPlan(job, { shots: job.scenes?.changed ? job.scenes.shots : null }), spoken_line: job.say || job.line?.line || '' };
+    },
+
+    /** The vowel marks of the words a voice would get wrong without them. */
+    marks({ line, words }) {
+      return ask({
+        worker: 'marks',
+        text: `Line: ${line}\nWords:\n${words.join('\n')}`,
+        schema: obj({ words: { type: 'array', items: obj({ plain: str, marked: str }), minItems: 0, maxItems: 80 } }),
+      });
+    },
+
+    /** One reading of the chosen Darija line: what a Moroccan would not say is changed, nothing else. */
+    proofread({ job, line }) {
+      return ask({
+        worker: 'proofread',
+        extra: `You are a Moroccan from Casablanca correcting a line before a friend says it on video. Change only what a Moroccan would not say: formal Arabic, another dialect, a translated phrase, wrong gender or verb form, or a clumsy order.
+Keep the meaning, every fact, every number, the product name, the person spoken to, and ${least(job)} to ${most(job)} words. Never add a claim or make one stronger. Add no vowel marks.
+If the line is already natural, return it exactly. Return {line, changes:[{from, to, why}]}.`,
+        text: `Product name: ${job.product.name}\nLine: ${line}`,
+        schema: obj({ line: str, changes: { type: 'array', items: obj({ from: str, to: str, why: str }), minItems: 0, maxItems: 12 } }),
+      });
     },
 
     /** Turns a failure into a short rule for the next script, so it is not repeated. */

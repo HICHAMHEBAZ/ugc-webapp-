@@ -47,7 +47,7 @@ export function createJev(key, doFetch = fetch) {
     async pickLine(state, lines) {
       if (lines.length < 2) return null;
       const criteria = Object.fromEntries(lines.map((l, i) => [`l${i + 1}`, `"${l.line}" Said: ${l.how}`]));
-      const { line } = await decide(state, { line: { type: 'choice', instructions: 'Which line sounds most like a native speaker talking to a friend on Snapchat, with correct everyday words and sentences that make sense, not an advert or a translation, makes a buyer keep listening, and stays on the purpose of the video and this product from first word to last?', criteria } });
+      const { line } = await decide(state, { line: { type: 'choice', instructions: 'Which line sounds most like a native speaker talking to a friend on Snapchat, with correct everyday words and sentences that make sense, not an advert or a translation, makes a buyer keep listening, answers exactly what its own first sentence opens, and stays on the purpose of the video and this product from first word to last?', criteria } });
       return Object.hasOwn(criteria, line?.choice) ? Number(line.choice.slice(1)) - 1 : null;
     },
     /** The reviewer of one worker: which of its faults this work has. Advice, so a missing answer is no fault. */

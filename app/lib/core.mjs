@@ -3,6 +3,7 @@ import { FEELINGS, breathLine, feelingLine, loudLine, backgroundSounds } from '.
 import { createHash } from 'node:crypto';
 import { TYPES } from './types.mjs';
 import { isDarija, sayingLine } from './darija.mjs';
+import { voiced, unvoiced, MARKS } from './harakat.mjs';
 
 export const VIDEO_MODEL = 'meta/muse-video-2';
 export const IMAGE_MODEL = 'bytedance-seed/seedream-5-5';
@@ -12,9 +13,9 @@ export const SECONDS = { min: 4, max: 20 }; // Muse Video 2 makes 4 to 30 second
  * as the shop reads it; `arc` is the same for whoever writes the words.
  */
 export const LENGTHS = [
-  { id: 'short', label: 'One line', seconds: 6, brief: 'One thought: a question or a remark, and its answer', arc: 'One thought in one or two short sentences: an opening that makes the viewer want the answer (a question, a doubt, a remark to a friend), then the one fact that answers it, said as the speaker\'s own small conclusion.' },
-  { id: 'medium', label: 'Small scene', seconds: 10, brief: 'A question, the answer seen up close, a reaction', arc: 'Three beats with one goal: a hook that opens a small tension or question, then the fact that settles it, then what the speaker wants or does now.' },
-  { id: 'long', label: 'Story', seconds: 20, brief: 'Hook, the product, an everyday moment, a detail, the reason to want it', arc: 'Five beats of about the same length, one for each shot: 1. a hook; 2. what the product is, with its main benefit or fact; 3. the moment of the viewer\'s day it is for; 4. another fact the shop gave, or how or when it is used; 5. why it is worth having, as a full thought that lands. Each beat says something new. With few facts, tell more of the viewer\'s day.' },
+  { id: 'short', label: 'One line', seconds: 6, brief: 'One question or moment, and the one fact that answers it', arc: 'One question or moment and the ONE fact that answers exactly it, in two short sentences. First: a doubt, a choice or a moment the viewer knows. Second: that fact, with its number when the shop gave one, as the speaker\'s own short verdict. No second benefit, ingredient or feature.' },
+  { id: 'medium', label: 'Small scene', seconds: 10, brief: 'A hook, the proof up close, a choice or a verdict', arc: 'Three beats on one fact. 1. A hook: a real choice, a blunt question or a moment that goes wrong. 2. The fact that answers exactly that hook, while the viewer sees the proof. 3. A choice put to the viewer or a short verdict, as a full sentence. Spare words go to the moment, never to a second benefit.' },
+  { id: 'long', label: 'Story', seconds: 20, brief: 'A hook, a moment of the day, the proof, a second angle, a question back', arc: 'Five beats of about the same length, one for each shot: 1. a hook; 2. the moment of the viewer\'s day where it matters; 3. the product comes in with the fact that answers the hook; 4. the proof up close, from a second angle: how or when it is used, the doubt it settles, or one more stated fact; 5. a short verdict and a real question back to the viewer. Each beat says something new. With few facts, tell more of the viewer\'s day.' },
 ];
 /** How the words of this length are built. */
 export const arcOf = (seconds) => LENGTHS.findLast((l) => seconds >= l.seconds)?.arc ?? LENGTHS[0].arc;
@@ -82,7 +83,7 @@ const delivery = (job, seconds, count) => {
 /** Longest spoken text kept, in characters: a 20 second line has twice the words of a 10 second one. */
 export const maxSpoken = (seconds) => (seconds > 10 ? 600 : 300);
 /** Words said, not pieces between spaces: "one,two" is two and a lone dash is none. */
-export const wordCount = (s) => String(s ?? '').split(/\s+|(?<=\p{L})[،,؛;؟?!…]+(?=\p{L})|(?<=\p{L}{2})\.+(?=\p{L}{2})/u).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+export const wordCount = (s) => String(s ?? '').replace(MARKS, '').split(/\s+|(?<=\p{L})[،,؛;؟?!…]+(?=\p{L})|(?<=\p{L}{2})\.+(?=\p{L}{2})/u).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 export const clampSeconds = (s) => Math.min(SECONDS.max, Math.max(SECONDS.min, Math.round(Number(s)) || SECONDS.min));
 /** The length whose script says the shop's own sentence word for word: the shortest it fits. Null when it is too long for all. */
 export const lengthFor = (say, pace) => LENGTHS.find((l) => wordCount(say) <= spokenLimit(l.seconds, pace)) ?? null;
@@ -430,7 +431,7 @@ function build(job, plan, share) {
     look(type.who, outdoors, mode),
     `CAMERA: ${camera}`,
     'SHOTS:',
-    ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${multi ? `SHOT ${i + 1}. ` : ''}${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750 * share)}${inShot(i)}${job.pro?.cues?.[i] ? ` ${job.pro.cues[i]}` : ''}${said[i] ? `${replies[i] ? ' A short beat, then the person in the picture answers.' : ''} Says: "${said[i]}"` : ''}${i === beats.length - 1 ? rest : ''}`),
+    ...beats.map((b, i) => `${times[i][0]}s to ${times[i][1]}s: ${multi ? `SHOT ${i + 1}. ` : ''}${sentence(String(b).replace(/^\s*\d+(\.\d+)?\s*s?\s*(-|–|to)\s*\d+(\.\d+)?\s*s\s*:?\s*/i, ''), 750 * share)}${inShot(i)}${job.pro?.cues?.[i] ? ` ${job.pro.cues[i].replace(/ Says: "([^"]*)"/, (_, w) => ` Says: "${voiced(w, job.harakat)}"`)}` : ''}${said[i] ? `${replies[i] ? ' A short beat, then the person in the picture answers.' : ''} Says: "${voiced(said[i], job.harakat)}"` : ''}${i === beats.length - 1 ? rest : ''}`),
     ...(human.length ? ['HUMAN DETAILS:', ...human] : []),
     `AMBIENT: phone microphone, ${outdoors ? 'open air' : 'lived-in room'}, ${sounds.join(', ')}, heard from the first frame to the last${multi ? ' and across the cuts' : ''}, in every breath and pause, never dead silence, quieter than the voice. No music.`,
     `SFX: ${sfx} Each sound lands exactly when the action is seen, close and dry, quieter than the voice.`,
@@ -610,8 +611,8 @@ export const MEDIA_PATH = /^\/media\/([a-f0-9]{12})\/([a-z]+-[a-f0-9]{8}\.(?:jpg
 // "100%" sits outside the word group: there is no word boundary after a % sign.
 const RISKY = /\b(cures?|heals?|treats?(?=\s+(?:(?:your|the|all|dry|oily|damaged|severe|mild)\s+)*(?:acne|eczema|psoriasis|pain|disease|wrinkles|skin|hair|dandruff|arthritis|diabetes|infections?|anxiety|insomnia|scars?|migraines?|headaches?)\b)|guaranteed?|clinically|doctor[- ]approved|lose weight|anti[- ]?ageing|anti[- ]?aging|best in the world|miracle)\b|(?<![\d.,])100\s?(?:[%٪]|percent\b)(\s*[\p{L}]+)?|\bremoves? (?:wrinkles|acne)\b|يعالج|يشفي|مضمون|(?<!\p{L})[وف]?ك?[يتن](?:عالج|داوي|شفي|بري)(?:ك|و|ها|هم|ه|يك)?(?!\p{L})|(?<!\p{L})(?:guérit|guérissent|soigne|soignent|garanti(?:e|s|es)?)(?!\p{L})/giu;
 const squash = (s) => String(s ?? '').toLowerCase().replace(/\s*[%٪]\s*/g, '% ').replace(/\s+/g, ' ');
-/** A doubled letter is written for the voice; the rules read the word without it. */
-const unmarked = (s) => String(s ?? '').replace(/\u0651/g, '');
+/** Doubled letters and vowel marks are written for the voice; the rules read the word without them. */
+const unmarked = (s) => String(s ?? '').replace(MARKS, '');
 /** `own` is the shop's text: "100% Creatine" may be said when the shop's product is called that. */
 export function riskyWords(text, own = '', care = false) {
   const known = squash(own);
@@ -637,8 +638,8 @@ export function madeUp(line, own = '') {
 /** Health, skin, hair, body and wellbeing products talk about their benefits: the ones the shop states. */
 export const isCare = (job) => job.product?.care === true || job.type === 'beauty_apply';
 /** The sentence the person says, as the finished prompt carries it: shot by shot. Older scripts hold it in one line. */
-export const spokenIn = (prompt) => /exactly these words and nothing else: "([^"]*)"/.exec(prompt)?.[1]
-  ?? String(prompt ?? '').split('\n').flatMap((l) => (/^[\d.]+s to /.test(l) ? [...l.matchAll(/ Says: "([^"]*)"/g)].map((m) => m[1]) : [])).join(' ');
+export const spokenIn = (prompt) => unvoiced(/exactly these words and nothing else: "([^"]*)"/.exec(prompt)?.[1]
+  ?? String(prompt ?? '').split('\n').flatMap((l) => (/^[\d.]+s to /.test(l) ? [...l.matchAll(/ Says: "([^"]*)"/g)].map((m) => m[1]) : [])).join(' '));
 // A number beside a currency is a price. A corrected price must not be spoken or posted from the old description.
 const digitsOf = (s) => String(s ?? '').replace(/[\u0660-\u0669]/g, (d) => d.charCodeAt(0) - 0x660).replace(/(\d)[\s,](?=\d{3}(?!\d))/g, '$1');
 const CURRENCY = '(?:(?:dhs?|mad|dirhams?|euros?|usd)(?!\\p{L})|درهم|دراهم|€|\\$)';

@@ -3,6 +3,7 @@
 // and a voice reads digits, Latin letters and ث / ذ wrongly.
 
 import { keepFrench, frenchIn, newsIn } from './loanwords.mjs';
+import { unvoiced } from './harakat.mjs';
 
 export const isDarija = (language) => {
   const l = String(language ?? '');
@@ -112,7 +113,8 @@ const LETTERS = [
   ['ج', 'is the soft French j of jour, never dj and never g'], ['ح', 'is a breathy h from the throat, never a plain h'],
 ];
 /** How the voice says the words of this line that it would get wrong, for the prompt. Nothing here is in double quotes: only quoted words are spoken. */
-export function sayingLine(line) {
+export function sayingLine(said) {
+  const line = unvoiced(said);
   const french = frenchIn(line), heard = [...new Set(String(line).match(/[\u0621-\u063A\u0641-\u064A\u0651\u066E-\u06D3]+/g) ?? [])].filter((w) => !french.some((f) => w.endsWith(f.ar)) && !/قول/.test(w)); // قول is said with q or with a hard g
   const letters = LETTERS.map(([l, how]) => [l, how, heard.filter((w) => w.includes(l)).slice(0, 2)]).filter(([, , at]) => at.length).slice(0, 3);
   return [
@@ -123,7 +125,7 @@ export function sayingLine(line) {
 }
 
 /** The line as it is said, for a voice: ث and ذ, invisible marks, punctuation. Formal words stay, so that the check still names them. */
-export const spell = (line, own = '') => double(keepFrench(String(line), own)
+export const spell = (line, own = '') => double(keepFrench(unvoiced(line), own)
   .replace(/[\u064B-\u0650\u0652-\u0653\u0656-\u065F\u0670\u0640\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]|\p{Extended_Pictographic}|\uFE0F/gu, '').normalize('NFC')
   .replace(/(?:\s*(?:[،,;؛:.…؟?!—–]|(?<=[\s،,;؛:.…؟?!—–])-(?=[\s،,;؛:.…؟?!—–-]|$)))+\s*/g, pause)
   // "Before" takes ما in Moroccan speech.
@@ -177,10 +179,10 @@ export const careWords = (line) => [[/(?<!\p{L})[وفبل]?(?:ا?ليدام)(?!\
 export const DARIJA_WRITER = `SPOKEN LINE IN MOROCCAN DARIJA. A video model reads it aloud exactly as written. Think in Darija, never translate. Talk like a young Moroccan to a friend.
 DO:
 - Use: هاد (هاد العلبة), هادا / هادي alone, اللي, ديال, دابا, حيت, باش, إلا, ملي, بحال, بزاف, شوية, غير, خاص, كاين, مزيان, ديما, دغيا.
-- Ask with شنو, علاش, كيفاش, فين, شحال, واش. The best hook asks, then answers itself: شنو كيدير؟ ...
+- Ask with شنو, علاش, كيفاش, فين, شحال, واش. Ask what the buyer really wonders, then answer exactly that. Never open with شنو كيدير, شنو هادا or شنو فيه.
 - Verbs: كـ for now (كيرطب, كتدير), غادي for later, ما ...ش for no (ما كيخليش), ماشي before a noun or adjective.
 - Speak to one viewer and keep it in every verb: نتا (كتغسل, ديرو) or, for a women's product, نتي (كتغسلي, كتديريه, never the plural كتديروه).
-- Join thoughts with و, حيت, ومن بعد, وزيد عليها, so one runs into the next. Always write the marks: ، at each breath, ؟ after a question, ! on the surprise. The voice takes its rhythm from them.
+- Join thoughts with و, حيت, ومن بعد, so one runs into the next. Always write the marks: ، at each breath, ؟ after a question, ! on the surprise. The voice takes its rhythm from them.
 - Talk like a friend: turn from one thought to the next with what people really say to a friend, one or two of: عرفتي علاش, شوف / شوفي, تخيل / تخيلي, ها علاش, راه (insist), زعما (I mean), المهم (the point).
 - Short everyday words, two syllables where you can: they must not trip the tongue. A short complete sentence is better than a full word count; never add loose words at the end (ديما, ديالك, نتي, كل نهار).
 - Write what the ear hears: ت for ث, د for ذ (تلاتة, متلج; keep مثلا). Join short words: فالعلبة, للوجه.
@@ -191,7 +193,7 @@ DO:
 DO NOT:
 - Use formal Arabic (هذا, الذي, سوف, لأن, جدا, يحتوي, لذلك, أنت) or another dialect (مش, شو, كتير, عشان, كمان, وين, بس).
 - Start a present verb without كـ (say كيعطيك, not يعطيك), except after باش, غادي, خاص, يقدر, بغا, ممكن.
-- Name more than two things in a row. Pick the two that matter and give each its own verb.
+- Name two benefits, ingredients or features in a row: keep the one that answers the hook.
 - Put two long or technical words side by side: one ingredient at most, with an easy word around it.
 - Write digits, signs, Latin letters, vowel marks, brackets, dashes, dots in a row or emoji.
 - Say the speaker's own past (جربت, شريت, عييت, كنت), or that something is new or changed, or a dose or price the shop did not write.
@@ -202,6 +204,6 @@ DO NOT:
 - Write a sentence that means nothing when read alone, or give a thing a verb it cannot do (a flavour does not drink).
 Tone and rhythm to match (never copy the words or facts). The first is a whole 6 second video, the others fill 10 seconds:
   "واش أتاي ديالك كيبرد دغيا؟ هاد الكاس كيخليه سخون حتى تكملو."
-  "واش أتاي ديالك ديما كيبرد قبل ما تكملو؟ شوف هاد الكاس، كتعمرو الصباح وكيبقى سخون، وراه خفيف فاليد، تقدر تهزو معاك للخدمة."
+  "واش أتاي ديالك ديما كيبرد قبل ما تكملو؟ هاد الكاس كتعمرو مع الفطور، وملي كترجع ليه من بعد كتلقاه باقي سخون. صافي، هادا ديال المكتب."
   "علاش الكوزينة ديما مخربقة؟ حيت كلشي مخلط وما كتلقى والو فبلاصتو، وهاد العلبة كتجمع ليك كلشي، غير حلها وخود اللي بغيتي بلا ما تقلب."
-  "شنو كيدير هاد السيروم؟ كيرطب ليك الوجه، وراه خفيف بحال الما، كيدخل دغيا وما كيلصقش، غير ديرو من بعد ما تغسل وجهك وخرج نيشان."`;
+  "هاد الجاكيط، نلبسوها بالكحل ولا بالبيج؟ شوفي، غير قلبيها وكترجع لون آخر، جوج جاكيطات فوحدة. نتي شنو تختاري، الكحل ولا البيج؟"`;

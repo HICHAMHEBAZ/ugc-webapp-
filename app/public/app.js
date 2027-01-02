@@ -559,7 +559,7 @@ function showPicks() {
   countWords();
 }
 // Counted as core.wordCount does. No lookbehind: older iPhones cannot read it.
-const words = (s) => s.replace(/(\p{L})[،,؛;؟?!…]+(?=\p{L})/gu, '$1 ').replace(/(\p{L}{2})\.+(?=\p{L}{2})/gu, '$1 ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+const words = (s) => s.replace(/[\u064B-\u065F\u0670]/g, '').replace(/(\p{L})[،,؛;؟?!…]+(?=\p{L})/gu, '$1 ').replace(/(\p{L}{2})\.+(?=\p{L}{2})/gu, '$1 ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 function countWords() {
   const n = words($('#f-say').value), all = config.lengths.map((l) => lengthOf(l.seconds, paceNow())), fit = all.find((l) => n <= l.most), max = all.at(-1).most;
   // Words in Latin letters are read with a foreign accent in a Darija or Arabic video.
@@ -841,9 +841,12 @@ function plainNames(text) {
 const SAYS = / Says: "([^"]*)"/g;
 // The second voice's words and the note that announces them.
 const REPLY = / ?First the second voice, [^,]*, Says: "([^"]*)"/;
-const saysIn = (text) => [...text.matchAll(SAYS)].map((m) => m[1]);
-const spokenIn = (prompt) => /exactly these words and nothing else: "([^"]+)"/.exec(prompt ?? '')?.[1]
-  ?? String(prompt ?? '').split('\n').flatMap((l) => (/^[\d.]+s to /.test(l) ? saysIn(l) : [])).join(' ');
+// The vowel marks in the script are for the video model; the shop reads the plain words. A doubled letter stays.
+const plainSaid = (s) => s.replace(/[\u064B-\u0650\u0652-\u065F\u0670]/g, '');
+const saysIn = (text) => [...text.matchAll(SAYS)].map((m) => plainSaid(m[1]));
+const spokenIn = (prompt) => plainSaid(/exactly these words and nothing else: "([^"]+)"/.exec(prompt ?? '')?.[1] ?? '')
+  ||
+  String(prompt ?? '').split('\n').flatMap((l) => (/^[\d.]+s to /.test(l) ? saysIn(l) : [])).join(' ');
 // Said to the video model in every shot; it tells the shop nothing.
 const REPEATED = / ?(?:(?:The product keeps its exact shape, size and front|The talking never stops while|The talking carries on while|The voice carries on over it)[^.]*\.|A short beat, then the person in the picture answers\.|By [\d.]+s the last word is finished.*? until [\d.]+s\.)/g;
 /** The video shot by shot, read from the script itself: what is seen, the words that fall there and the sound. */
